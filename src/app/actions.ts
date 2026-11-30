@@ -11,6 +11,7 @@ import {
 } from "@/lib/data";
 import { newId, nowIso } from "@/lib/db";
 import { assertGroupAccess, groupScope, listGroups, newItemGroup } from "@/lib/groups";
+import { approversFor, notify } from "@/lib/notify";
 import { PLATFORMS, platformById } from "@/lib/platforms";
 import { PLATFORM_SETTINGS, cleanOptions, validateOptions } from "@/lib/platform-settings";
 import type { Member, Post, PostStatus, Role } from "@/lib/types";
@@ -189,6 +190,15 @@ export async function savePostAction(_prev: FormState, formData: FormData): Prom
     reviewNote: intent === "submit" ? undefined : existing?.reviewNote,
   };
   await savePost(post);
+  // Ask the group's publishers to review when a post is sent for approval.
+  if (post.status === "pending_approval" && existing?.status !== "pending_approval") {
+    const when = post.publishMode === "now" ? "as soon as it's approved" : post.scheduledAt ? `on ${new Date(post.scheduledAt).toUTCString().slice(0, 22)} (UTC)` : "";
+    await notify("approval_needed", await approversFor(post.groupId), {
+      title: `Needs approval: ${post.title}`,
+      body: `${me.name ?? me.email} sent a post for approval${when ? `, to go out ${when}` : ""}.`,
+      link: `/posts/${post.id}`,
+    }, me.id);
+  }
   await logActivity(
     me.id,
     publishMode === "draft" ? (existing ? "edited draft" : "drafted") : status === "approved" ? (publishMode === "now" ? "approved to publish now" : "scheduled") : "sent for approval",
@@ -218,9 +228,19 @@ async function reviewPost(formData: FormData, decision: "approve" | "changes") {
   if (decision === "approve") {
     await savePost({ ...post, status: "approved", approvedBy: me.id, approvedAt: nowIso(), reviewNote: note, updatedAt: nowIso() });
     await logActivity(me.id, "approved", post.title);
+    await notify("post_reviewed", [post.createdBy], {
+      title: `Approved: ${post.title}`,
+      body: `${me.name ?? me.email} approved your post.${note ? `\n\nNote: ${note}` : ""}`,
+      link: `/posts/${post.id}`,
+    }, me.id);
   } else {
     await savePost({ ...post, status: "changes_requested", reviewNote: note ?? "Changes requested", updatedAt: nowIso() });
     await logActivity(me.id, "requested changes on", post.title, note);
+    await notify("post_reviewed", [post.createdBy], {
+      title: `Changes requested: ${post.title}`,
+      body: `${me.name ?? me.email} asked for changes.${note ? `\n\n"${note}"` : ""}`,
+      link: `/posts/${post.id}`,
+    }, me.id);
   }
   revalidatePath("/", "layout");
 }

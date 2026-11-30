@@ -3,14 +3,15 @@ import { requireCan } from "@/lib/session";
 import { Doodle } from "@/components/doodles";
 import { can } from "@/lib/permissions";
 import { driveConfigured, driveSettings } from "@/lib/drive";
+import { mailerSettings } from "@/lib/mailer";
 import { PLATFORMS } from "@/lib/platforms";
 import { PageHeader, PlatformIcon, fmtDate } from "@/components/ui";
 import { disconnectDriveAction } from "../../actions";
 
-export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ drive?: string }> }) {
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ drive?: string; mailer?: string }> }) {
   await requireCan((m) => can.manageSettings(m));
-  const { drive: driveMsg } = await searchParams;
-  const drive = await driveSettings();
+  const { drive: driveMsg, mailer: mailerMsg } = await searchParams;
+  const [drive, mailer] = await Promise.all([driveSettings(), mailerSettings()]);
 
   return (
     <>
@@ -53,6 +54,28 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <a href="/api/drive/connect" className="btn-primary">Connect Google Drive</a>
           ) : (
             <span className="text-sm text-warn">Google OAuth isn&apos;t configured on the server yet.</span>
+          )}
+        </div>
+      </section>
+
+      <section className="card mb-6 p-5">
+        <h2 className="font-semibold">Email notifications</h2>
+        <p className="mt-1 text-sm text-muted">
+          Notification emails are sent from the church&apos;s Google account through Gmail (free). The app can only send mail; it can&apos;t read your inbox.
+        </p>
+        {mailerMsg && (
+          <p className={`mt-3 rounded-2xl px-4 py-2.5 text-sm ${mailerMsg === "connected" ? "bg-ok-soft text-ok" : "bg-danger-soft text-danger"}`}>
+            {mailerMsg === "connected" ? "Email connected." : mailerMsg}
+          </p>
+        )}
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          {mailer.refreshToken ? (
+            <>
+              <span className="pill bg-ok-soft text-ok">Sending as {mailer.email}</span>
+              <a href="/api/mailer/connect" className="btn-ghost">Reconnect</a>
+            </>
+          ) : (
+            <a href="/api/mailer/connect" className="btn-primary">Connect email sender</a>
           )}
         </div>
       </section>

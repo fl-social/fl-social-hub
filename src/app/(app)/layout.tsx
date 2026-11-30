@@ -13,12 +13,15 @@ import { cookies } from "next/headers";
 import { ZazaFloating } from "@/components/zaza-floating";
 import { geminiConfigured } from "@/lib/gemini";
 import { groupScope } from "@/lib/groups";
+import { notificationsFor } from "@/lib/notify";
+import { NotificationBell } from "@/components/notification-bell";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const me = await requireMember();
   const scope = await groupScope(me);
   const sidebarCollapsed = (await cookies()).get(SIDEBAR_COOKIE)?.value === "1";
-  const posts = (await listPosts()).filter(scope.inScope);
+  const [allPosts, notifications] = await Promise.all([listPosts(), notificationsFor(me.id, 20)]);
+  const posts = allPosts.filter(scope.inScope);
   const switcher = (
     <GroupSwitcher
       groups={scope.groups.map((g) => ({ id: g.id, name: g.name, color: g.color }))}
@@ -56,7 +59,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             </span>
             <span className="font-display text-lg font-extrabold tracking-tight md:group-data-[collapsed=true]/sb:hidden">FL Social Hub</span>
           </Link>
-          <span className="grid h-9 w-9 place-items-center rounded-full bg-lavender text-xs font-bold text-lavender-ink md:hidden" title={me.email}>{initials}</span>
+          <span className="flex items-center gap-1 md:group-data-[collapsed=true]/sb:hidden">
+            <NotificationBell items={notifications} />
+            <Link href="/me" className="grid h-9 w-9 place-items-center rounded-full bg-lavender text-xs font-bold text-lavender-ink md:hidden" title={`${me.email} · My settings`}>{initials}</Link>
+          </span>
         </div>
 
         <div className="px-4 pb-3 md:group-data-[collapsed=true]/sb:px-3">{switcher}</div>
@@ -84,7 +90,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               <div className="truncate text-xs opacity-80">{ROLES.find((r) => r.id === me.role)?.label}</div>
             </div>
           </div>
-          <form action={signOutAction} className="mt-3">
+          <Link href="/me" className="mt-3 block text-xs font-semibold opacity-80 hover:opacity-100 md:group-data-[collapsed=true]/sb:hidden">My settings &amp; notifications</Link>
+          <form action={signOutAction} className="mt-1.5">
             <button title="Sign out" className="inline-flex items-center gap-1.5 text-xs font-semibold opacity-80 hover:opacity-100 md:group-data-[collapsed=true]/sb:mx-auto md:group-data-[collapsed=true]/sb:flex">
               <LogOut className="h-3.5 w-3.5" /> <span className="md:group-data-[collapsed=true]/sb:hidden">Sign out</span>
             </button>

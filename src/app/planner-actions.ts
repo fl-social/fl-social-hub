@@ -10,6 +10,7 @@ import {
 } from "@/lib/data";
 import { newId, nowIso } from "@/lib/db";
 import { assertGroupAccess, groupScope, newItemGroup, type GroupScope } from "@/lib/groups";
+import { notify } from "@/lib/notify";
 import { PLAN_PLATFORMS, PLATFORMS } from "@/lib/platforms";
 import type { Campaign, PlanItem, Post } from "@/lib/types";
 
@@ -22,6 +23,20 @@ async function planner() {
   const me = await requireMember();
   if (!can.plan(me)) throw new Error("You don't have permission to plan content.");
   return me;
+}
+
+async function notifyAssigned(item: PlanItem, me: { id: string; name?: string; email: string }) {
+  const fmt = (d?: string) => (d ? new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) : null);
+  await notify("assigned", [item.assignee!], {
+    title: `You're on: ${item.title}`,
+    body: [
+      `${me.name ?? me.email} assigned you a plan item.`,
+      fmt(item.dueDate) && `Ready by: ${fmt(item.dueDate)}`,
+      fmt(item.publishDate) && `Publishes: ${fmt(item.publishDate)}`,
+      item.notes && `\nBrief: ${item.notes}`,
+    ].filter(Boolean).join("\n"),
+    link: "/planner",
+  }, me.id);
 }
 
 const refresh = () => {
@@ -136,6 +151,7 @@ export async function savePlanItemAction(input: ItemInputT): Promise<{ error?: s
   const item = buildItem(parsed.data, me.id, existing, "manual", groupId);
   await savePlanItem(item);
   if (!existing) await logActivity(me.id, "planned", item.title);
+  if (item.assignee && item.assignee !== existing?.assignee) await notifyAssigned(item, me);
   refresh();
   return { item };
 }
@@ -149,7 +165,11 @@ export async function addPlanItemsAction(inputs: ItemInputT[], source: "manual" 
   const scope = await groupScope(me);
   for (const p of parsed) {
     if (!p.success) continue;
-    try { await savePlanItem(buildItem(p.data, me.id, null, source, await itemGroup(p.data, null, scope))); } catch (e) { return { error: (e as Error).message }; }
+    try {
+      const item = buildItem(p.data, me.id, null, source, await itemGroup(p.data, null, scope));
+      await savePlanItem(item);
+      if (item.assignee) await notifyAssigned(item, me);
+    } catch (e) { return { error: (e as Error).message }; }
   }
   await logActivity(me.id, `added ${inputs.length} plan item${inputs.length === 1 ? "" : "s"}`, source === "minutes" ? "from meeting minutes" : undefined);
   refresh();

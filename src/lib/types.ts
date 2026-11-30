@@ -19,9 +19,50 @@ export interface Member {
   canReply: boolean;
   /** Profile groups this member can work in. Missing/empty = all groups. */
   groups?: string[];
+  /** Notification preferences; missing entries fall back to the defaults in NOTIFICATION_TYPES. */
+  notify?: Partial<Record<NotificationType, { app: boolean; email: boolean }>>;
   invitedBy?: string;
   createdAt: string;
   lastSeenAt?: string;
+}
+
+export type NotificationType =
+  | "approval_needed"
+  | "post_reviewed"
+  | "assigned"
+  | "due_soon"
+  | "event_soon"
+  | "publish_failed"
+  | "channel_disconnected";
+
+export const NOTIFICATION_TYPES: {
+  id: NotificationType;
+  label: string;
+  description: string;
+  /** Who it applies to; others don't see the setting. */
+  for: "everyone" | "approvers" | "admins";
+  defaults: { app: boolean; email: boolean };
+  /** Not sent until automatic publishing is switched on (Phase 2). */
+  comingSoon?: boolean;
+}[] = [
+  { id: "approval_needed", label: "Posts waiting for my approval", description: "When someone sends a post for approval.", for: "approvers", defaults: { app: true, email: true } },
+  { id: "post_reviewed", label: "My post was approved or sent back", description: "When a publisher approves or requests changes on your post.", for: "everyone", defaults: { app: true, email: true } },
+  { id: "assigned", label: "I'm assigned to a plan item", description: "When someone assigns you content in the Planner.", for: "everyone", defaults: { app: true, email: true } },
+  { id: "due_soon", label: "My plan items are due tomorrow", description: "A morning reminder for content due the next day.", for: "everyone", defaults: { app: true, email: true } },
+  { id: "event_soon", label: "Upcoming events", description: "A heads-up three days before an event.", for: "everyone", defaults: { app: true, email: false } },
+  { id: "publish_failed", label: "A post failed to publish", description: "If a channel rejects a post you created or approved.", for: "everyone", defaults: { app: true, email: true }, comingSoon: true },
+  { id: "channel_disconnected", label: "A channel got disconnected", description: "When a social account needs reconnecting.", for: "admins", defaults: { app: true, email: true }, comingSoon: true },
+];
+
+export interface AppNotification {
+  id: string;
+  memberId: string;
+  type: NotificationType;
+  title: string;
+  body?: string;
+  link?: string;
+  createdAt: string;
+  read?: boolean;
 }
 
 export type PostStatus =
