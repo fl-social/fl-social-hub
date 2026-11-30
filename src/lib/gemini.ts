@@ -57,7 +57,7 @@ export async function geminiGenerate(opts: {
       body: build(thinking),
       signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
     });
-    if (!res.ok) throw new GeminiError(res.status, (await res.text()).slice(0, 800));
+    if (!res.ok) throw new GeminiError(res.status, (await res.text()).slice(0, 4000));
     const data = await res.json();
     return data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
   };
@@ -99,7 +99,7 @@ export async function geminiGenerate(opts: {
     } catch (e) {
       last = e;
       const timedOut = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
-      console.error(`[gemini] ${model} failed after ${Date.now() - t0}ms`, timedOut ? "timeout" : e instanceof GeminiError ? `${e.status} ${e.detail}` : e);
+      console.error(`[gemini] ${model} failed after ${Date.now() - t0}ms`, timedOut ? "timeout" : e instanceof GeminiError ? `${e.status} ${e.detail.slice(0, 600)}` : e);
       // Daily allowance gone: rest the model for a while. Per-minute limit: it frees up within a minute.
       if (e instanceof GeminiError && e.status === 429)
         restingUntil.set(model, Date.now() + (/per ?day|PerDay/i.test(e.detail) ? 30 * 60_000 : 60_000));
