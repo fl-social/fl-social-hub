@@ -27,6 +27,8 @@ export async function geminiGenerate(opts: {
     }),
   });
   if (!res.ok) {
+    // Log Google's explanation (it never contains the key) so problems can be diagnosed from the logs.
+    console.error("[gemini] request failed", res.status, (await res.text()).slice(0, 800));
     if (res.status === 429) throw new Error("Zaza's free daily allowance is used up for now. Try again in a little while.");
     throw new Error(`The AI service returned an error (${res.status}).`);
   }
