@@ -34,7 +34,7 @@ export class FirestoreStore implements Store {
     this.fs = new Firestore({
       projectId: process.env.GOOGLE_CLOUD_PROJECT,
       ignoreUndefinedProperties: true,
-      preferRest: true,
+      // Note: preferRest breaks on integer fields (toProto3JSON error), so use the default gRPC transport.
       ...(onVercel ? { authClient: vercelAuthClient() } : {}),
     });
   }
