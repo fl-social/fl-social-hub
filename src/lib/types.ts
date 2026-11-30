@@ -17,6 +17,8 @@ export interface Member {
   platforms: string[];
   /** May reply to comments / DMs in the inbox (Phase 2). */
   canReply: boolean;
+  /** Profile groups this member can work in. Missing/empty = all groups. */
+  groups?: string[];
   invitedBy?: string;
   createdAt: string;
   lastSeenAt?: string;
@@ -44,6 +46,8 @@ export interface PlatformTarget {
 
 export interface Post {
   id: string;
+  /** Profile group (brand) this post belongs to. Missing = the default group. */
+  groupId?: string;
   title: string;
   caption: string;
   mediaIds: string[];
@@ -84,6 +88,7 @@ export interface ActivityEntry {
 
 export interface Campaign {
   id: string;
+  groupId?: string;
   name: string;
   /** Hex colour chosen by the team; used across the planner and main calendar. */
   color: string;
@@ -107,6 +112,7 @@ export const PLAN_STATUSES: { id: PlanStatus; label: string; doodle: "bulb" | "c
 /** A placeholder for content that should go out on a given day; can be turned into a draft post. */
 export interface PlanItem {
   id: string;
+  groupId?: string;
   title: string;
   notes?: string;
   campaignId?: string;
@@ -120,6 +126,29 @@ export interface PlanItem {
   createdBy: string;
   createdAt: string;
   updatedAt: string;
+}
+
+/** A brand / ministry whose channels the media team manages, e.g. "Meeting God". */
+export interface ProfileGroup {
+  id: string;
+  name: string;
+  color: string;
+  description?: string;
+  /** The church-wide group that older content without a group belongs to. */
+  isDefault?: boolean;
+  /** The accounts this group posts to, one per platform (connected for auto-publishing in Phase 2). */
+  accounts: GroupAccount[];
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface GroupAccount {
+  platform: string;
+  /** Handle or page name as shown on the platform, e.g. "@meetinggod". */
+  handle: string;
+  url?: string;
+  /** Filled in when the account is connected for automatic publishing (Phase 2). */
+  connected?: boolean;
 }
 
 export interface DriveSettings {

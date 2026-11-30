@@ -4,10 +4,13 @@ import { listCampaigns, listMembers, listPlanItems } from "@/lib/data";
 import { PageHeader } from "@/components/ui";
 import { Planner } from "@/components/planner/planner";
 import { aiConfigured } from "@/lib/ai";
+import { groupScope, newItemGroup } from "@/lib/groups";
 
 export default async function PlannerPage() {
   const me = await requireMember();
-  const [items, campaigns, members] = await Promise.all([listPlanItems(), listCampaigns(), listMembers()]);
+  const [allItems, allCampaigns, members, scope] = await Promise.all([listPlanItems(), listCampaigns(), listMembers(), groupScope(me)]);
+  const items = allItems.filter(scope.inScope);
+  const campaigns = allCampaigns.filter(scope.inScope);
   return (
     <>
       <PageHeader
@@ -22,6 +25,8 @@ export default async function PlannerPage() {
         canPlan={can.plan(me)}
         canDeleteCampaign={can.deleteCampaign(me)}
         aiEnabled={aiConfigured()}
+        groups={scope.groups.map((g) => ({ id: g.id, name: g.name, color: g.color }))}
+        defaultGroupId={newItemGroup(scope)}
       />
     </>
   );

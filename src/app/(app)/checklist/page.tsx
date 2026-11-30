@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { groupScope } from "@/lib/groups";
 import { ArrowUpRight } from "lucide-react";
 import { requireCan } from "@/lib/session";
 import { can } from "@/lib/permissions";
@@ -8,7 +9,8 @@ import { Empty, PageHeader, PlatformIcon, fmtDate } from "@/components/ui";
 
 export default async function ChecklistPage() {
   const me = await requireCan((m) => can.approve(m));
-  const posts = (await listPosts()).filter((p) => p.status === "approved");
+  const scope = await groupScope(me);
+  const posts = (await listPosts()).filter((p) => p.status === "approved" && scope.inScope(p));
   const rows = posts.flatMap((p) =>
     p.targets
       .filter((t) => platformById(t.platform) && t.state !== "posted" && can.publishTo(me, t.platform))

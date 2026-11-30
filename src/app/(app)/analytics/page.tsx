@@ -1,4 +1,5 @@
 import { Eye, Heart, Users, TrendingUp } from "lucide-react";
+import { groupScope } from "@/lib/groups";
 import { requireMember } from "@/lib/session";
 import { listMembers, listPosts } from "@/lib/data";
 import { PLATFORMS } from "@/lib/platforms";
@@ -14,8 +15,10 @@ function weekStart(d: Date) {
 }
 
 export default async function AnalyticsPage() {
-  await requireMember();
-  const [posts, members] = await Promise.all([listPosts(), listMembers()]);
+  const me = await requireMember();
+  const scope = await groupScope(me);
+  const [allPosts, members] = await Promise.all([listPosts(), listMembers()]);
+  const posts = allPosts.filter(scope.inScope);
   const names = new Map(members.map((m) => [m.id, m.name && !m.name.includes("@") ? m.name : m.email]));
 
   const published = posts.filter((p) => p.status === "published").length;

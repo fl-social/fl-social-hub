@@ -19,8 +19,10 @@ const VIEWS: { id: View; label: string; icon: typeof List }[] = [
 ];
 
 export function Planner({
-  items: initialItems, campaigns, members, canPlan, canDeleteCampaign, aiEnabled,
+  items: initialItems, campaigns, members, canPlan, canDeleteCampaign, aiEnabled, groups, defaultGroupId,
 }: {
+  groups: { id: string; name: string; color: string }[];
+  defaultGroupId: string;
   items: PlanItem[];
   campaigns: Campaign[];
   members: Member[];
@@ -151,6 +153,8 @@ export function Planner({
           campaigns={campaigns}
           members={members}
           canDelete={canPlan}
+          groups={groups}
+          defaultGroupId={defaultGroupId}
           onClose={() => setEditing(null)}
           onSaved={refresh}
         />
@@ -159,6 +163,8 @@ export function Planner({
         <CampaignDialog
           campaign={editingCampaign.campaign}
           canDelete={canDeleteCampaign}
+          groups={groups}
+          defaultGroupId={defaultGroupId}
           onClose={() => setEditingCampaign(null)}
           onSaved={(id) => { refresh(); if (id) setCampaignFilter(id); else setCampaignFilter("all"); }}
         />

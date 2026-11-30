@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { groupScope } from "@/lib/groups";
 import { requireMember } from "@/lib/session";
 import { listCampaigns, listPlanItems, listPosts } from "@/lib/data";
 import { PageHeader, PlatformIcon } from "@/components/ui";
@@ -26,13 +27,15 @@ type Entry = {
   time?: string;
   platforms: string[];
   campaign?: Campaign;
+  groupColor?: string;
+  groupName?: string;
 };
 
 const postKind = (p: Post): Kind =>
   p.status === "published" ? "published" : p.status === "approved" ? "scheduled" : p.status === "pending_approval" ? "review" : "draft";
 
 export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
-  await requireMember();
+  const me = await requireMember();
   const { m } = await searchParams;
   const now = new Date();
   const [y, mo] = m && /^\d{4}-\d{2}$/.test(m) ? m.split("-").map(Number) : [now.getFullYear(), now.getMonth() + 1];
@@ -42,7 +45,10 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const ym = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 
-  const [posts, items, campaigns] = await Promise.all([listPosts(), listPlanItems(), listCampaigns()]);
+  const scope = await groupScope(me);
+  const [posts, items, campaigns] = await Promise.all([listPosts(), listPlanItems(), listCampaigns()]).then(
+    ([p, i, c]) => [p.filter(scope.inScope), i.filter(scope.inScope), c.filter(scope.inScope)] as const,
+  );
   const campaignById = new Map(campaigns.map((c) => [c.id, c]));
   // A post started from a plan item inherits the item's campaign colour.
   const itemByPost = new Map(items.filter((i) => i.postId).map((i) => [i.postId!, i]));
@@ -57,12 +63,14 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       time: d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }),
       platforms: p.targets.map((t) => t.platform),
       campaign: campaignById.get(itemByPost.get(p.id)?.campaignId ?? ""),
+      groupColor: scope.groupOf(p).color, groupName: scope.groupOf(p).name,
     });
   }
   for (const i of items as PlanItem[]) {
     if (!i.publishDate || i.postId) continue; // once a draft exists, the post represents it
     push(i.publishDate, {
       id: i.id, href: "/planner", title: i.title, kind: "plan", platforms: i.platforms, campaign: campaignById.get(i.campaignId ?? ""),
+      groupColor: scope.groupOf(i).color, groupName: scope.groupOf(i).name,
     });
   }
   for (const list of byDay.values()) list.sort((a, b) => (a.time ?? "99").localeCompare(b.time ?? "99"));
@@ -75,6 +83,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const todayKey = key(now);
   const monthCampaigns = campaigns.filter((c) => [...byDay.values()].flat().some((e) => e.campaign?.id === c.id));
 
+  const showGroups = scope.active === "all" && scope.groups.length > 1;
   const EntryChip = ({ e }: { e: Entry }) => {
     const k = KINDS[e.kind];
     const tint = e.kind === "plan" && e.campaign ? { borderColor: e.campaign.color, background: `${e.campaign.color}26` } : e.kind === "plan" ? { borderColor: "var(--muted)" } : {};
@@ -86,6 +95,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         style={{ ...tint, ...(e.campaign && e.kind !== "plan" ? { boxShadow: `inset 4px 0 0 ${e.campaign.color}` } : {}) }}
       >
         <div className="truncate font-semibold">
+          {showGroups && e.groupColor && <span title={e.groupName} className="mr-1 inline-block h-2 w-2 rounded-full align-middle ring-1 ring-surface" style={{ background: e.groupColor }} />}
           <Doodle name={k.icon} size={13} tone="none" className="-mt-0.5 mr-0.5" /> {e.time && <span className="opacity-80">{e.time}</span>} {e.title}
         </div>
         {e.platforms.length > 0 && (

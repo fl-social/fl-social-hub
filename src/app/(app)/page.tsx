@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { groupScope } from "@/lib/groups";
 import { ArrowUpRight, CalendarClock, Inbox, BarChart3, PenLine } from "lucide-react";
 import { requireMember } from "@/lib/session";
 import { can } from "@/lib/permissions";
@@ -9,7 +10,9 @@ import { Burst, Empty, Flower, PlatformChip, PlatformIcon, Sparkle, StatusPill, 
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ denied?: string }> }) {
   const me = await requireMember();
   const { denied } = await searchParams;
-  const [posts, activity, members] = await Promise.all([listPosts(), recentActivity(8), listMembers()]);
+  const scope = await groupScope(me);
+  const [allPosts, activity, members] = await Promise.all([listPosts(), recentActivity(8), listMembers()]);
+  const posts = allPosts.filter(scope.inScope);
   const names = new Map(members.map((m) => [m.id, m.name ?? m.email]));
   const now = new Date().toISOString();
   const first = me.name && !me.name.includes("@") ? me.name : null;

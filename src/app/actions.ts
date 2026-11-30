@@ -10,6 +10,7 @@ import {
   deletePost, getPost, listMembers, logActivity, removeMember, saveMember, savePost, findMember,
 } from "@/lib/data";
 import { newId, nowIso } from "@/lib/db";
+import { assertGroupAccess, groupScope, listGroups, newItemGroup } from "@/lib/groups";
 import { PLATFORMS, platformById } from "@/lib/platforms";
 import type { Member, Post, PostStatus, Role } from "@/lib/types";
 
@@ -57,7 +58,9 @@ export async function updateMember(formData: FormData) {
   const admins = (await listMembers()).filter((x) => x.role === "admin");
   if (m.role === "admin" && role !== "admin" && admins.length <= 1) throw new Error("The team needs at least one admin.");
   const platforms = formData.getAll("platforms").map(String).filter((p) => platformIds.includes(p));
-  await saveMember({ ...m, role, platforms, canReply: formData.get("canReply") === "on" });
+  const known = new Set((await listGroups()).map((g) => g.id));
+  const groups = formData.getAll("groups").map(String).filter((g) => known.has(g));
+  await saveMember({ ...m, role, platforms, groups, canReply: formData.get("canReply") === "on" });
   await logActivity(me.id, "updated access for", m.email, role);
   revalidatePath("/team");
 }
@@ -132,6 +135,11 @@ export async function savePostAction(_prev: FormState, formData: FormData): Prom
   const intent = String(formData.get("intent") ?? "save");
   const existing = id ? await getPost(id) : null;
   if (existing && !can.editPost(me, existing)) return { error: "You can't edit this post." };
+  if (existing) { try { await assertGroupAccess(me, existing); } catch (e) { return { error: (e as Error).message }; } }
+
+  const scope = await groupScope(me);
+  const groupId = String(formData.get("groupId") ?? "") || existing?.groupId || newItemGroup(scope);
+  if (!scope.groups.some((g) => g.id === groupId) && groupId !== existing?.groupId) return { error: "You don't have access to that profile group." };
 
   const prevTargets = new Map((existing?.targets ?? []).map((t) => [t.platform, t]));
   let status: PostStatus = existing?.status ?? "draft";
@@ -143,6 +151,7 @@ export async function savePostAction(_prev: FormState, formData: FormData): Prom
 
   const post: Post = {
     id: existing?.id ?? newId(),
+    groupId,
     title: input.title,
     caption: input.caption,
     mediaIds: input.mediaIds,
@@ -175,6 +184,7 @@ async function reviewPost(formData: FormData, decision: "approve" | "changes") {
   if (!can.approve(me)) throw new Error("Only publishers and admins can review posts.");
   const post = await getPost(String(formData.get("id")));
   if (!post) throw new Error("Post not found.");
+  await assertGroupAccess(me, post);
   if (post.status !== "pending_approval") return; // already reviewed (e.g. double click)
   const note = String(formData.get("note") ?? "").slice(0, 2000) || undefined;
   if (decision === "approve") {
@@ -193,6 +203,7 @@ export async function markPostedAction(formData: FormData) {
   if (!post) throw new Error("Post not found.");
   const platform = String(formData.get("platform"));
   if (!can.publishTo(me, platform)) throw new Error("You can't publish to this platform.");
+  await assertGroupAccess(me, post);
   if (post.status !== "approved" && post.status !== "published") throw new Error("Only approved posts can be marked as posted.");
   const url = String(formData.get("url") ?? "").trim();
   if (url && !/^https:\/\//.test(url)) throw new Error("Links must start with https://");
@@ -211,6 +222,7 @@ export async function deletePostAction(formData: FormData) {
   const post = await getPost(String(formData.get("id")));
   if (!post) return;
   if (!can.editPost(me, post)) throw new Error("You can't delete this post.");
+  await assertGroupAccess(me, post);
   await deletePost(post.id);
   await logActivity(me.id, "deleted", post.title);
   revalidatePath("/", "layout");

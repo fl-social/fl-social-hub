@@ -9,6 +9,7 @@ import {
   deleteCampaign, deletePlanItem, getCampaign, getPlanItem, listPlanItems, logActivity, saveCampaign, savePlanItem, savePost,
 } from "@/lib/data";
 import { newId, nowIso } from "@/lib/db";
+import { assertGroupAccess, groupScope, newItemGroup, type GroupScope } from "@/lib/groups";
 import { PLAN_PLATFORMS, PLATFORMS } from "@/lib/platforms";
 import type { Campaign, PlanItem, Post } from "@/lib/types";
 
@@ -37,6 +38,7 @@ const CampaignInput = z.object({
   description: z.string().max(2000).optional(),
   startDate: date,
   endDate: date,
+  groupId: z.string().optional(),
 });
 
 export async function saveCampaignAction(input: z.input<typeof CampaignInput>): Promise<{ error?: string; id?: string }> {
@@ -44,8 +46,13 @@ export async function saveCampaignAction(input: z.input<typeof CampaignInput>): 
   const parsed = CampaignInput.safeParse(input);
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const existing = parsed.data.id ? await getCampaign(parsed.data.id) : null;
+  if (existing) { try { await assertGroupAccess(me, existing); } catch (e) { return { error: (e as Error).message }; } }
+  const scope = await groupScope(me);
+  const groupId = parsed.data.groupId || existing?.groupId || newItemGroup(scope);
+  if (!scope.groups.some((g) => g.id === groupId)) return { error: "You don't have access to that profile group." };
   const c: Campaign = {
     id: existing?.id ?? newId(),
+    groupId,
     name: parsed.data.name,
     color: parsed.data.color,
     description: parsed.data.description || undefined,
@@ -65,6 +72,7 @@ export async function deleteCampaignAction(id: string) {
   if (!can.deleteCampaign(me)) throw new Error("Only publishers and admins can delete campaigns.");
   const c = await getCampaign(id);
   if (!c) return;
+  await assertGroupAccess(me, c);
   // Keep the content plan; just detach it from the campaign.
   for (const item of (await listPlanItems()).filter((i) => i.campaignId === id)) {
     await savePlanItem({ ...item, campaignId: undefined, updatedAt: nowIso() });
@@ -86,12 +94,22 @@ const ItemInput = z.object({
   dueDate: date,
   assignee: z.string().optional().or(z.literal("").transform(() => undefined)),
   status: Status.default("planned"),
+  groupId: z.string().optional(),
 });
 type ItemInputT = z.input<typeof ItemInput>;
 
-function buildItem(data: z.output<typeof ItemInput>, me: string, existing: PlanItem | null, source: PlanItem["source"]): PlanItem {
+/** A plan item belongs to its campaign's group; without a campaign, to the chosen (or active) group. */
+async function itemGroup(data: z.output<typeof ItemInput>, existing: PlanItem | null, scope: GroupScope) {
+  const campaign = data.campaignId ? await getCampaign(data.campaignId) : null;
+  const groupId = campaign?.groupId ?? data.groupId ?? existing?.groupId ?? newItemGroup(scope);
+  if (!scope.groups.some((g) => g.id === groupId) && groupId !== existing?.groupId) throw new Error("You don't have access to that profile group.");
+  return groupId;
+}
+
+function buildItem(data: z.output<typeof ItemInput>, me: string, existing: PlanItem | null, source: PlanItem["source"], groupId?: string): PlanItem {
   return {
     id: existing?.id ?? newId(),
+    groupId,
     title: data.title,
     notes: data.notes || undefined,
     campaignId: data.campaignId,
@@ -113,7 +131,9 @@ export async function savePlanItemAction(input: ItemInputT): Promise<{ error?: s
   const parsed = ItemInput.safeParse(input);
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const existing = parsed.data.id ? await getPlanItem(parsed.data.id) : null;
-  const item = buildItem(parsed.data, me.id, existing, "manual");
+  let groupId: string;
+  try { groupId = await itemGroup(parsed.data, existing, await groupScope(me)); } catch (e) { return { error: (e as Error).message }; }
+  const item = buildItem(parsed.data, me.id, existing, "manual", groupId);
   await savePlanItem(item);
   if (!existing) await logActivity(me.id, "planned", item.title);
   refresh();
@@ -126,16 +146,21 @@ export async function addPlanItemsAction(inputs: ItemInputT[], source: "manual" 
   const parsed = inputs.map((i) => ItemInput.safeParse(i));
   const bad = parsed.find((p) => !p.success);
   if (bad && !bad.success) return { error: bad.error.issues[0].message };
-  for (const p of parsed) if (p.success) await savePlanItem(buildItem(p.data, me.id, null, source));
+  const scope = await groupScope(me);
+  for (const p of parsed) {
+    if (!p.success) continue;
+    try { await savePlanItem(buildItem(p.data, me.id, null, source, await itemGroup(p.data, null, scope))); } catch (e) { return { error: (e as Error).message }; }
+  }
   await logActivity(me.id, `added ${inputs.length} plan item${inputs.length === 1 ? "" : "s"}`, source === "minutes" ? "from meeting minutes" : undefined);
   refresh();
   return { count: inputs.length };
 }
 
 export async function movePlanItemAction(id: string, status: z.infer<typeof Status>) {
-  await planner();
+  const me = await planner();
   const item = await getPlanItem(id);
   if (!item) return;
+  await assertGroupAccess(me, item);
   await savePlanItem({ ...item, status: Status.parse(status), updatedAt: nowIso() });
   refresh();
 }
@@ -144,6 +169,7 @@ export async function deletePlanItemAction(id: string) {
   const me = await planner();
   const item = await getPlanItem(id);
   if (!item) return;
+  await assertGroupAccess(me, item);
   await deletePlanItem(id);
   await logActivity(me.id, "removed plan item", item.title);
   refresh();
@@ -154,9 +180,11 @@ export async function createDraftFromItemAction(id: string) {
   const me = await planner();
   const item = await getPlanItem(id);
   if (!item) throw new Error("Plan item not found.");
+  await assertGroupAccess(me, item);
   if (item.postId) redirect(`/posts/${item.postId}`);
   const post: Post = {
     id: newId(),
+    groupId: item.groupId,
     title: item.title,
     caption: item.notes ?? "",
     mediaIds: [],

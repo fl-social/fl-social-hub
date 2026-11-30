@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { requireCan } from "@/lib/session";
+import { Doodle } from "@/components/doodles";
 import { can } from "@/lib/permissions";
 import { driveConfigured, driveSettings } from "@/lib/drive";
 import { PLATFORMS } from "@/lib/platforms";
@@ -18,6 +20,17 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           {driveMsg === "connected" ? "Google Drive connected." : driveMsg}
         </p>
       )}
+
+      <Link href="/groups" className="group mb-6 flex items-center justify-between gap-4 rounded-3xl bg-lavender p-5 text-lavender-ink transition hover:-translate-y-1">
+        <span className="flex items-center gap-4">
+          <Doodle name="team" size={48} tone="lime" className="group-hover:animate-wiggle" />
+          <span>
+            <span className="block font-display text-xl font-bold">Profile groups</span>
+            <span className="text-sm opacity-90">Meeting God, First Love Conversations and other channel families, each with its own accounts.</span>
+          </span>
+        </span>
+        <span aria-hidden className="text-2xl transition group-hover:translate-x-1">→</span>
+      </Link>
 
       <section className="card mb-6 p-5">
         <h2 className="font-semibold">Google Drive (media storage)</h2>

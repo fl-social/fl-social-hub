@@ -33,9 +33,25 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
   );
 }
 
+type GroupOpt = { id: string; name: string; color: string };
+
+function GroupSelect({ groups, value, onChange, id }: { groups: GroupOpt[]; value: string; onChange: (v: string) => void; id: string }) {
+  if (groups.length < 2) return null;
+  return (
+    <div>
+      <label className="label" htmlFor={id}>Profile group</label>
+      <select id={id} className="input" value={value} onChange={(e) => onChange(e.target.value)}>
+        {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+      </select>
+    </div>
+  );
+}
+
 export function ItemDialog({
-  item, campaigns, members, defaults, canDelete, onClose, onSaved,
+  item, campaigns, members, defaults, canDelete, onClose, onSaved, groups, defaultGroupId,
 }: {
+  groups: GroupOpt[];
+  defaultGroupId: string;
   item?: PlanItem;
   campaigns: Campaign[];
   members: Member[];
@@ -53,12 +69,13 @@ export function ItemDialog({
   const [dueDate, setDueDate] = useState(base.dueDate ?? "");
   const [assignee, setAssignee] = useState(base.assignee ?? "");
   const [status, setStatus] = useState<PlanStatus>(base.status ?? "planned");
+  const [groupId, setGroupId] = useState(base.groupId ?? defaultGroupId);
   const [error, setError] = useState<string>();
   const [pending, start] = useTransition();
 
   const save = () =>
     start(async () => {
-      const res = await savePlanItemAction({ id: item?.id, title, notes, campaignId, platforms, publishDate, dueDate, assignee, status });
+      const res = await savePlanItemAction({ id: item?.id, title, notes, campaignId, platforms, publishDate, dueDate, assignee, status, groupId });
       if (res.error) setError(res.error);
       else { onSaved(); onClose(); }
     });
@@ -94,6 +111,7 @@ export function ItemDialog({
             <input id="pi-due" type="date" className="input" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
           </div>
         </div>
+        {!campaignId && <GroupSelect id="pi-group" groups={groups} value={groupId} onChange={setGroupId} />}
         <div>
           <label className="label" htmlFor="pi-assignee">Assignee</label>
           <select id="pi-assignee" className="input" value={assignee} onChange={(e) => setAssignee(e.target.value)}>
@@ -152,8 +170,9 @@ export function ItemDialog({
 }
 
 export function CampaignDialog({
-  campaign, canDelete, onClose, onSaved,
-}: { campaign?: Campaign; canDelete: boolean; onClose: () => void; onSaved: (id?: string) => void }) {
+  campaign, canDelete, onClose, onSaved, groups, defaultGroupId,
+}: { campaign?: Campaign; canDelete: boolean; onClose: () => void; onSaved: (id?: string) => void; groups: GroupOpt[]; defaultGroupId: string }) {
+  const [groupId, setGroupId] = useState(campaign?.groupId ?? defaultGroupId);
   const [name, setName] = useState(campaign?.name ?? "");
   const [color, setColor] = useState(campaign?.color ?? PRESET_COLORS[0]);
   const [description, setDescription] = useState(campaign?.description ?? "");
@@ -164,7 +183,7 @@ export function CampaignDialog({
 
   const save = () =>
     start(async () => {
-      const res = await saveCampaignAction({ id: campaign?.id, name, color, description, startDate, endDate });
+      const res = await saveCampaignAction({ id: campaign?.id, name, color, description, startDate, endDate, groupId });
       if (res.error) setError(res.error);
       else { onSaved(res.id); onClose(); }
     });
@@ -177,6 +196,7 @@ export function CampaignDialog({
           <label className="label" htmlFor="c-name">Campaign / event name</label>
           <input id="c-name" autoFocus className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Christmas Convention 2026" />
         </div>
+        <GroupSelect id="c-group" groups={groups} value={groupId} onChange={setGroupId} />
         <div>
           <span className="label">Colour</span>
           <div className="flex flex-wrap items-center gap-2">

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireMember } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { getPost, listMedia, listMembers } from "@/lib/data";
+import { groupScope, newItemGroup } from "@/lib/groups";
 import { platformById } from "@/lib/platforms";
 import { PageHeader, PlatformIcon, StatusPill, fmtDate } from "@/components/ui";
 import { Composer } from "@/components/composer";
@@ -16,8 +17,11 @@ export default async function PostPage({
   const me = await requireMember();
   const post = await getPost((await params).id);
   if (!post) notFound();
+  // Members limited to certain profile groups can't open other groups' posts.
+  const groupCheck = await groupScope(me);
+  if (!groupCheck.groups.some((g) => g.id === groupCheck.groupOf(post).id)) notFound();
   const { saved } = await searchParams;
-  const [media, members] = await Promise.all([listMedia(), listMembers()]);
+  const [media, members, scope] = await Promise.all([listMedia(), listMembers(), groupScope(me)]);
   const names = new Map(members.map((m) => [m.id, m.name ?? m.email]));
   const editable = can.editPost(me, post) && post.status !== "published";
   const postMedia = post.mediaIds.map((id) => media.find((m) => m.id === id)).filter(Boolean);
@@ -111,7 +115,7 @@ export default async function PostPage({
       {editable ? (
         <>
           <h2 className="mb-3 font-semibold">Edit</h2>
-          <Composer post={post} media={media} canApprove={can.approve(me)} canUpload={can.uploadMedia(me)} />
+          <Composer post={post} media={media} canApprove={can.approve(me)} canUpload={can.uploadMedia(me)} groups={scope.groups.map((g) => ({ id: g.id, name: g.name, color: g.color }))} defaultGroupId={newItemGroup(scope)} />
           <form action={deletePostAction} className="mt-8 border-t border-line pt-4">
             <input type="hidden" name="id" value={post.id} />
             <button className="text-sm text-accent hover:underline">Delete this post</button>

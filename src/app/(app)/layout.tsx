@@ -7,10 +7,20 @@ import { ROLES } from "@/lib/types";
 import { signOutAction } from "../actions";
 import { NavLink, type NavIcon } from "@/components/nav-link";
 import { Sparkle } from "@/components/ui";
+import { GroupSwitcher } from "@/components/group-switcher";
+import { groupScope } from "@/lib/groups";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const me = await requireMember();
-  const posts = await listPosts();
+  const scope = await groupScope(me);
+  const posts = (await listPosts()).filter(scope.inScope);
+  const switcher = (
+    <GroupSwitcher
+      groups={scope.groups.map((g) => ({ id: g.id, name: g.name, color: g.color }))}
+      active={scope.active}
+      canManage={can.manageSettings(me)}
+    />
+  );
   const pending = posts.filter((p) => p.status === "pending_approval").length;
   const ready = posts.filter((p) => p.status === "approved").length;
 
@@ -43,6 +53,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <span className="grid h-9 w-9 place-items-center rounded-full bg-lavender text-xs font-bold text-lavender-ink md:hidden" title={me.email}>{initials}</span>
         </div>
 
+        <div className="px-4 pb-3">{switcher}</div>
+
         {can.createPost(me) && (
           <div className="hidden px-4 pb-4 md:block">
             <Link href="/posts/new" className="btn-lime w-full">
@@ -51,13 +63,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </div>
         )}
 
-        <nav className="flex gap-1 overflow-x-auto px-3 pb-3 [scrollbar-width:none] md:flex-col md:overflow-visible md:pb-0">
+        <nav className="flex gap-1 overflow-x-auto px-3 pb-3 [scrollbar-width:none] md:min-h-0 md:flex-1 md:flex-col md:overflow-x-visible md:overflow-y-auto md:pb-2">
           {items.map((n) => (
             <NavLink key={n.href} href={n.href} icon={n.icon} badge={n.badge}>{n.label}</NavLink>
           ))}
         </nav>
 
-        <div className="relative mx-4 mt-auto mb-4 hidden overflow-hidden rounded-3xl bg-lavender p-4 text-lavender-ink md:block">
+        <div className="relative mx-4 mt-2 mb-4 hidden shrink-0 overflow-hidden rounded-3xl bg-lavender p-4 text-lavender-ink md:block">
           <Sparkle className="absolute right-3 top-3 h-4 w-4 animate-twinkle text-accent" />
           <div className="flex items-center gap-3">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface text-sm font-bold text-ink">{initials}</span>

@@ -1,12 +1,15 @@
 import Link from "next/link";
+import { groupScope } from "@/lib/groups";
 import { requireCan } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { listMembers, listPosts } from "@/lib/data";
 import { Empty, PageHeader, PlatformChip, fmtDate } from "@/components/ui";
 
 export default async function ApprovalsPage() {
-  await requireCan((m) => can.approve(m));
-  const [posts, members] = await Promise.all([listPosts(), listMembers()]);
+  const me = await requireCan((m) => can.approve(m));
+  const scope = await groupScope(me);
+  const [allPosts, members] = await Promise.all([listPosts(), listMembers()]);
+  const posts = allPosts.filter(scope.inScope);
   const names = new Map(members.map((m) => [m.id, m.name ?? m.email]));
   const pending = posts.filter((p) => p.status === "pending_approval");
 

@@ -4,11 +4,12 @@ import { listMembers } from "@/lib/data";
 import { PLATFORMS } from "@/lib/platforms";
 import { ROLES } from "@/lib/types";
 import { PageHeader, PlatformIcon, fmtDate } from "@/components/ui";
+import { listGroups } from "@/lib/groups";
 import { inviteMember, removeMemberAction, updateMember } from "../../actions";
 
 export default async function TeamPage() {
   const me = await requireMember();
-  const members = await listMembers();
+  const [members, groups] = await Promise.all([listMembers(), listGroups()]);
   const admin = can.manageTeam(me);
 
   return (
@@ -71,6 +72,19 @@ export default async function TeamPage() {
                       <input type="checkbox" name="canReply" defaultChecked={m.canReply} /> Can reply to comments &amp; DMs
                     </label>
                   </div>
+                  {groups.length > 1 && (
+                    <fieldset>
+                      <legend className="label">Profile groups (leave all unticked for every group)</legend>
+                      <div className="flex flex-wrap gap-2">
+                        {groups.map((g) => (
+                          <label key={g.id} className="pill cursor-pointer border border-line bg-surface py-1.5 transition hover:-translate-y-0.5 has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:checked]:text-accent">
+                            <input type="checkbox" name="groups" value={g.id} defaultChecked={!!m.groups?.includes(g.id)} className="sr-only" />
+                            <span className="h-3 w-3 rounded-full" style={{ background: g.color }} /> {g.name}
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                  )}
                   <fieldset>
                     <legend className="label">Publishing limited to (leave all unticked for every platform)</legend>
                     <div className="flex flex-wrap gap-2">

@@ -17,8 +17,13 @@ function toLocalInput(iso?: string) {
 }
 
 export function Composer({
-  post, media, canApprove, canUpload,
-}: { post?: Post; media: MediaItem[]; canApprove: boolean; canUpload: boolean }) {
+  post, media, canApprove, canUpload, groups, defaultGroupId,
+}: {
+  post?: Post; media: MediaItem[]; canApprove: boolean; canUpload: boolean;
+  groups: { id: string; name: string; color: string }[]; defaultGroupId: string;
+}) {
+  const [groupId, setGroupId] = useState(post?.groupId && groups.some((g) => g.id === post.groupId) ? post.groupId : defaultGroupId);
+  const group = groups.find((g) => g.id === groupId);
   const [state, action, pending] = useActionState<FormState, FormData>(savePostAction, undefined);
   const [caption, setCaption] = useState(post?.caption ?? "");
   const [selected, setSelected] = useState<string[]>(
@@ -111,6 +116,16 @@ export function Composer({
       </div>
 
       <aside className="space-y-5">
+        <input type="hidden" name="groupId" value={groupId} />
+        {groups.length > 1 && (
+          <div className="card p-4" style={{ borderTop: `6px solid ${group?.color ?? "var(--line)"}` }}>
+            <label className="label" htmlFor="groupId-select">Profile group</label>
+            <select id="groupId-select" className="input" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+              {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+            </select>
+            <p className="mt-1.5 text-xs text-muted">Posts go out on this group&apos;s accounts.</p>
+          </div>
+        )}
         <div className="card p-4">
           <span className="label">Where should it go?</span>
           <ul className="space-y-2">
