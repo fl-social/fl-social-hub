@@ -79,7 +79,8 @@ export async function POST(req: NextRequest) {
     }
     const t1 = Date.now();
     const reply = await geminiGenerate({ system, turns, fast: true });
-    return NextResponse.json({ reply }, { headers: { "Server-Timing": `data;dur=${t1 - t0}, snapshot;dur=${tSnap}, ai;dur=${Date.now() - t1}` } });
+    console.log(`[zaza] team data ${tSnap}ms, other data ${t1 - t0 - tSnap}ms, AI ${Date.now() - t1}ms`);
+    return NextResponse.json({ reply });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 502 });
   }
