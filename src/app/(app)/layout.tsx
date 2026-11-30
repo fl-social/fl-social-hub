@@ -8,11 +8,14 @@ import { signOutAction } from "../actions";
 import { NavLink, type NavIcon } from "@/components/nav-link";
 import { Sparkle } from "@/components/ui";
 import { GroupSwitcher } from "@/components/group-switcher";
+import { SidebarFrame, SIDEBAR_COOKIE } from "@/components/sidebar-frame";
+import { cookies } from "next/headers";
 import { groupScope } from "@/lib/groups";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const me = await requireMember();
   const scope = await groupScope(me);
+  const sidebarCollapsed = (await cookies()).get(SIDEBAR_COOKIE)?.value === "1";
   const posts = (await listPosts()).filter(scope.inScope);
   const switcher = (
     <GroupSwitcher
@@ -41,24 +44,24 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="min-h-dvh md:flex">
-      <aside className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur md:flex md:h-dvh md:w-64 md:shrink-0 md:flex-col md:border-r md:border-b-0">
-        <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-3 md:px-5 md:pt-6 md:pb-5">
+      <SidebarFrame initialCollapsed={sidebarCollapsed}>
+        <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-3 md:px-5 md:pt-6 md:pb-5 md:group-data-[collapsed=true]/sb:justify-center md:group-data-[collapsed=true]/sb:px-3">
           <Link href="/" className="group flex items-center gap-2.5">
             <span className="grid h-10 w-10 place-items-center rounded-2xl bg-lime p-1 transition group-hover:rotate-12">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/logo-mark-bold.png" alt="" className="h-full w-full" />
             </span>
-            <span className="font-display text-lg font-extrabold tracking-tight">FL Social Hub</span>
+            <span className="font-display text-lg font-extrabold tracking-tight md:group-data-[collapsed=true]/sb:hidden">FL Social Hub</span>
           </Link>
           <span className="grid h-9 w-9 place-items-center rounded-full bg-lavender text-xs font-bold text-lavender-ink md:hidden" title={me.email}>{initials}</span>
         </div>
 
-        <div className="px-4 pb-3">{switcher}</div>
+        <div className="px-4 pb-3 md:group-data-[collapsed=true]/sb:px-3">{switcher}</div>
 
         {can.createPost(me) && (
-          <div className="hidden px-4 pb-4 md:block">
-            <Link href="/posts/new" className="btn-lime w-full">
-              <Plus className="h-4 w-4" strokeWidth={3} /> New post
+          <div className="hidden px-4 pb-4 md:block md:group-data-[collapsed=true]/sb:px-3">
+            <Link href="/posts/new" title="New post" className="btn-lime w-full md:group-data-[collapsed=true]/sb:px-0">
+              <Plus className="h-4 w-4 shrink-0" strokeWidth={3} /> <span className="md:group-data-[collapsed=true]/sb:hidden">New post</span>
             </Link>
           </div>
         )}
@@ -69,22 +72,22 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           ))}
         </nav>
 
-        <div className="relative mx-4 mt-2 mb-4 hidden shrink-0 overflow-hidden rounded-3xl bg-lavender p-4 text-lavender-ink md:block">
-          <Sparkle className="absolute right-3 top-3 h-4 w-4 animate-twinkle text-accent" />
-          <div className="flex items-center gap-3">
+        <div className="relative mx-4 mt-2 mb-4 hidden shrink-0 overflow-hidden rounded-3xl bg-lavender p-4 text-lavender-ink md:block md:group-data-[collapsed=true]/sb:mx-3 md:group-data-[collapsed=true]/sb:p-2">
+          <Sparkle className="absolute right-3 top-3 h-4 w-4 animate-twinkle text-accent md:group-data-[collapsed=true]/sb:hidden" />
+          <div className="flex items-center gap-3 md:group-data-[collapsed=true]/sb:justify-center" title={me.name ?? me.email}>
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface text-sm font-bold text-ink">{initials}</span>
-            <div className="min-w-0">
+            <div className="min-w-0 md:group-data-[collapsed=true]/sb:hidden">
               <div className="truncate text-sm font-semibold">{me.name ?? me.email}</div>
               <div className="truncate text-xs opacity-80">{ROLES.find((r) => r.id === me.role)?.label}</div>
             </div>
           </div>
           <form action={signOutAction} className="mt-3">
-            <button className="inline-flex items-center gap-1.5 text-xs font-semibold opacity-80 hover:opacity-100">
-              <LogOut className="h-3.5 w-3.5" /> Sign out
+            <button title="Sign out" className="inline-flex items-center gap-1.5 text-xs font-semibold opacity-80 hover:opacity-100 md:group-data-[collapsed=true]/sb:mx-auto md:group-data-[collapsed=true]/sb:flex">
+              <LogOut className="h-3.5 w-3.5" /> <span className="md:group-data-[collapsed=true]/sb:hidden">Sign out</span>
             </button>
           </form>
         </div>
-      </aside>
+      </SidebarFrame>
 
       <main className="mx-auto w-full max-w-[1600px] min-w-0 flex-1 px-4 pt-6 pb-28 md:px-10 md:pt-10 md:pb-12">
         {children}

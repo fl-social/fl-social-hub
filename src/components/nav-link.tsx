@@ -30,14 +30,15 @@ export function NavLink({ href, icon, badge, children }: { href: string; icon: N
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
-      className={`group flex shrink-0 items-center gap-3 rounded-full px-3.5 py-2.5 text-sm font-medium transition duration-200 ${
+      title={typeof children === "string" ? children : undefined}
+      className={`group relative flex shrink-0 items-center gap-3 rounded-full px-3.5 py-2.5 text-sm font-medium transition duration-200 md:group-data-[collapsed=true]/sb:justify-center md:group-data-[collapsed=true]/sb:px-0 ${
         active ? "bg-accent text-accent-ink shadow-soft" : "text-ink hover:bg-lavender hover:text-lavender-ink"
       }`}
     >
       <Icon className="h-[18px] w-[18px] shrink-0 group-hover:animate-wiggle" strokeWidth={2.2} />
-      <span className="flex-1">{children}</span>
+      <span className="flex-1 md:group-data-[collapsed=true]/sb:hidden">{children}</span>
       {!!badge && (
-        <span className={`grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-bold animate-pop ${active ? "bg-lime text-lime-ink" : "bg-accent text-accent-ink"}`}>
+        <span className={`grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-bold animate-pop md:group-data-[collapsed=true]/sb:absolute md:group-data-[collapsed=true]/sb:-top-0.5 md:group-data-[collapsed=true]/sb:right-2 ${active ? "bg-lime text-lime-ink" : "bg-accent text-accent-ink"}`}>
           {badge}
         </span>
       )}

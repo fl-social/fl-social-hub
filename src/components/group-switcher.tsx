@@ -34,22 +34,23 @@ export function GroupSwitcher({ groups, active, canManage }: { groups: G[]; acti
         onClick={() => !single && setOpen((o) => !o)}
         aria-haspopup="listbox"
         aria-expanded={open}
-        className={`flex w-full items-center gap-2.5 rounded-2xl border-2 bg-surface px-3 py-2 text-left transition ${open ? "border-accent" : "border-line hover:border-accent/50"} ${pending ? "opacity-60" : ""}`}
+        title={current?.name ?? "All groups"}
+        className={`flex w-full items-center gap-2.5 rounded-2xl border-2 bg-surface px-3 py-2 text-left transition md:group-data-[collapsed=true]/sb:justify-center md:group-data-[collapsed=true]/sb:px-0 ${open ? "border-accent" : "border-line hover:border-accent/50"} ${pending ? "opacity-60" : ""}`}
       >
         {current ? (
           <span className="h-5 w-5 shrink-0 rounded-full ring-2 ring-surface" style={{ background: current.color }} />
         ) : (
           <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-lavender text-lavender-ink"><Layers className="h-3 w-3" /></span>
         )}
-        <span className="min-w-0 flex-1">
+        <span className="min-w-0 flex-1 md:group-data-[collapsed=true]/sb:hidden">
           <span className="block text-[10px] font-bold uppercase tracking-wide text-muted">Profile group</span>
           <span className="block truncate text-sm font-semibold">{current?.name ?? "All groups"}</span>
         </span>
-        {!single && <ChevronsUpDown className="h-4 w-4 shrink-0 text-muted" />}
+        {!single && <ChevronsUpDown className="h-4 w-4 shrink-0 text-muted md:group-data-[collapsed=true]/sb:hidden" />}
       </button>
 
       {open && (
-        <div role="listbox" className="absolute left-0 right-0 z-50 mt-2 min-w-56 overflow-hidden rounded-2xl border border-line bg-surface p-1.5 shadow-xl animate-pop">
+        <div role="listbox" className="absolute left-0 z-50 mt-2 w-full min-w-56 overflow-hidden rounded-2xl border border-line bg-surface p-1.5 shadow-xl animate-pop">
           <button role="option" aria-selected={active === "all"} onClick={() => pick("all")} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-semibold hover:bg-surface-2">
             <span className="grid h-5 w-5 place-items-center rounded-full bg-lavender text-lavender-ink"><Layers className="h-3 w-3" /></span>
             All groups
