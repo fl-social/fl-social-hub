@@ -1,0 +1,91 @@
+export type Role = "admin" | "publisher" | "creator" | "viewer";
+
+export const ROLES: { id: Role; label: string; description: string }[] = [
+  { id: "admin", label: "Admin", description: "Everything: team, connections, settings, publishing." },
+  { id: "publisher", label: "Publisher", description: "Approve and publish/schedule posts." },
+  { id: "creator", label: "Creator", description: "Upload media, write drafts, send for approval." },
+  { id: "viewer", label: "Viewer", description: "See the calendar and analytics only." },
+];
+
+export interface Member {
+  id: string; // lower-cased email
+  email: string;
+  name?: string;
+  image?: string;
+  role: Role;
+  /** Platforms a publisher may publish to. Empty = all platforms. */
+  platforms: string[];
+  /** May reply to comments / DMs in the inbox (Phase 2). */
+  canReply: boolean;
+  invitedBy?: string;
+  createdAt: string;
+  lastSeenAt?: string;
+}
+
+export type PostStatus =
+  | "draft"
+  | "pending_approval"
+  | "changes_requested"
+  | "approved"
+  | "published";
+
+export interface PlatformTarget {
+  platform: string;
+  /** Caption override for this platform; falls back to the post's base caption. */
+  caption?: string;
+  /** For manual platforms: link to the live post once someone has posted it. */
+  postedUrl?: string;
+  postedAt?: string;
+  postedBy?: string;
+  /** Automated publish state (Phase 2). */
+  state?: "pending" | "posted" | "failed";
+  error?: string;
+}
+
+export interface Post {
+  id: string;
+  title: string;
+  caption: string;
+  mediaIds: string[];
+  targets: PlatformTarget[];
+  scheduledAt?: string; // ISO
+  status: PostStatus;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  approvedBy?: string;
+  approvedAt?: string;
+  reviewNote?: string;
+}
+
+export interface MediaItem {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  storage: "drive" | "local";
+  driveFileId?: string;
+  driveFolderId?: string;
+  durationMs?: number;
+  width?: number;
+  height?: number;
+  uploadedBy: string;
+  createdAt: string;
+}
+
+export interface ActivityEntry {
+  id: string;
+  at: string;
+  actor: string;
+  action: string;
+  target?: string;
+  detail?: string;
+}
+
+export interface DriveSettings {
+  connectedEmail?: string;
+  refreshToken?: string;
+  rootFolderId?: string;
+  connectedAt?: string;
+  connectedBy?: string;
+}

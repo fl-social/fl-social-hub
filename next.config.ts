@@ -1,7 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Small self-contained server bundle for the Cloud Run container.
+  output: "standalone",
+  devIndicators: false,
 };
 
 export default nextConfig;

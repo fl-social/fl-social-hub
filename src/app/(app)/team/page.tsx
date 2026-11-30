@@ -1,0 +1,102 @@
+import { requireMember } from "@/lib/session";
+import { can } from "@/lib/permissions";
+import { listMembers } from "@/lib/data";
+import { PLATFORMS } from "@/lib/platforms";
+import { ROLES } from "@/lib/types";
+import { PageHeader, fmtDate } from "@/components/ui";
+import { inviteMember, removeMemberAction, updateMember } from "../../actions";
+
+export default async function TeamPage() {
+  const me = await requireMember();
+  const members = await listMembers();
+  const admin = can.manageTeam(me);
+
+  return (
+    <>
+      <PageHeader
+        title="Team"
+        subtitle={admin ? "Invite people by email and choose what they can do." : "People with access to FL Social Hub."}
+      />
+
+      {admin && (
+        <form action={inviteMember} className="card mb-6 grid gap-3 p-4 sm:grid-cols-[1fr_180px_auto] sm:items-end">
+          <div>
+            <label className="label" htmlFor="invite-email">Email</label>
+            <input id="invite-email" name="email" type="email" required placeholder="teammate@gmail.com" className="input" />
+          </div>
+          <div>
+            <label className="label" htmlFor="invite-role">Role</label>
+            <select id="invite-role" name="role" defaultValue="creator" className="input">
+              {ROLES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+            </select>
+          </div>
+          <button className="btn-primary">Invite</button>
+          <p className="text-xs text-muted sm:col-span-3">
+            They sign in with Google using this exact email. Nothing is sent automatically, so let them know the link.
+          </p>
+        </form>
+      )}
+
+      <div className="mb-6 grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
+        {ROLES.map((r) => (
+          <div key={r.id} className="card p-3">
+            <div className="font-medium">{r.label}</div>
+            <div className="text-xs text-muted">{r.description}</div>
+          </div>
+        ))}
+      </div>
+
+      <ul className="space-y-3">
+        {members.map((m) => (
+          <li key={m.id} className="card p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="truncate font-medium">{m.name ?? m.email}</div>
+                <div className="truncate text-xs text-muted">
+                  {m.email} · {m.lastSeenAt ? `last seen ${fmtDate(m.lastSeenAt)}` : "hasn't signed in yet"}
+                </div>
+              </div>
+              {!admin && <span className="pill bg-surface-2">{ROLES.find((r) => r.id === m.role)?.label}</span>}
+            </div>
+
+            {admin && (
+              <div className="mt-3 border-t border-line pt-3">
+                <form action={updateMember} className="space-y-3">
+                  <input type="hidden" name="id" value={m.id} />
+                  <div className="flex flex-wrap items-center gap-3">
+                    <select name="role" defaultValue={m.role} className="input w-40" aria-label={`Role for ${m.email}`}>
+                      {ROLES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+                    </select>
+                    <label className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" name="canReply" defaultChecked={m.canReply} /> Can reply to comments &amp; DMs
+                    </label>
+                  </div>
+                  <fieldset>
+                    <legend className="label">Publishing limited to (leave all unticked for every platform)</legend>
+                    <div className="flex flex-wrap gap-2">
+                      {PLATFORMS.map((p) => (
+                        <label key={p.id} className="pill cursor-pointer border border-line bg-surface-2 py-1">
+                          <input type="checkbox" name="platforms" value={p.id} defaultChecked={m.platforms.includes(p.id)} />
+                          {p.name}
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                  <div className="flex gap-2">
+                    <button className="btn-ghost">Save</button>
+                  </div>
+                </form>
+                {m.id !== me.id && (
+                  <form action={removeMemberAction} className="mt-2">
+                    <input type="hidden" name="id" value={m.id} />
+                    <button className="text-xs text-accent hover:underline">Remove {m.email}</button>
+                  </form>
+                )}
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}

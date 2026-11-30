@@ -1,0 +1,168 @@
+"use client";
+
+import { useActionState, useEffect, useState } from "react";
+import { savePostAction, type FormState } from "@/app/actions";
+import { PLATFORMS } from "@/lib/platforms";
+import type { MediaItem, Post } from "@/lib/types";
+import { Uploader } from "./uploader";
+import { MediaThumb } from "./media-thumb";
+
+function toLocalInput(iso?: string) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export function Composer({
+  post, media, canApprove, canUpload,
+}: { post?: Post; media: MediaItem[]; canApprove: boolean; canUpload: boolean }) {
+  const [state, action, pending] = useActionState<FormState, FormData>(savePostAction, undefined);
+  const [caption, setCaption] = useState(post?.caption ?? "");
+  const [selected, setSelected] = useState<string[]>(post?.targets.map((t) => t.platform) ?? ["youtube", "facebook", "instagram"]);
+  const [overrides, setOverrides] = useState<Record<string, string>>(
+    Object.fromEntries((post?.targets ?? []).filter((t) => t.caption).map((t) => [t.platform, t.caption!])),
+  );
+  const [openOverride, setOpenOverride] = useState<string | null>(null);
+  const [library, setLibrary] = useState<MediaItem[]>(media);
+  const [mediaIds, setMediaIds] = useState<string[]>(post?.mediaIds ?? []);
+  const [showLibrary, setShowLibrary] = useState(false);
+  const [tz, setTz] = useState(0);
+  useEffect(() => setTz(new Date().getTimezoneOffset()), []);
+
+  const toggle = (arr: string[], v: string) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
+  const chosen = mediaIds.map((id) => library.find((m) => m.id === id)).filter(Boolean) as MediaItem[];
+
+  return (
+    <form action={action} className="grid gap-6 lg:grid-cols-[1fr_320px]">
+      {post && <input type="hidden" name="id" value={post.id} />}
+      <input type="hidden" name="tzOffset" value={tz} />
+      {mediaIds.map((id) => <input key={id} type="hidden" name="mediaIds" value={id} />)}
+
+      <div className="space-y-5">
+        {state?.error && <p className="rounded-lg bg-accent-soft px-3 py-2 text-sm text-accent">{state.error}</p>}
+
+        <div>
+          <label className="label" htmlFor="title">Title (internal)</label>
+          <input id="title" name="title" defaultValue={post?.title} required className="input" placeholder="e.g. Sunday service highlights – 7 Dec" />
+        </div>
+
+        <div>
+          <label className="label" htmlFor="caption">Caption</label>
+          <textarea
+            id="caption" name="caption" rows={6} value={caption} onChange={(e) => setCaption(e.target.value)}
+            className="input resize-y" placeholder="What do you want to say?"
+          />
+          <div className="mt-1 text-right text-xs text-muted">{caption.length} characters</div>
+        </div>
+
+        <div>
+          <span className="label">Media</span>
+          {chosen.length > 0 && (
+            <ul className="mb-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
+              {chosen.map((m) => (
+                <li key={m.id} className="relative">
+                  <MediaThumb item={m} />
+                  <button
+                    type="button" aria-label={`Remove ${m.name}`}
+                    onClick={() => setMediaIds((ids) => ids.filter((x) => x !== m.id))}
+                    className="absolute right-1 top-1 grid h-6 w-6 place-items-center rounded-full bg-black/70 text-xs text-white"
+                  >✕</button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn-ghost" onClick={() => setShowLibrary((s) => !s)}>
+              {showLibrary ? "Hide library" : `Choose from library (${library.length})`}
+            </button>
+          </div>
+          {showLibrary && (
+            <ul className="mt-3 grid max-h-80 grid-cols-3 gap-2 overflow-y-auto rounded-lg border border-line p-2 sm:grid-cols-5">
+              {library.map((m) => (
+                <li key={m.id}>
+                  <button
+                    type="button" onClick={() => setMediaIds((ids) => toggle(ids, m.id))}
+                    className={`block w-full rounded-lg ring-2 ${mediaIds.includes(m.id) ? "ring-accent" : "ring-transparent"}`}
+                  >
+                    <MediaThumb item={m} />
+                  </button>
+                </li>
+              ))}
+              {library.length === 0 && <li className="col-span-full p-4 text-center text-sm text-muted">Library is empty.</li>}
+            </ul>
+          )}
+          {canUpload && (
+            <div className="mt-3">
+              <Uploader
+                compact
+                onUploaded={(m) => {
+                  setLibrary((l) => [m, ...l]);
+                  setMediaIds((ids) => [...ids, m.id]);
+                }}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+
+      <aside className="space-y-5">
+        <div className="card p-4">
+          <span className="label">Platforms</span>
+          <ul className="space-y-1.5">
+            {PLATFORMS.map((p) => {
+              const on = selected.includes(p.id);
+              const text = overrides[p.id] ?? caption;
+              const over = text.length > p.captionLimit;
+              return (
+                <li key={p.id}>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" name="platforms" value={p.id} checked={on} onChange={() => setSelected((s) => toggle(s, p.id))} />
+                      <span className="h-2.5 w-2.5 rounded-full" style={{ background: p.color, outline: "1px solid rgb(0 0 0 / .15)" }} />
+                      {p.name}
+                      {p.mode === "manual" && <span className="pill bg-surface-2 text-muted">manual</span>}
+                    </label>
+                    {on && (
+                      <span className={`text-xs tabular-nums ${over ? "font-semibold text-accent" : "text-muted"}`}>
+                        {text.length}/{p.captionLimit}
+                      </span>
+                    )}
+                  </div>
+                  {on && (
+                    <div className="ml-6">
+                      <button type="button" className="text-xs text-accent hover:underline" onClick={() => setOpenOverride(openOverride === p.id ? null : p.id)}>
+                        {overrides[p.id] ? "Edit custom caption" : "Customise caption"}
+                      </button>
+                      {openOverride === p.id && (
+                        <textarea
+                          rows={4} className="input mt-1 text-xs" placeholder={`Custom caption for ${p.name} (blank = use main caption)`}
+                          value={overrides[p.id] ?? ""}
+                          onChange={(e) => setOverrides((o) => ({ ...o, [p.id]: e.target.value }))}
+                        />
+                      )}
+                    </div>
+                  )}
+                  {on && overrides[p.id] && <input type="hidden" name={`caption_${p.id}`} value={overrides[p.id]} />}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+
+        <div className="card p-4">
+          <label className="label" htmlFor="scheduledAt">Publish time</label>
+          <input id="scheduledAt" name="scheduledAt" type="datetime-local" defaultValue={toLocalInput(post?.scheduledAt)} className="input" />
+          <p className="mt-1 text-xs text-muted">Your local time. Leave blank to keep it unscheduled.</p>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <button name="intent" value="submit" disabled={pending} className="btn-primary">
+            {canApprove ? "Save & approve" : "Submit for approval"}
+          </button>
+          <button name="intent" value="save" disabled={pending} className="btn-ghost">Save draft</button>
+        </div>
+      </aside>
+    </form>
+  );
+}
