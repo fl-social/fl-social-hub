@@ -13,20 +13,34 @@ export async function geminiGenerate(opts: {
 }): Promise<string> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("Zaza isn't switched on yet: the free AI key hasn't been added.");
-  const model = process.env.GEMINI_MODEL ?? "gemini-flash-latest";
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: opts.system }] },
-      contents: opts.turns.map((t) => ({ role: t.role, parts: [{ text: t.text }] })),
-      generationConfig: {
-        temperature: opts.temperature ?? 0.6,
-        ...(opts.json ? { responseMimeType: "application/json", responseSchema: opts.json.schema } : {}),
-      },
-    }),
+  const body = JSON.stringify({
+    systemInstruction: { parts: [{ text: opts.system }] },
+    contents: opts.turns.map((t) => ({ role: t.role, parts: [{ text: t.text }] })),
+    generationConfig: {
+      temperature: opts.temperature ?? 0.6,
+      ...(opts.json ? { responseMimeType: "application/json", responseSchema: opts.json.schema } : {}),
+    },
   });
+  // Free-tier models are sometimes overloaded (503): retry briefly, then fall back to the lighter model.
+  const models = [process.env.GEMINI_MODEL ?? "gemini-flash-latest", "gemini-flash-lite-latest"];
+  let res: Response | null = null;
+  outer: for (const model of models) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        body,
+      });
+      if (res.ok || ![500, 503].includes(res.status)) break outer;
+      await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
+    }
+  }
+  res = res!;
   if (!res.ok) {
+    if (res.status === 503 || res.status === 500) {
+      console.error("[gemini] overloaded", res.status);
+      throw new Error("Zaza's AI service is very busy right now. Please try again in a minute.");
+    }
     // Log Google's explanation (it never contains the key) so problems can be diagnosed from the logs.
     console.error("[gemini] request failed", res.status, (await res.text()).slice(0, 800));
     if (res.status === 429) throw new Error("Zaza's free daily allowance is used up for now. Try again in a little while.");
