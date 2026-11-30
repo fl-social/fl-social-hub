@@ -20,7 +20,7 @@ function putChunk(url: string, blob: Blob, start: number, total: number, onProgr
   });
 }
 
-async function uploadOne(file: File, onProgress: (p: number) => void): Promise<MediaItem> {
+export async function uploadOne(file: File, onProgress: (p: number) => void = () => {}): Promise<MediaItem> {
   const start = await fetch("/api/media/start", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

@@ -92,7 +92,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </div>
       </SidebarFrame>
 
-      <main className="mx-auto w-full max-w-[1600px] min-w-0 flex-1 px-4 pt-6 pb-28 md:px-10 md:pt-10 md:pb-12">
+      <main className="mx-auto w-full max-w-[1600px] min-w-0 flex-1 px-4 pt-6 pb-28 md:px-10 md:pt-10 md:pb-28">
         {children}
         <form action={signOutAction} className="mt-12 text-center md:hidden">
           <span className="text-xs text-muted">{me.email} · </span>

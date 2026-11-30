@@ -39,6 +39,8 @@ export interface PlatformTarget {
   postedUrl?: string;
   postedAt?: string;
   postedBy?: string;
+  /** Platform-specific settings, e.g. YouTube format/title, TikTok privacy. */
+  options?: Record<string, string | boolean | undefined>;
   /** Automated publish state (Phase 2). */
   state?: "pending" | "posted" | "failed";
   error?: string;
@@ -53,6 +55,12 @@ export interface Post {
   mediaIds: string[];
   targets: PlatformTarget[];
   scheduledAt?: string; // ISO
+  /** "now" = publish as soon as it's approved; otherwise at scheduledAt. */
+  publishMode?: "draft" | "now" | "schedule";
+  /** "same" = one caption everywhere; "custom" = per-platform captions. */
+  captionMode?: "same" | "custom";
+  /** Cover image (uploaded or captured from a video frame) for platforms that support one. */
+  thumbnail?: { mediaId: string; frameTime?: number };
   status: PostStatus;
   createdBy: string;
   createdAt: string;

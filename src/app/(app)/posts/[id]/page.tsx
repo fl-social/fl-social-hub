@@ -7,6 +7,7 @@ import { groupScope, newItemGroup } from "@/lib/groups";
 import { geminiConfigured } from "@/lib/gemini";
 import { platformById } from "@/lib/platforms";
 import { PageHeader, PlatformIcon, StatusPill, fmtDate } from "@/components/ui";
+import { PLATFORM_SETTINGS } from "@/lib/platform-settings";
 import { Composer } from "@/components/composer";
 import { CopyButton } from "@/components/copy-button";
 import { MediaThumb } from "@/components/media-thumb";
@@ -61,6 +62,17 @@ export default async function PostPage({
           <p className="mb-3 text-sm text-muted">
             Automatic publishing arrives once each platform is connected. For now, copy the caption, post it, and mark it done.
           </p>
+          {post.thumbnail && (() => {
+            const th = media.find((m) => m.id === post.thumbnail!.mediaId);
+            return th ? (
+              <div className="mb-3 flex items-center gap-3 rounded-2xl bg-surface-2 p-2 pr-4 text-sm">
+                <a href={th.driveFileId ? `https://drive.google.com/file/d/${th.driveFileId}/view` : `/api/media/${th.id}/file`} target="_blank" rel="noreferrer" className="w-28 shrink-0" title="Open thumbnail">
+                  <MediaThumb item={th} />
+                </a>
+                <span><strong>Thumbnail / cover</strong><br /><span className="text-xs text-muted">{post.thumbnail!.frameTime !== undefined ? `Frame at ${post.thumbnail!.frameTime}s of the video` : "Custom image"}. Download it and set it as the cover where supported.</span></span>
+              </div>
+            ) : null;
+          })()}
           {postMedia.length > 0 && (
             <div className="mb-3 flex flex-wrap gap-2">
               {postMedia.map((m) => m && (
@@ -75,7 +87,16 @@ export default async function PostPage({
             {post.targets.map((t) => {
               const p = platformById(t.platform);
               if (!p) return null;
-              const text = t.caption ?? post.caption;
+              const settings = PLATFORM_SETTINGS[t.platform];
+              const o = t.options ?? {};
+              const capLabel = settings?.captionLabel(o);
+              const text = capLabel ? t.caption ?? post.caption : "";
+              const details = (settings?.fields ?? [])
+                .filter((f) => (!f.when || f.when(o)) && o[f.key] !== undefined && o[f.key] !== "")
+                .map((f) => ({
+                  key: f.key, label: f.label, copyable: f.type === "text" || f.type === "url" || f.type === "textarea",
+                  value: f.type === "toggle" ? (o[f.key] ? "Yes" : "No") : f.type === "select" ? f.choices?.find((c) => c.value === o[f.key])?.label ?? String(o[f.key]) : String(o[f.key]),
+                }));
               return (
                 <li key={t.platform} className="card p-4">
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -91,13 +112,33 @@ export default async function PostPage({
                       <span className="pill bg-surface-2 text-muted">Not posted yet</span>
                     )}
                   </div>
-                  <p className="mb-3 whitespace-pre-wrap rounded-lg bg-surface-2 p-3 text-sm">{text || <em className="text-muted">No caption</em>}</p>
+                  {details.length > 0 && (
+                    <dl className="mb-3 grid gap-2 sm:grid-cols-2">
+                      {details.map((d) => (
+                        <div key={d.key} className={`rounded-2xl bg-surface-2 px-3 py-2 ${d.key === "title" || d.key === "link" ? "sm:col-span-2" : ""}`}>
+                          <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">{d.label}</dt>
+                          <dd className="flex items-start justify-between gap-2 text-sm font-medium">
+                            <span className="break-words">{d.value}</span>
+                            {d.copyable && t.state !== "posted" && <CopyButton text={d.value} label="Copy" />}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+                  {capLabel ? (
+                    <>
+                      <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">{capLabel}</div>
+                      <p className="mb-3 whitespace-pre-wrap rounded-2xl bg-surface-2 p-3 text-sm">{text || <em className="text-muted">No caption</em>}</p>
+                    </>
+                  ) : (
+                    <p className="mb-3 text-xs text-muted">{t.platform === "youtube" ? "Short: the title is the caption." : "No caption for this type."}</p>
+                  )}
                   {t.postedUrl && (
                     <a href={t.postedUrl} target="_blank" rel="noreferrer" className="mb-2 block truncate text-sm text-accent hover:underline">{t.postedUrl}</a>
                   )}
                   {t.state !== "posted" && can.publishTo(me, t.platform) && (
                     <div className="flex flex-wrap items-center gap-2">
-                      <CopyButton text={text} />
+                      {capLabel && <CopyButton text={text} label={`Copy ${capLabel.toLowerCase()}`} />}
                       <form action={markPostedAction} className="flex flex-1 flex-wrap gap-2">
                         <input type="hidden" name="id" value={post.id} />
                         <input type="hidden" name="platform" value={t.platform} />

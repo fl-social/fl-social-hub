@@ -12,6 +12,7 @@ import {
 import { newId, nowIso } from "@/lib/db";
 import { assertGroupAccess, groupScope, listGroups, newItemGroup } from "@/lib/groups";
 import { PLATFORMS, platformById } from "@/lib/platforms";
+import { PLATFORM_SETTINGS, cleanOptions, validateOptions } from "@/lib/platform-settings";
 import type { Member, Post, PostStatus, Role } from "@/lib/types";
 
 /* ---------- auth ---------- */
@@ -125,14 +126,37 @@ export async function savePostAction(_prev: FormState, formData: FormData): Prom
   } catch (e) {
     return { error: e instanceof z.ZodError ? e.issues[0].message : (e as Error).message };
   }
+  const captionMode = formData.get("captionMode") === "custom" ? "custom" : "same";
+  if (captionMode === "same") input.overrides = {};
+
+  // Per-platform settings (YouTube format/title, TikTok privacy, …)
+  let rawOptions: Record<string, unknown> = {};
+  try { rawOptions = JSON.parse(String(formData.get("options") || "{}")); } catch { /* ignore malformed */ }
+  const options = Object.fromEntries(input.platforms.map((p) => [p, cleanOptions(p, rawOptions[p])]));
   for (const p of input.platforms) {
-    const limit = platformById(p)!.captionLimit;
+    const info = platformById(p)!;
+    const err = validateOptions(p, info.name, options[p]);
+    if (err) return { error: err };
+    if (!PLATFORM_SETTINGS[p]?.captionLabel(options[p])) continue; // e.g. YouTube Shorts use the title instead
     const text = input.overrides[p] ?? input.caption;
-    if (text.length > limit) return { error: `${platformById(p)!.name} caption is ${text.length} characters (limit ${limit}).` };
+    if (text.length > info.captionLimit) return { error: `${info.name} caption is ${text.length} characters (limit ${info.captionLimit}).` };
   }
 
+  let thumbnail: Post["thumbnail"];
+  try {
+    const t = JSON.parse(String(formData.get("thumbnail") || "null"));
+    if (t && typeof t.mediaId === "string" && /^[\w-]{4,64}$/.test(t.mediaId)) {
+      thumbnail = { mediaId: t.mediaId, frameTime: typeof t.frameTime === "number" && t.frameTime >= 0 ? Math.round(t.frameTime * 10) / 10 : undefined };
+    }
+  } catch { /* ignore malformed */ }
+
   const id = String(formData.get("id") ?? "");
-  const intent = String(formData.get("intent") ?? "save");
+  // "draft" | "now" | "schedule" (older forms sent "save" / "submit")
+  const rawIntent = String(formData.get("intent") ?? "draft");
+  const publishMode: Post["publishMode"] = rawIntent === "now" ? "now" : rawIntent === "schedule" || rawIntent === "submit" ? "schedule" : "draft";
+  const intent = publishMode === "draft" ? "save" : "submit";
+  if (publishMode === "schedule" && !input.scheduledAt) return { error: "Pick a date and time to schedule it." };
+  const scheduledAt = publishMode === "now" ? nowIso() : input.scheduledAt;
   const existing = id ? await getPost(id) : null;
   if (existing && !can.editPost(me, existing)) return { error: "You can't edit this post." };
   if (existing) { try { await assertGroupAccess(me, existing); } catch (e) { return { error: (e as Error).message }; } }
@@ -142,12 +166,8 @@ export async function savePostAction(_prev: FormState, formData: FormData): Prom
   if (!scope.groups.some((g) => g.id === groupId) && groupId !== existing?.groupId) return { error: "You don't have access to that profile group." };
 
   const prevTargets = new Map((existing?.targets ?? []).map((t) => [t.platform, t]));
-  let status: PostStatus = existing?.status ?? "draft";
+  let status: PostStatus = existing?.status === "published" ? "published" : "draft";
   if (intent === "submit") status = can.approve(me) ? "approved" : "pending_approval";
-  else if (existing && (existing.status === "approved" || existing.status === "pending_approval") && !can.approve(me)) {
-    // A creator editing after submission sends it back for review.
-    status = "pending_approval";
-  }
 
   const post: Post = {
     id: existing?.id ?? newId(),
@@ -155,8 +175,11 @@ export async function savePostAction(_prev: FormState, formData: FormData): Prom
     title: input.title,
     caption: input.caption,
     mediaIds: input.mediaIds,
-    targets: input.platforms.map((p) => ({ ...(prevTargets.get(p) ?? {}), platform: p, caption: input.overrides[p] })),
-    scheduledAt: input.scheduledAt,
+    targets: input.platforms.map((p) => ({ ...(prevTargets.get(p) ?? {}), platform: p, caption: input.overrides[p], options: options[p] })),
+    scheduledAt,
+    publishMode,
+    captionMode,
+    thumbnail,
     status,
     createdBy: existing?.createdBy ?? me.id,
     createdAt: existing?.createdAt ?? nowIso(),
@@ -166,7 +189,12 @@ export async function savePostAction(_prev: FormState, formData: FormData): Prom
     reviewNote: intent === "submit" ? undefined : existing?.reviewNote,
   };
   await savePost(post);
-  await logActivity(me.id, existing ? (intent === "submit" ? "submitted" : "edited") : "created", post.title, status);
+  await logActivity(
+    me.id,
+    publishMode === "draft" ? (existing ? "edited draft" : "drafted") : status === "approved" ? (publishMode === "now" ? "approved to publish now" : "scheduled") : "sent for approval",
+    post.title,
+    status,
+  );
   revalidatePath("/", "layout");
   redirect(`/posts/${post.id}?saved=1`);
 }
