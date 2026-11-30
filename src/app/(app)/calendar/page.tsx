@@ -1,11 +1,34 @@
 import Link from "next/link";
 import { requireMember } from "@/lib/session";
-import { listPosts } from "@/lib/data";
-import { platformById } from "@/lib/platforms";
-import { PageHeader, StatusPill } from "@/components/ui";
-import type { Post } from "@/lib/types";
+import { listCampaigns, listPlanItems, listPosts } from "@/lib/data";
+import { PageHeader, PlatformIcon } from "@/components/ui";
+import type { Campaign, PlanItem, Post } from "@/lib/types";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+type Kind = "plan" | "draft" | "review" | "scheduled" | "published";
+
+/** How each kind of entry looks, so the calendar reads at a glance. */
+const KINDS: Record<Kind, { label: string; icon: string; cls: string }> = {
+  plan: { label: "Plan item", icon: "🧭", cls: "border-2 border-dashed text-ink" },
+  draft: { label: "Draft", icon: "✏️", cls: "border-2 border-dotted border-muted/50 bg-surface-2 text-muted" },
+  review: { label: "Awaiting approval", icon: "⏳", cls: "border-2 border-warn/40 bg-warn-soft text-warn" },
+  scheduled: { label: "Scheduled", icon: "🕒", cls: "border-2 border-accent bg-accent text-accent-ink" },
+  published: { label: "Published", icon: "✓", cls: "border-2 border-ok/40 bg-ok-soft text-ok" },
+};
+
+type Entry = {
+  id: string;
+  href: string;
+  title: string;
+  kind: Kind;
+  time?: string;
+  platforms: string[];
+  campaign?: Campaign;
+};
+
+const postKind = (p: Post): Kind =>
+  p.status === "published" ? "published" : p.status === "approved" ? "scheduled" : p.status === "pending_approval" ? "review" : "draft";
 
 export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   await requireMember();
@@ -15,29 +38,68 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const first = new Date(y, mo - 1, 1);
   const startOffset = (first.getDay() + 6) % 7; // Monday-first
   const daysInMonth = new Date(y, mo, 0).getDate();
-  const key = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const ym = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 
-  const posts = await listPosts();
-  const byDay = new Map<string, Post[]>();
+  const [posts, items, campaigns] = await Promise.all([listPosts(), listPlanItems(), listCampaigns()]);
+  const campaignById = new Map(campaigns.map((c) => [c.id, c]));
+  // A post started from a plan item inherits the item's campaign colour.
+  const itemByPost = new Map(items.filter((i) => i.postId).map((i) => [i.postId!, i]));
+
+  const byDay = new Map<string, Entry[]>();
+  const push = (day: string, e: Entry) => byDay.set(day, [...(byDay.get(day) ?? []), e]);
   for (const p of posts) {
     if (!p.scheduledAt) continue;
-    const k = key(new Date(p.scheduledAt));
-    byDay.set(k, [...(byDay.get(k) ?? []), p]);
+    const d = new Date(p.scheduledAt);
+    push(key(d), {
+      id: p.id, href: `/posts/${p.id}`, title: p.title, kind: postKind(p),
+      time: d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }),
+      platforms: p.targets.map((t) => t.platform),
+      campaign: campaignById.get(itemByPost.get(p.id)?.campaignId ?? ""),
+    });
   }
+  for (const i of items as PlanItem[]) {
+    if (!i.publishDate || i.postId) continue; // once a draft exists, the post represents it
+    push(i.publishDate, {
+      id: i.id, href: "/planner", title: i.title, kind: "plan", platforms: i.platforms, campaign: campaignById.get(i.campaignId ?? ""),
+    });
+  }
+  for (const list of byDay.values()) list.sort((a, b) => (a.time ?? "99").localeCompare(b.time ?? "99"));
+
   const unscheduled = posts.filter((p) => !p.scheduledAt && p.status !== "published");
   const cells = Array.from({ length: Math.ceil((startOffset + daysInMonth) / 7) * 7 }, (_, i) => {
     const day = i - startOffset + 1;
     return day >= 1 && day <= daysInMonth ? new Date(y, mo - 1, day) : null;
   });
   const todayKey = key(now);
+  const monthCampaigns = campaigns.filter((c) => [...byDay.values()].flat().some((e) => e.campaign?.id === c.id));
+
+  const EntryChip = ({ e }: { e: Entry }) => {
+    const k = KINDS[e.kind];
+    const tint = e.kind === "plan" && e.campaign ? { borderColor: e.campaign.color, background: `${e.campaign.color}26` } : e.kind === "plan" ? { borderColor: "var(--muted)" } : {};
+    return (
+      <Link
+        href={e.href}
+        title={`${k.label}${e.campaign ? ` · ${e.campaign.name}` : ""}: ${e.title}`}
+        className={`relative block overflow-hidden rounded-xl px-2 py-1.5 text-xs transition hover:-translate-y-0.5 hover:shadow-soft ${k.cls}`}
+        style={{ ...tint, ...(e.campaign && e.kind !== "plan" ? { boxShadow: `inset 4px 0 0 ${e.campaign.color}` } : {}) }}
+      >
+        <div className="truncate font-semibold">
+          <span aria-hidden>{k.icon}</span> {e.time && <span className="opacity-80">{e.time}</span>} {e.title}
+        </div>
+        {e.platforms.length > 0 && (
+          <div className="mt-0.5 flex gap-1 opacity-90">{e.platforms.slice(0, 6).map((p) => <PlatformIcon key={p} id={p} size={10} mono={e.kind === "scheduled"} />)}</div>
+        )}
+      </Link>
+    );
+  };
 
   return (
     <>
       <PageHeader
         title={first.toLocaleString("en-GB", { month: "long", year: "numeric" })}
         emoji="🗓️"
-        subtitle="Times are shown in your local time."
+        subtitle="Posts and plan items together. Times are in your local time."
         action={
           <div className="flex gap-2">
             <Link className="btn-ghost" href={`/calendar?m=${ym(new Date(y, mo - 2, 1))}`}>← Prev</Link>
@@ -47,36 +109,36 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         }
       />
 
+      {/* Legend */}
+      <div className="mb-4 flex flex-wrap items-center gap-2 text-xs">
+        {(Object.keys(KINDS) as Kind[]).map((k) => (
+          <span key={k} className={`pill ${KINDS[k].cls}`} style={k === "plan" ? { borderColor: "var(--accent)", background: "var(--accent-soft)" } : undefined}>
+            <span aria-hidden>{KINDS[k].icon}</span> {KINDS[k].label}
+          </span>
+        ))}
+        {monthCampaigns.length > 0 && <span className="mx-1 h-4 w-px bg-line" aria-hidden />}
+        {monthCampaigns.map((c) => (
+          <Link key={c.id} href="/planner" className="pill border border-line bg-surface hover:-translate-y-0.5">
+            <span className="h-2.5 w-2.5 rounded-full" style={{ background: c.color }} /> {c.name}
+          </Link>
+        ))}
+      </div>
+
       {/* Month grid on wider screens */}
       <div className="card hidden overflow-hidden md:block animate-rise">
-        <div className="grid grid-cols-7 border-b border-line bg-surface-2 text-xs font-medium text-muted">
+        <div className="grid grid-cols-7 border-b border-line bg-surface-2 text-xs font-semibold text-muted">
           {DAYS.map((d) => <div key={d} className="px-2 py-2">{d}</div>)}
         </div>
         <div className="grid grid-cols-7">
           {cells.map((d, i) => (
-            <div key={i} className={`min-h-28 border-b border-r border-line p-1.5 ${d ? "" : "bg-surface-2/50"}`}>
+            <div key={i} className={`min-h-28 border-r border-b border-line p-1.5 ${d ? "" : "bg-surface-2/50"}`}>
               {d && (
                 <>
-                  <div className={`mb-1 text-xs ${key(d) === todayKey ? "inline-grid h-5 w-5 place-items-center rounded-full bg-lime font-bold text-lime-ink" : "text-muted"}`}>
+                  <div className={`mb-1 text-xs ${key(d) === todayKey ? "inline-grid h-6 w-6 place-items-center rounded-full bg-lime font-bold text-lime-ink" : "text-muted"}`}>
                     {d.getDate()}
                   </div>
                   <ul className="space-y-1">
-                    {(byDay.get(key(d)) ?? []).map((p) => (
-                      <li key={p.id}>
-                        <Link href={`/posts/${p.id}`} className="block rounded-xl bg-lavender px-2 py-1.5 text-xs text-lavender-ink transition hover:-translate-y-0.5 hover:bg-accent hover:text-accent-ink">
-                          <div className="truncate font-medium">
-                            {new Date(p.scheduledAt!).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })} {p.title}
-                          </div>
-                          <div className="mt-0.5 flex gap-0.5">
-                            {p.targets.map((t) => (
-                              <span key={t.platform} title={platformById(t.platform)?.name}
-                                className={`h-1.5 w-3 rounded-sm ${t.state === "posted" ? "opacity-40" : ""}`}
-                                style={{ background: platformById(t.platform)?.color }} />
-                            ))}
-                          </div>
-                        </Link>
-                      </li>
-                    ))}
+                    {(byDay.get(key(d)) ?? []).map((e) => <li key={e.kind + e.id}><EntryChip e={e} /></li>)}
                   </ul>
                 </>
               )}
@@ -86,30 +148,25 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       </div>
 
       {/* Agenda list on phones */}
-      <ul className="space-y-2 md:hidden">
+      <ul className="stagger space-y-3 md:hidden">
         {cells.filter((d): d is Date => !!d && byDay.has(key(d))).map((d) => (
           <li key={key(d)} className="card p-3">
-            <div className="mb-2 text-xs font-medium text-muted">{d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" })}</div>
-            {byDay.get(key(d))!.map((p) => (
-              <Link key={p.id} href={`/posts/${p.id}`} className="flex items-center justify-between gap-2 py-1 text-sm">
-                <span className="truncate">{new Date(p.scheduledAt!).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })} · {p.title}</span>
-                <StatusPill status={p.status} />
-              </Link>
-            ))}
+            <div className="mb-2 text-xs font-semibold text-muted">{d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" })}</div>
+            <div className="space-y-1.5">{byDay.get(key(d))!.map((e) => <EntryChip key={e.kind + e.id} e={e} />)}</div>
           </li>
         ))}
-        {!cells.some((d) => d && byDay.has(key(d))) && <li className="card p-6 text-center text-sm text-muted">Nothing scheduled this month.</li>}
+        {!cells.some((d) => d && byDay.has(key(d))) && <li className="card p-6 text-center text-sm text-muted">Nothing planned or scheduled this month.</li>}
       </ul>
 
       {unscheduled.length > 0 && (
         <section className="mt-8">
-          <h2 className="mb-3 text-sm font-semibold">Not scheduled yet</h2>
-          <ul className="card divide-y divide-line">
+          <h2 className="mb-3 text-lg font-extrabold">Not scheduled yet</h2>
+          <ul className="space-y-2">
             {unscheduled.map((p) => (
               <li key={p.id}>
-                <Link href={`/posts/${p.id}`} className="flex items-center justify-between gap-3 p-3 hover:bg-surface-2">
-                  <span className="truncate text-sm">{p.title}</span>
-                  <StatusPill status={p.status} />
+                <Link href={`/posts/${p.id}`} className={`flex items-center justify-between gap-3 rounded-2xl p-3 text-sm transition hover:-translate-y-0.5 ${KINDS[postKind(p)].cls}`}>
+                  <span className="truncate font-semibold"><span aria-hidden>{KINDS[postKind(p)].icon}</span> {p.title}</span>
+                  <span className="text-xs">{KINDS[postKind(p)].label}</span>
                 </Link>
               </li>
             ))}

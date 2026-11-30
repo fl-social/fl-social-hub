@@ -1,0 +1,28 @@
+import { requireMember } from "@/lib/session";
+import { can } from "@/lib/permissions";
+import { listCampaigns, listMembers, listPlanItems } from "@/lib/data";
+import { PageHeader } from "@/components/ui";
+import { Planner } from "@/components/planner/planner";
+import { aiConfigured } from "@/lib/ai";
+
+export default async function PlannerPage() {
+  const me = await requireMember();
+  const [items, campaigns, members] = await Promise.all([listPlanItems(), listCampaigns(), listMembers()]);
+  return (
+    <>
+      <PageHeader
+        title="Planner"
+        emoji="🧭"
+        subtitle="Campaigns and content plans for every event. Plan in meetings, assign owners, and turn plans into draft posts."
+      />
+      <Planner
+        items={items}
+        campaigns={campaigns}
+        members={members}
+        canPlan={can.plan(me)}
+        canDeleteCampaign={can.deleteCampaign(me)}
+        aiEnabled={aiConfigured()}
+      />
+    </>
+  );
+}

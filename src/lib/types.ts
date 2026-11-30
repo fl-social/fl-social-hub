@@ -82,6 +82,46 @@ export interface ActivityEntry {
   detail?: string;
 }
 
+export interface Campaign {
+  id: string;
+  name: string;
+  /** Hex colour chosen by the team; used across the planner and main calendar. */
+  color: string;
+  description?: string;
+  startDate?: string; // YYYY-MM-DD
+  endDate?: string; // YYYY-MM-DD
+  createdBy: string;
+  createdAt: string;
+}
+
+export type PlanStatus = "idea" | "planned" | "in_progress" | "ready" | "done";
+
+export const PLAN_STATUSES: { id: PlanStatus; label: string; emoji: string }[] = [
+  { id: "idea", label: "Ideas", emoji: "💡" },
+  { id: "planned", label: "Planned", emoji: "🗓️" },
+  { id: "in_progress", label: "In progress", emoji: "🎬" },
+  { id: "ready", label: "Ready", emoji: "✅" },
+  { id: "done", label: "Done", emoji: "🎉" },
+];
+
+/** A placeholder for content that should go out on a given day; can be turned into a draft post. */
+export interface PlanItem {
+  id: string;
+  title: string;
+  notes?: string;
+  campaignId?: string;
+  platforms: string[];
+  publishDate?: string; // YYYY-MM-DD
+  dueDate?: string; // YYYY-MM-DD (when the content must be ready)
+  assignee?: string; // member id (email)
+  status: PlanStatus;
+  postId?: string; // draft post created from this item
+  source: "manual" | "minutes";
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface DriveSettings {
   connectedEmail?: string;
   refreshToken?: string;

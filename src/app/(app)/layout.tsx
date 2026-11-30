@@ -17,6 +17,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const nav: { href: string; label: string; icon: NavIcon; show: boolean; badge?: number }[] = [
     { href: "/", label: "Home", icon: "dashboard", show: true },
     { href: "/calendar", label: "Calendar", icon: "calendar", show: true },
+    { href: "/planner", label: "Planner", icon: "planner", show: true },
     { href: "/inbox", label: "Inbox", icon: "inbox", show: true },
     { href: "/approvals", label: "Approvals", icon: "approvals", show: can.approve(me), badge: pending },
     { href: "/checklist", label: "Ready to post", icon: "publish", show: can.approve(me), badge: ready },

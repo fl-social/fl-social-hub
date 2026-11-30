@@ -1,6 +1,6 @@
 import "server-only";
 import { db, newId, nowIso } from "./db";
-import type { ActivityEntry, MediaItem, Member, Post } from "./types";
+import type { ActivityEntry, Campaign, MediaItem, Member, PlanItem, Post } from "./types";
 
 const bootstrapAdmins = () =>
   (process.env.ADMIN_EMAILS ?? "")
@@ -63,6 +63,39 @@ export async function getMedia(id: string) {
 
 export async function saveMedia(m: MediaItem) {
   await (await db()).put("media", m.id, m);
+}
+
+export async function listCampaigns() {
+  const list = await (await db()).list<Campaign>("campaigns");
+  return list.sort((a, b) => (a.startDate ?? a.createdAt).localeCompare(b.startDate ?? b.createdAt));
+}
+
+export async function getCampaign(id: string) {
+  return (await db()).get<Campaign>("campaigns", id);
+}
+
+export async function saveCampaign(c: Campaign) {
+  await (await db()).put("campaigns", c.id, c);
+}
+
+export async function deleteCampaign(id: string) {
+  await (await db()).remove("campaigns", id);
+}
+
+export async function listPlanItems() {
+  return (await db()).list<PlanItem>("planItems");
+}
+
+export async function getPlanItem(id: string) {
+  return (await db()).get<PlanItem>("planItems", id);
+}
+
+export async function savePlanItem(p: PlanItem) {
+  await (await db()).put("planItems", p.id, p);
+}
+
+export async function deletePlanItem(id: string) {
+  await (await db()).remove("planItems", id);
 }
 
 export async function logActivity(actor: string, action: string, target?: string, detail?: string) {

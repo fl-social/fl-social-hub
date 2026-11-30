@@ -1,0 +1,228 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { X, Trash2, FilePlus2, ExternalLink } from "lucide-react";
+import Link from "next/link";
+import { PLATFORMS } from "@/lib/platforms";
+import { PLAN_STATUSES, type Campaign, type Member, type PlanItem, type PlanStatus } from "@/lib/types";
+import {
+  createDraftFromItemAction, deleteCampaignAction, deletePlanItemAction, saveCampaignAction, savePlanItemAction,
+} from "@/app/planner-actions";
+import { PlatformIcon } from "../ui";
+import { PRESET_COLORS } from "./shared";
+
+function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-end bg-ink/40 backdrop-blur-sm sm:place-items-center" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onClick={(e) => e.stopPropagation()}
+        className="max-h-[92dvh] w-full overflow-y-auto rounded-t-[2rem] bg-surface p-6 shadow-2xl animate-pop sm:max-w-lg sm:rounded-[2rem]"
+      >
+        <div className="mb-4 flex items-center justify-between">
+          <h2 className="text-2xl font-extrabold">{title}</h2>
+          <button onClick={onClose} aria-label="Close" className="grid h-9 w-9 place-items-center rounded-full bg-surface-2 transition hover:rotate-90">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function ItemDialog({
+  item, campaigns, members, defaults, canDelete, onClose, onSaved,
+}: {
+  item?: PlanItem;
+  campaigns: Campaign[];
+  members: Member[];
+  defaults?: Partial<PlanItem>;
+  canDelete: boolean;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const base = { ...defaults, ...item };
+  const [title, setTitle] = useState(base.title ?? "");
+  const [notes, setNotes] = useState(base.notes ?? "");
+  const [campaignId, setCampaignId] = useState(base.campaignId ?? "");
+  const [platforms, setPlatforms] = useState<string[]>(base.platforms ?? []);
+  const [publishDate, setPublishDate] = useState(base.publishDate ?? "");
+  const [dueDate, setDueDate] = useState(base.dueDate ?? "");
+  const [assignee, setAssignee] = useState(base.assignee ?? "");
+  const [status, setStatus] = useState<PlanStatus>(base.status ?? "planned");
+  const [error, setError] = useState<string>();
+  const [pending, start] = useTransition();
+
+  const save = () =>
+    start(async () => {
+      const res = await savePlanItemAction({ id: item?.id, title, notes, campaignId, platforms, publishDate, dueDate, assignee, status });
+      if (res.error) setError(res.error);
+      else { onSaved(); onClose(); }
+    });
+
+  return (
+    <Modal title={item ? "Edit plan item" : "New plan item"} onClose={onClose}>
+      <div className="space-y-4">
+        {error && <p className="rounded-2xl bg-danger-soft px-4 py-2.5 text-sm text-danger">{error}</p>}
+        <div>
+          <label className="label" htmlFor="pi-title">What&apos;s the content?</label>
+          <input id="pi-title" autoFocus className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Testimony reel from Sunday" />
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label className="label" htmlFor="pi-campaign">Campaign</label>
+            <select id="pi-campaign" className="input" value={campaignId} onChange={(e) => setCampaignId(e.target.value)}>
+              <option value="">No campaign</option>
+              {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="label" htmlFor="pi-status">Status</label>
+            <select id="pi-status" className="input" value={status} onChange={(e) => setStatus(e.target.value as PlanStatus)}>
+              {PLAN_STATUSES.map((s) => <option key={s.id} value={s.id}>{s.emoji} {s.label}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="label" htmlFor="pi-publish">Publish date</label>
+            <input id="pi-publish" type="date" className="input" value={publishDate} onChange={(e) => setPublishDate(e.target.value)} />
+          </div>
+          <div>
+            <label className="label" htmlFor="pi-due">Ready by (due)</label>
+            <input id="pi-due" type="date" className="input" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+          </div>
+        </div>
+        <div>
+          <label className="label" htmlFor="pi-assignee">Assignee</label>
+          <select id="pi-assignee" className="input" value={assignee} onChange={(e) => setAssignee(e.target.value)}>
+            <option value="">Unassigned</option>
+            {members.map((m) => <option key={m.id} value={m.id}>{m.name && !m.name.includes("@") ? `${m.name} (${m.email})` : m.email}</option>)}
+          </select>
+        </div>
+        <div>
+          <span className="label">Platforms</span>
+          <div className="flex flex-wrap gap-2">
+            {PLATFORMS.map((p) => {
+              const on = platforms.includes(p.id);
+              return (
+                <button
+                  type="button"
+                  key={p.id}
+                  onClick={() => setPlatforms((ps) => (on ? ps.filter((x) => x !== p.id) : [...ps, p.id]))}
+                  aria-pressed={on}
+                  className={`pill border-2 py-1.5 transition hover:-translate-y-0.5 ${on ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}
+                >
+                  <PlatformIcon id={p.id} size={13} /> {p.name}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div>
+          <label className="label" htmlFor="pi-notes">Notes / brief</label>
+          <textarea id="pi-notes" rows={3} className="input resize-y" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Key message, scripture, who to feature…" />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <button onClick={save} disabled={pending} className="btn-primary">{pending ? "Saving…" : "Save"}</button>
+          {item && !item.postId && (
+            <form action={createDraftFromItemAction.bind(null, item.id)}>
+              <button className="btn-lime"><FilePlus2 className="h-4 w-4" /> Turn into draft post</button>
+            </form>
+          )}
+          {item?.postId && (
+            <Link href={`/posts/${item.postId}`} className="btn-lime"><ExternalLink className="h-4 w-4" /> Open draft post</Link>
+          )}
+          {item && canDelete && (
+            <button
+              onClick={() => start(async () => { await deletePlanItemAction(item.id); onSaved(); onClose(); })}
+              className="btn ml-auto text-danger hover:bg-danger-soft"
+            >
+              <Trash2 className="h-4 w-4" /> Delete
+            </button>
+          )}
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+export function CampaignDialog({
+  campaign, canDelete, onClose, onSaved,
+}: { campaign?: Campaign; canDelete: boolean; onClose: () => void; onSaved: (id?: string) => void }) {
+  const [name, setName] = useState(campaign?.name ?? "");
+  const [color, setColor] = useState(campaign?.color ?? PRESET_COLORS[0]);
+  const [description, setDescription] = useState(campaign?.description ?? "");
+  const [startDate, setStartDate] = useState(campaign?.startDate ?? "");
+  const [endDate, setEndDate] = useState(campaign?.endDate ?? "");
+  const [error, setError] = useState<string>();
+  const [pending, start] = useTransition();
+
+  const save = () =>
+    start(async () => {
+      const res = await saveCampaignAction({ id: campaign?.id, name, color, description, startDate, endDate });
+      if (res.error) setError(res.error);
+      else { onSaved(res.id); onClose(); }
+    });
+
+  return (
+    <Modal title={campaign ? "Edit campaign" : "New campaign"} onClose={onClose}>
+      <div className="space-y-4">
+        {error && <p className="rounded-2xl bg-danger-soft px-4 py-2.5 text-sm text-danger">{error}</p>}
+        <div>
+          <label className="label" htmlFor="c-name">Campaign / event name</label>
+          <input id="c-name" autoFocus className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Christmas Convention 2026" />
+        </div>
+        <div>
+          <span className="label">Colour</span>
+          <div className="flex flex-wrap items-center gap-2">
+            {PRESET_COLORS.map((c) => (
+              <button
+                type="button"
+                key={c}
+                aria-label={`Use colour ${c}`}
+                aria-pressed={color === c}
+                onClick={() => setColor(c)}
+                className={`h-9 w-9 rounded-full border-2 transition hover:scale-110 ${color === c ? "scale-110 border-ink" : "border-transparent"}`}
+                style={{ background: c }}
+              />
+            ))}
+            <label className="relative grid h-9 w-9 cursor-pointer place-items-center overflow-hidden rounded-full border-2 border-dashed border-line text-xs font-bold text-muted" title="Custom colour">
+              +
+              <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" aria-label="Custom colour" />
+            </label>
+            <span className="pill ml-1 font-mono" style={{ background: color, color: "#fff", textShadow: "0 0 2px rgb(0 0 0 / .5)" }}>{color}</span>
+          </div>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label className="label" htmlFor="c-start">Starts</label>
+            <input id="c-start" type="date" className="input" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+          </div>
+          <div>
+            <label className="label" htmlFor="c-end">Ends</label>
+            <input id="c-end" type="date" className="input" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+          </div>
+        </div>
+        <div>
+          <label className="label" htmlFor="c-desc">Description</label>
+          <textarea id="c-desc" rows={2} className="input resize-y" value={description} onChange={(e) => setDescription(e.target.value)} />
+        </div>
+        <div className="flex items-center gap-2 pt-1">
+          <button onClick={save} disabled={pending} className="btn-primary">{pending ? "Saving…" : "Save campaign"}</button>
+          {campaign && canDelete && (
+            <button
+              onClick={() => start(async () => { await deleteCampaignAction(campaign.id); onSaved(); onClose(); })}
+              className="btn ml-auto text-danger hover:bg-danger-soft"
+            >
+              <Trash2 className="h-4 w-4" /> Delete campaign
+            </button>
+          )}
+        </div>
+        {campaign && <p className="text-xs text-muted">Deleting a campaign keeps its plan items; they just won&apos;t belong to a campaign any more.</p>}
+      </div>
+    </Modal>
+  );
+}

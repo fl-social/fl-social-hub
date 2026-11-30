@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  BarChart3, BadgeCheck, CalendarDays, Images, Inbox, LayoutDashboard, PenLine, Send, Settings, Users,
+  BarChart3, BadgeCheck, CalendarDays, Compass, Images, Inbox, LayoutDashboard, PenLine, Send, Settings, Users,
 } from "lucide-react";
 
 const ICONS = {
   dashboard: LayoutDashboard,
   calendar: CalendarDays,
+  planner: Compass,
   compose: PenLine,
   inbox: Inbox,
   approvals: BadgeCheck,

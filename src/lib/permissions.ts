@@ -14,6 +14,8 @@ export const can = {
   editPost: (m: Member | null | undefined, post: Post) =>
     atLeast(m, "publisher") ||
     (atLeast(m, "creator") && post.createdBy === m!.id && post.status !== "published"),
+  plan: (m?: Member | null) => atLeast(m, "creator"),
+  deleteCampaign: (m?: Member | null) => atLeast(m, "publisher"),
   /** May mark/publish on this specific platform. */
   publishTo: (m: Member | null | undefined, platform: string) =>
     atLeast(m, "admin") ||
