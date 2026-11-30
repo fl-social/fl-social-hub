@@ -1,9 +1,13 @@
 import Link from "next/link";
 import { groupScope } from "@/lib/groups";
 import { requireMember } from "@/lib/session";
-import { listCampaigns, listPlanItems, listPosts } from "@/lib/data";
+import { listCampaigns, listEvents, listPlanItems, listPosts } from "@/lib/data";
+import { EventsPanel } from "@/components/events-panel";
+import { can } from "@/lib/permissions";
+import { newItemGroup } from "@/lib/groups";
 import { PageHeader, PlatformIcon } from "@/components/ui";
 import { Doodle, type DoodleName } from "@/components/doodles";
+import { readableOn } from "@/components/planner/shared";
 import type { Campaign, PlanItem, Post } from "@/lib/types";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -46,9 +50,20 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const ym = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 
   const scope = await groupScope(me);
-  const [posts, items, campaigns] = await Promise.all([listPosts(), listPlanItems(), listCampaigns()]).then(
-    ([p, i, c]) => [p.filter(scope.inScope), i.filter(scope.inScope), c.filter(scope.inScope)] as const,
+  const [posts, items, campaigns, events] = await Promise.all([listPosts(), listPlanItems(), listCampaigns(), listEvents()]).then(
+    ([p, i, c, e]) => [p.filter(scope.inScope), i.filter(scope.inScope), c.filter(scope.inScope), e.filter(scope.inScope)] as const,
   );
+  // Events can span several days; index them by every day they cover.
+  const eventsByDay = new Map<string, typeof events[number][]>();
+  for (const ev of events) {
+    const start = new Date(ev.date + "T12:00:00");
+    const end = new Date((ev.endDate ?? ev.date) + "T12:00:00");
+    for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+      const k = key(d);
+      eventsByDay.set(k, [...(eventsByDay.get(k) ?? []), ev]);
+    }
+  }
+  const hasAnything = (d: Date) => byDay.has(key(d)) || eventsByDay.has(key(d));
   const campaignById = new Map(campaigns.map((c) => [c.id, c]));
   // A post started from a plan item inherits the item's campaign colour.
   const itemByPost = new Map(items.filter((i) => i.postId).map((i) => [i.postId!, i]));
@@ -84,6 +99,17 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const monthCampaigns = campaigns.filter((c) => [...byDay.values()].flat().some((e) => e.campaign?.id === c.id));
 
   const showGroups = scope.active === "all" && scope.groups.length > 1;
+  const EventChip = ({ ev }: { ev: typeof events[number] }) => (
+    <Link
+      href={`/calendar?m=${ym(first)}&event=${ev.id}`}
+      scroll={false}
+      title={`Event: ${ev.title}${ev.time ? ` at ${ev.time}` : ""}${ev.location ? ` · ${ev.location}` : ""}`}
+      className="flex items-center gap-1 truncate rounded-xl px-2 py-1.5 text-xs font-bold transition hover:-translate-y-0.5"
+      style={{ background: ev.color, color: readableOn(ev.color) }}
+    >
+      <Doodle name="party" size={13} tone="none" className="shrink-0" /> <span className="truncate">{ev.title}</span>
+    </Link>
+  );
   const EntryChip = ({ e }: { e: Entry }) => {
     const k = KINDS[e.kind];
     const tint = e.kind === "plan" && e.campaign ? { borderColor: e.campaign.color, background: `${e.campaign.color}26` } : e.kind === "plan" ? { borderColor: "var(--muted)" } : {};
@@ -120,6 +146,13 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         }
       />
 
+      <EventsPanel
+        events={events}
+        canPlan={can.plan(me)}
+        groups={scope.groups.map((g) => ({ id: g.id, name: g.name, color: g.color }))}
+        defaultGroupId={newItemGroup(scope)}
+      />
+
       {/* Legend */}
       <div className="mb-4 flex flex-wrap items-center gap-2 text-xs">
         {(Object.keys(KINDS) as Kind[]).map((k) => (
@@ -149,6 +182,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                     {d.getDate()}
                   </div>
                   <ul className="space-y-1">
+                    {(eventsByDay.get(key(d)) ?? []).map((ev) => <li key={"ev" + ev.id}><EventChip ev={ev} /></li>)}
                     {(byDay.get(key(d)) ?? []).map((e) => <li key={e.kind + e.id}><EntryChip e={e} /></li>)}
                   </ul>
                 </>
@@ -160,13 +194,16 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
 
       {/* Agenda list on phones */}
       <ul className="stagger space-y-3 md:hidden">
-        {cells.filter((d): d is Date => !!d && byDay.has(key(d))).map((d) => (
+        {cells.filter((d): d is Date => !!d && hasAnything(d)).map((d) => (
           <li key={key(d)} className="card p-3">
             <div className="mb-2 text-xs font-semibold text-muted">{d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" })}</div>
-            <div className="space-y-1.5">{byDay.get(key(d))!.map((e) => <EntryChip key={e.kind + e.id} e={e} />)}</div>
+            <div className="space-y-1.5">
+              {(eventsByDay.get(key(d)) ?? []).map((ev) => <EventChip key={"ev" + ev.id} ev={ev} />)}
+              {(byDay.get(key(d)) ?? []).map((e) => <EntryChip key={e.kind + e.id} e={e} />)}
+            </div>
           </li>
         ))}
-        {!cells.some((d) => d && byDay.has(key(d))) && <li className="card p-6 text-center text-sm text-muted">Nothing planned or scheduled this month.</li>}
+        {!cells.some((d) => d && hasAnything(d)) && <li className="card p-6 text-center text-sm text-muted">Nothing planned or scheduled this month.</li>}
       </ul>
 
       {unscheduled.length > 0 && (

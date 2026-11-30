@@ -128,6 +128,22 @@ export interface PlanItem {
   updatedAt: string;
 }
 
+/** A notable date (service, convention, outreach…) shown on the calendar; can seed a campaign. */
+export interface ChurchEvent {
+  id: string;
+  groupId?: string;
+  title: string;
+  date: string; // YYYY-MM-DD
+  endDate?: string; // YYYY-MM-DD for multi-day events
+  time?: string; // HH:MM
+  location?: string;
+  notes?: string;
+  color: string;
+  campaignId?: string;
+  createdBy: string;
+  createdAt: string;
+}
+
 /** A brand / ministry whose channels the media team manages, e.g. "Meeting God". */
 export interface ProfileGroup {
   id: string;

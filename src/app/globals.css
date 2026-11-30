@@ -122,6 +122,12 @@ h1, h2, h3, .font-display { font-family: var(--font-display), var(--font-body), 
 .stagger > *:nth-child(6) { animation-delay: .25s }
 .stagger > *:nth-child(n+7) { animation-delay: .3s }
 
+/* Zaza's little animations */
+@keyframes zaza-blink { 0%, 92%, 100% { transform: scaleY(1) } 95% { transform: scaleY(0.1) } }
+@keyframes zaza-bob { 0%, 100% { transform: translateY(0) rotate(0) } 50% { transform: translateY(-1.5px) rotate(-6deg) } }
+.zaza-blink { animation: zaza-blink 4.5s ease-in-out infinite; }
+.zaza-bob { animation: zaza-bob 2.2s ease-in-out infinite; transform-origin: 32px 13px; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

@@ -6,7 +6,7 @@ import { Planner } from "@/components/planner/planner";
 import { aiConfigured } from "@/lib/ai";
 import { groupScope, newItemGroup } from "@/lib/groups";
 
-export default async function PlannerPage() {
+export default async function PlannerPage({ searchParams }: { searchParams: Promise<{ campaign?: string }> }) {
   const me = await requireMember();
   const [allItems, allCampaigns, members, scope] = await Promise.all([listPlanItems(), listCampaigns(), listMembers(), groupScope(me)]);
   const items = allItems.filter(scope.inScope);
@@ -25,6 +25,7 @@ export default async function PlannerPage() {
         canPlan={can.plan(me)}
         canDeleteCampaign={can.deleteCampaign(me)}
         aiEnabled={aiConfigured()}
+        initialCampaign={(await searchParams).campaign}
         groups={scope.groups.map((g) => ({ id: g.id, name: g.name, color: g.color }))}
         defaultGroupId={newItemGroup(scope)}
       />

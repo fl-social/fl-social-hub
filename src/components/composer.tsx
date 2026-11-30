@@ -8,6 +8,7 @@ import type { MediaItem, Post } from "@/lib/types";
 import { Uploader } from "./uploader";
 import { MediaThumb } from "./media-thumb";
 import { PlatformIcon } from "./ui";
+import { ZazaAvatar } from "./zaza-avatar";
 
 function toLocalInput(iso?: string) {
   if (!iso) return "";
@@ -17,8 +18,9 @@ function toLocalInput(iso?: string) {
 }
 
 export function Composer({
-  post, media, canApprove, canUpload, groups, defaultGroupId,
+  post, media, canApprove, canUpload, groups, defaultGroupId, zazaEnabled = false,
 }: {
+  zazaEnabled?: boolean;
   post?: Post; media: MediaItem[]; canApprove: boolean; canUpload: boolean;
   groups: { id: string; name: string; color: string }[]; defaultGroupId: string;
 }) {
@@ -37,6 +39,31 @@ export function Composer({
   const [mediaIds, setMediaIds] = useState<string[]>(post?.mediaIds ?? []);
   const [showLibrary, setShowLibrary] = useState(false);
   const [tz, setTz] = useState(0);
+  const [zazaOpen, setZazaOpen] = useState(false);
+  const [zazaNote, setZazaNote] = useState("");
+  const [zazaBusy, setZazaBusy] = useState(false);
+  const [zazaError, setZazaError] = useState<string>();
+  async function askZaza() {
+    setZazaBusy(true);
+    setZazaError(undefined);
+    try {
+      const title = (document.getElementById("title") as HTMLInputElement | null)?.value ?? "";
+      const res = await fetch("/api/zaza/caption", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, draft: caption, instructions: zazaNote, platforms: selected }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Zaza couldn't write that.");
+      setCaption(data.caption);
+      setOverrides((o) => ({ ...o, ...data.perPlatform }));
+      setZazaOpen(false);
+    } catch (e) {
+      setZazaError((e as Error).message);
+    } finally {
+      setZazaBusy(false);
+    }
+  }
   useEffect(() => setTz(new Date().getTimezoneOffset()), []);
 
   const toggle = (arr: string[], v: string) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
@@ -57,7 +84,27 @@ export function Composer({
         </div>
 
         <div>
-          <label className="label" htmlFor="caption">Caption</label>
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <label className="label mb-0" htmlFor="caption">Caption</label>
+            {zazaEnabled && (
+              <button type="button" onClick={() => setZazaOpen((o) => !o)} className="pill border-2 border-line bg-surface py-1 transition hover:-translate-y-0.5 hover:border-accent hover:text-accent">
+                <ZazaAvatar size={20} animated={false} /> Write with Zaza
+              </button>
+            )}
+          </div>
+          {zazaOpen && (
+            <div className="mb-2 rounded-3xl bg-lavender p-3 text-lavender-ink animate-pop">
+              <div className="flex items-start gap-2">
+                <ZazaAvatar size={36} />
+                <div className="flex-1 space-y-2">
+                  <p className="text-sm">{caption.trim() ? "I'll polish your caption" : "I'll write a caption from the title"}{selected.length ? ` and tailor it for ${selected.length} platform${selected.length === 1 ? "" : "s"}` : ""}. Anything I should know?</p>
+                  <input value={zazaNote} onChange={(e) => setZazaNote(e.target.value)} className="input bg-surface" placeholder="e.g. invite people to the youth night, mention it's free, playful tone" aria-label="Instructions for Zaza" />
+                  {zazaError && <p className="text-xs text-danger">{zazaError}</p>}
+                  <button type="button" onClick={askZaza} disabled={zazaBusy} className="btn-primary py-2">{zazaBusy ? "Writing…" : caption.trim() ? "Polish it" : "Write it"}</button>
+                </div>
+              </div>
+            </div>
+          )}
           <textarea
             id="caption" name="caption" rows={6} value={caption} onChange={(e) => setCaption(e.target.value)}
             className="input resize-y" placeholder="What do you want to say?"

@@ -1,6 +1,6 @@
 import "server-only";
 import { db, newId, nowIso } from "./db";
-import type { ActivityEntry, Campaign, MediaItem, Member, PlanItem, Post } from "./types";
+import type { ActivityEntry, Campaign, ChurchEvent, MediaItem, Member, PlanItem, Post } from "./types";
 
 const bootstrapAdmins = () =>
   (process.env.ADMIN_EMAILS ?? "")
@@ -96,6 +96,23 @@ export async function savePlanItem(p: PlanItem) {
 
 export async function deletePlanItem(id: string) {
   await (await db()).remove("planItems", id);
+}
+
+export async function listEvents() {
+  const list = await (await db()).list<ChurchEvent>("events");
+  return list.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export async function getEvent(id: string) {
+  return (await db()).get<ChurchEvent>("events", id);
+}
+
+export async function saveEvent(e: ChurchEvent) {
+  await (await db()).put("events", e.id, e);
+}
+
+export async function deleteEventRecord(id: string) {
+  await (await db()).remove("events", id);
 }
 
 export async function logActivity(actor: string, action: string, target?: string, detail?: string) {

@@ -10,6 +10,8 @@ import { Sparkle } from "@/components/ui";
 import { GroupSwitcher } from "@/components/group-switcher";
 import { SidebarFrame, SIDEBAR_COOKIE } from "@/components/sidebar-frame";
 import { cookies } from "next/headers";
+import { ZazaFloating } from "@/components/zaza-floating";
+import { geminiConfigured } from "@/lib/gemini";
 import { groupScope } from "@/lib/groups";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -29,6 +31,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   const nav: { href: string; label: string; icon: NavIcon; show: boolean; badge?: number }[] = [
     { href: "/", label: "Home", icon: "dashboard", show: true },
+    { href: "/zaza", label: "Zaza", icon: "zaza", show: true },
     { href: "/calendar", label: "Calendar", icon: "calendar", show: true },
     { href: "/planner", label: "Planner", icon: "planner", show: true },
     { href: "/inbox", label: "Inbox", icon: "inbox", show: true },
@@ -106,6 +109,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <Plus className="h-6 w-6" strokeWidth={3} />
         </Link>
       )}
+      <ZazaFloating enabled={geminiConfigured()} />
     </div>
   );
 }

@@ -19,8 +19,9 @@ const VIEWS: { id: View; label: string; icon: typeof List }[] = [
 ];
 
 export function Planner({
-  items: initialItems, campaigns, members, canPlan, canDeleteCampaign, aiEnabled, groups, defaultGroupId,
+  items: initialItems, campaigns, members, canPlan, canDeleteCampaign, aiEnabled, groups, defaultGroupId, initialCampaign,
 }: {
+  initialCampaign?: string;
   groups: { id: string; name: string; color: string }[];
   defaultGroupId: string;
   items: PlanItem[];
@@ -38,7 +39,9 @@ export function Planner({
 
   const [view, setView] = useState<View>("board");
   const [sort, setSort] = useState<SortKey>("publishDate");
-  const [campaignFilter, setCampaignFilter] = useState<string | "all" | "none">("all");
+  const [campaignFilter, setCampaignFilter] = useState<string | "all" | "none">(
+    initialCampaign && campaigns.some((c) => c.id === initialCampaign) ? initialCampaign : "all",
+  );
   const [editing, setEditing] = useState<{ item?: PlanItem; defaults?: Partial<PlanItem> } | null>(null);
   const [editingCampaign, setEditingCampaign] = useState<{ campaign?: Campaign } | null>(null);
 

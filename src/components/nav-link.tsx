@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   BarChart3, BadgeCheck, CalendarDays, Compass, Images, Inbox, LayoutDashboard, PenLine, Send, Settings, Users,
 } from "lucide-react";
+import { ZazaAvatar } from "./zaza-avatar";
 
 const ICONS = {
   dashboard: LayoutDashboard,
@@ -20,12 +21,12 @@ const ICONS = {
   settings: Settings,
 } as const;
 
-export type NavIcon = keyof typeof ICONS;
+export type NavIcon = keyof typeof ICONS | "zaza";
 
 export function NavLink({ href, icon, badge, children }: { href: string; icon: NavIcon; badge?: number; children: React.ReactNode }) {
   const path = usePathname();
   const active = href === "/" ? path === "/" : path === href || path.startsWith(href + "/");
-  const Icon = ICONS[icon];
+  const Icon = icon === "zaza" ? null : ICONS[icon];
   return (
     <Link
       href={href}
@@ -35,7 +36,11 @@ export function NavLink({ href, icon, badge, children }: { href: string; icon: N
         active ? "bg-accent text-accent-ink shadow-soft" : "text-ink hover:bg-lavender hover:text-lavender-ink"
       }`}
     >
-      <Icon className="h-[18px] w-[18px] shrink-0 group-hover:animate-wiggle" strokeWidth={2.2} />
+      {Icon ? (
+        <Icon className="h-[18px] w-[18px] shrink-0 group-hover:animate-wiggle" strokeWidth={2.2} />
+      ) : (
+        <span className="-my-1.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-surface group-hover:animate-wiggle"><ZazaAvatar size={24} animated={false} /></span>
+      )}
       <span className="flex-1 md:group-data-[collapsed=true]/sb:hidden">{children}</span>
       {!!badge && (
         <span className={`grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-bold animate-pop md:group-data-[collapsed=true]/sb:absolute md:group-data-[collapsed=true]/sb:-top-0.5 md:group-data-[collapsed=true]/sb:right-2 ${active ? "bg-lime text-lime-ink" : "bg-accent text-accent-ink"}`}>

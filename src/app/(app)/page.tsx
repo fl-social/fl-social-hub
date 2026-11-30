@@ -2,8 +2,10 @@ import Link from "next/link";
 import { groupScope } from "@/lib/groups";
 import { ArrowUpRight, CalendarClock, Inbox, BarChart3, PenLine } from "lucide-react";
 import { requireMember } from "@/lib/session";
+import { ZazaAvatar } from "@/components/zaza-avatar";
+import { readableOn } from "@/components/planner/shared";
 import { can } from "@/lib/permissions";
-import { listMembers, listPosts, recentActivity } from "@/lib/data";
+import { listEvents, listMembers, listPosts, recentActivity } from "@/lib/data";
 import { PLATFORMS } from "@/lib/platforms";
 import { Burst, Empty, Flower, PlatformChip, PlatformIcon, Sparkle, StatusPill, fmtDate } from "@/components/ui";
 
@@ -11,7 +13,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const me = await requireMember();
   const { denied } = await searchParams;
   const scope = await groupScope(me);
-  const [allPosts, activity, members] = await Promise.all([listPosts(), recentActivity(8), listMembers()]);
+  const [allPosts, activity, members, allEvents] = await Promise.all([listPosts(), recentActivity(8), listMembers(), listEvents()]);
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const nextEvent = allEvents.filter((e) => scope.inScope(e) && (e.endDate ?? e.date) >= todayKey)[0];
+  const daysTo = nextEvent ? Math.round((Date.parse(nextEvent.date + "T00:00:00Z") - Date.parse(todayKey + "T00:00:00Z")) / 86_400_000) : 0;
   const posts = allPosts.filter(scope.inScope);
   const names = new Map(members.map((m) => [m.id, m.name ?? m.email]));
   const now = new Date().toISOString();
@@ -33,6 +38,33 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   return (
     <>
       {denied && <p className="mb-4 rounded-2xl bg-warn-soft px-4 py-2.5 text-sm text-warn">You don&apos;t have access to that page.</p>}
+
+      {/* Up next: the next upcoming event */}
+      {nextEvent && (
+        <Link
+          href={`/calendar?m=${nextEvent.date.slice(0, 7)}&event=${nextEvent.id}`}
+          className="group relative mb-6 flex flex-wrap items-center gap-4 overflow-hidden rounded-[2rem] px-5 py-4 transition hover:-translate-y-0.5 animate-rise"
+          style={{ background: `${nextEvent.color}22`, border: `2px solid ${nextEvent.color}` }}
+        >
+          <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl text-center font-display leading-none font-extrabold" style={{ background: nextEvent.color, color: readableOn(nextEvent.color) }}>
+            <span>
+              <span className="block text-[10px] uppercase">{new Date(nextEvent.date + "T12:00:00").toLocaleDateString("en-GB", { month: "short" })}</span>
+              <span className="block text-2xl">{Number(nextEvent.date.slice(8))}</span>
+            </span>
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-xs font-bold uppercase tracking-wide" style={{ color: nextEvent.color }}>Up next · {daysTo <= 0 ? "Happening now" : daysTo === 1 ? "Tomorrow" : `In ${daysTo} days`}</span>
+            <span className="block truncate font-display text-xl font-extrabold">{nextEvent.title}</span>
+            <span className="block truncate text-sm text-muted">
+              {new Date(nextEvent.date + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}
+              {nextEvent.time ? ` · ${nextEvent.time}` : ""}{nextEvent.location ? ` · ${nextEvent.location}` : ""}
+            </span>
+          </span>
+          <span className="pill bg-surface py-1.5 text-ink transition group-hover:bg-accent group-hover:text-accent-ink">
+            {nextEvent.campaignId ? "View event & campaign" : "View event"} →
+          </span>
+        </Link>
+      )}
 
       {/* Hero */}
       <section className="mb-8 grid items-stretch gap-5 lg:grid-cols-[1.3fr_1fr]">
@@ -82,6 +114,26 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
               <div className="text-xs font-semibold sm:text-sm">{s.label}</div>
             </Link>
           ))}
+        </div>
+      </section>
+
+      {/* Zaza */}
+      <section className="relative mb-10 grid items-center gap-5 overflow-hidden rounded-[2rem] border-2 border-line bg-surface p-6 animate-rise sm:grid-cols-[auto_1fr]">
+        <Sparkle className="absolute right-6 top-5 h-6 w-6 text-lime animate-twinkle" />
+        <ZazaAvatar size={96} className="mx-auto animate-float" />
+        <div>
+          <h2 className="text-2xl font-extrabold">Ask Zaza</h2>
+          <p className="mb-3 text-sm text-muted">Your assistant for captions, ideas and quick team catch-ups.</p>
+          <div className="flex flex-wrap gap-2">
+            {[
+              ["What's happening this week?", "/zaza?q=What%27s%20happening%20this%20week%3F"],
+              ["What needs my attention?", "/zaza?q=What%20needs%20my%20attention%20today%3F%20Include%20anything%20waiting%20for%20approval%2C%20overdue%20or%20due%20soon."],
+              ["Write a Sunday service caption", "/zaza?q=Write%20a%20caption%20inviting%20people%20to%20this%20Sunday%27s%20service"],
+            ].map(([label, href]) => (
+              <Link key={href} href={href} className="pill border-2 border-line bg-surface py-1.5 transition hover:-translate-y-0.5 hover:border-accent hover:text-accent">{label}</Link>
+            ))}
+            <Link href="/zaza" className="pill bg-accent py-1.5 text-accent-ink transition hover:-translate-y-0.5">Open chat →</Link>
+          </div>
         </div>
       </section>
 
