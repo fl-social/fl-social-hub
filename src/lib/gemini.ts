@@ -100,7 +100,9 @@ export async function geminiGenerate(opts: {
       last = e;
       const timedOut = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
       console.error(`[gemini] ${model} failed after ${Date.now() - t0}ms`, timedOut ? "timeout" : e instanceof GeminiError ? `${e.status} ${e.detail}` : e);
-      if (e instanceof GeminiError && e.status === 429) restingUntil.set(model, Date.now() + 15 * 60_000);
+      // Daily allowance gone: rest the model for a while. Per-minute limit: it frees up within a minute.
+      if (e instanceof GeminiError && e.status === 429)
+        restingUntil.set(model, Date.now() + (/per ?day|PerDay/i.test(e.detail) ? 30 * 60_000 : 60_000));
       // Only move on to the next model for capacity/time problems; a bad request will fail there too.
       if (!(timedOut || (e instanceof GeminiError && [429, 500, 503].includes(e.status)))) break;
     }
