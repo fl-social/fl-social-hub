@@ -3,6 +3,7 @@ import { groupScope } from "@/lib/groups";
 import { ArrowUpRight, CalendarClock, Inbox, BarChart3, PenLine } from "lucide-react";
 import { requireMember } from "@/lib/session";
 import { ZazaAvatar } from "@/components/zaza-avatar";
+import { Doodle } from "@/components/doodles";
 import { readableOn } from "@/components/planner/shared";
 import { can } from "@/lib/permissions";
 import { listEvents, listMembers, listPosts, recentActivity } from "@/lib/data";
@@ -38,33 +39,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   return (
     <>
       {denied && <p className="mb-4 rounded-2xl bg-warn-soft px-4 py-2.5 text-sm text-warn">You don&apos;t have access to that page.</p>}
-
-      {/* Up next: the next upcoming event */}
-      {nextEvent && (
-        <Link
-          href={`/calendar?m=${nextEvent.date.slice(0, 7)}&event=${nextEvent.id}`}
-          className="group relative mb-6 flex flex-wrap items-center gap-4 overflow-hidden rounded-[2rem] px-5 py-4 transition hover:-translate-y-0.5 animate-rise"
-          style={{ background: `${nextEvent.color}22`, border: `2px solid ${nextEvent.color}` }}
-        >
-          <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl text-center font-display leading-none font-extrabold" style={{ background: nextEvent.color, color: readableOn(nextEvent.color) }}>
-            <span>
-              <span className="block text-[10px] uppercase">{new Date(nextEvent.date + "T12:00:00").toLocaleDateString("en-GB", { month: "short" })}</span>
-              <span className="block text-2xl">{Number(nextEvent.date.slice(8))}</span>
-            </span>
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-xs font-bold uppercase tracking-wide" style={{ color: nextEvent.color }}>Up next · {daysTo <= 0 ? "Happening now" : daysTo === 1 ? "Tomorrow" : `In ${daysTo} days`}</span>
-            <span className="block truncate font-display text-xl font-extrabold">{nextEvent.title}</span>
-            <span className="block truncate text-sm text-muted">
-              {new Date(nextEvent.date + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}
-              {nextEvent.time ? ` · ${nextEvent.time}` : ""}{nextEvent.location ? ` · ${nextEvent.location}` : ""}
-            </span>
-          </span>
-          <span className="pill bg-surface py-1.5 text-ink transition group-hover:bg-accent group-hover:text-accent-ink">
-            {nextEvent.campaignId ? "View event & campaign" : "View event"} →
-          </span>
-        </Link>
-      )}
 
       {/* Hero */}
       <section className="mb-8 grid items-stretch gap-5 lg:grid-cols-[1.3fr_1fr]">
@@ -117,23 +91,61 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </div>
       </section>
 
-      {/* Zaza */}
-      <section className="relative mb-10 grid items-center gap-5 overflow-hidden rounded-[2rem] border-2 border-line bg-surface p-6 animate-rise sm:grid-cols-[auto_1fr]">
-        <Sparkle className="absolute right-6 top-5 h-6 w-6 text-lime animate-twinkle" />
-        <ZazaAvatar size={96} className="mx-auto animate-float" />
-        <div>
-          <h2 className="text-2xl font-extrabold">Ask Zaza</h2>
-          <p className="mb-3 text-sm text-muted">Your assistant for captions, ideas and quick team catch-ups.</p>
-          <div className="flex flex-wrap gap-2">
-            {[
-              ["What's happening this week?", "/zaza?q=What%27s%20happening%20this%20week%3F"],
-              ["What needs my attention?", "/zaza?q=What%20needs%20my%20attention%20today%3F%20Include%20anything%20waiting%20for%20approval%2C%20overdue%20or%20due%20soon."],
-              ["Write a Sunday service caption", "/zaza?q=Write%20a%20caption%20inviting%20people%20to%20this%20Sunday%27s%20service"],
-            ].map(([label, href]) => (
-              <Link key={href} href={href} className="pill border-2 border-line bg-surface py-1.5 transition hover:-translate-y-0.5 hover:border-accent hover:text-accent">{label}</Link>
-            ))}
-            <Link href="/zaza" className="pill bg-accent py-1.5 text-accent-ink transition hover:-translate-y-0.5">Open chat →</Link>
+      {/* Up next event + Zaza, side by side */}
+      <section className="mb-10 grid items-stretch gap-5 lg:grid-cols-[1fr_20rem]">
+        {nextEvent ? (
+          <Link
+            href={`/calendar?m=${nextEvent.date.slice(0, 7)}&event=${nextEvent.id}`}
+            className="group relative flex flex-wrap items-center gap-4 overflow-hidden rounded-[2rem] px-5 py-5 transition hover:-translate-y-0.5 animate-rise"
+            style={{ background: `${nextEvent.color}22`, border: `2px solid ${nextEvent.color}` }}
+          >
+            <Doodle name="party" size={46} tone="none" className="absolute -right-1 -bottom-1 opacity-20" />
+            <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl text-center font-display leading-none font-extrabold transition group-hover:rotate-[-4deg]" style={{ background: nextEvent.color, color: readableOn(nextEvent.color) }}>
+              <span>
+                <span className="block text-[11px] uppercase">{new Date(nextEvent.date + "T12:00:00").toLocaleDateString("en-GB", { month: "short" })}</span>
+                <span className="block text-3xl">{Number(nextEvent.date.slice(8))}</span>
+              </span>
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs font-bold uppercase tracking-wide" style={{ color: nextEvent.color }}>Up next · {daysTo <= 0 ? "Happening now" : daysTo === 1 ? "Tomorrow" : `In ${daysTo} days`}</span>
+              <span className="block truncate font-display text-2xl font-extrabold">{nextEvent.title}</span>
+              <span className="block truncate text-sm text-muted">
+                {new Date(nextEvent.date + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}
+                {nextEvent.time ? ` · ${nextEvent.time}` : ""}{nextEvent.location ? ` · ${nextEvent.location}` : ""}
+              </span>
+            </span>
+            <span className="pill bg-surface py-1.5 text-ink transition group-hover:bg-accent group-hover:text-accent-ink">
+              {nextEvent.campaignId ? "Event & campaign" : "View event"} →
+            </span>
+          </Link>
+        ) : (
+          <Link href="/calendar" className="group flex items-center gap-4 rounded-[2rem] border-2 border-dashed border-line px-5 py-5 transition hover:-translate-y-0.5 hover:border-accent animate-rise">
+            <Doodle name="party" size={48} tone="lavender" className="group-hover:animate-wiggle" />
+            <span>
+              <span className="block font-display text-xl font-extrabold">No upcoming events yet</span>
+              <span className="text-sm text-muted">Add services, conventions and outreaches on the Calendar so everyone can plan around them.</span>
+            </span>
+          </Link>
+        )}
+
+        {/* Zaza, peeking in from the corner */}
+        <div className="relative animate-pop">
+          <div className="relative h-full rounded-[2rem] rounded-br-lg bg-lavender p-4 pr-24 text-lavender-ink">
+            <Sparkle className="absolute left-3 top-3 h-4 w-4 text-accent animate-twinkle" />
+            <p className="pl-4 font-display text-lg leading-tight font-bold">Hi! Need a caption or a catch-up?</p>
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {[
+                ["This week?", "/zaza?q=What%27s%20happening%20this%20week%3F"],
+                ["Needs attention?", "/zaza?q=What%20needs%20my%20attention%20today%3F%20Include%20anything%20waiting%20for%20approval%2C%20overdue%20or%20due%20soon."],
+                ["Write a caption", "/zaza?q=Write%20a%20caption%20inviting%20people%20to%20this%20Sunday%27s%20service"],
+              ].map(([label, href]) => (
+                <Link key={href} href={href} className="pill bg-surface py-1 text-[11px] text-ink transition hover:-translate-y-0.5 hover:bg-accent hover:text-accent-ink">{label}</Link>
+              ))}
+            </div>
           </div>
+          <Link href="/zaza" aria-label="Chat with Zaza" title="Chat with Zaza" className="absolute -right-2 -bottom-3 transition hover:-translate-y-1 hover:rotate-6">
+            <ZazaAvatar size={104} className="drop-shadow-lg animate-float" />
+          </Link>
         </div>
       </section>
 
