@@ -12,6 +12,8 @@ export type Turn = { role: "user" | "model"; text: string; files?: { mimeType: s
  */
 const FAST_VARIANTS: (object | null)[] = [{ thinkingLevel: "minimal" }, { thinkingBudget: 0 }, null];
 const fastChoice = new Map<string, number>();
+/** Models that recently ran out of free quota are skipped until this time (per server instance). */
+const restingUntil = new Map<string, number>();
 
 /** Give up on a single call after this long, so a stuck request never hangs the chat. */
 const CALL_TIMEOUT_MS = 25_000;
@@ -79,7 +81,8 @@ export async function geminiGenerate(opts: {
   // Free-tier models are sometimes overloaded or slow: fall back to the lighter model.
   const models = [process.env.GEMINI_MODEL ?? "gemini-flash-latest", "gemini-flash-lite-latest"];
   let last: unknown;
-  for (const model of models) {
+  const usable = models.filter((m) => (restingUntil.get(m) ?? 0) < Date.now());
+  for (const model of usable.length ? usable : models) {
     const t0 = Date.now();
     try {
       const text = await tryModel(model);
@@ -90,6 +93,7 @@ export async function geminiGenerate(opts: {
       last = e;
       const timedOut = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
       console.error(`[gemini] ${model} failed after ${Date.now() - t0}ms`, timedOut ? "timeout" : e instanceof GeminiError ? `${e.status} ${e.detail}` : e);
+      if (e instanceof GeminiError && e.status === 429) restingUntil.set(model, Date.now() + 15 * 60_000);
       // Only move on to the next model for capacity/time problems; a bad request will fail there too.
       if (!(timedOut || (e instanceof GeminiError && [429, 500, 503].includes(e.status)))) break;
     }
