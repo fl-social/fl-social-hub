@@ -12,9 +12,9 @@ export default async function ApprovalsPage() {
 
   return (
     <>
-      <PageHeader title="Approvals" emoji="✅" subtitle="Posts waiting for a publisher to review." />
+      <PageHeader title="Approvals" doodle="check" subtitle="Posts waiting for a publisher to review." />
       {pending.length === 0 ? (
-        <Empty title="All caught up!" emoji="🎉">Nothing is waiting for approval.</Empty>
+        <Empty title="All caught up!" doodle="party">Nothing is waiting for approval.</Empty>
       ) : (
         <ul className="stagger space-y-3">
           {pending.map((p) => (

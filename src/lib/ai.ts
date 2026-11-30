@@ -1,5 +1,5 @@
 import "server-only";
-import { PLATFORMS } from "./platforms";
+import { PLAN_PLATFORMS as PLATFORMS } from "./platforms";
 
 /**
  * Turns meeting minutes into suggested plan items using Google's Gemini API (free tier, no card).

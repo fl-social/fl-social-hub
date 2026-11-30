@@ -56,7 +56,7 @@ export default async function AnalyticsPage() {
 
   return (
     <>
-      <PageHeader title="Analytics" emoji="📈" subtitle="How the team is doing, and (once channels are connected) how First Love's content is performing." />
+      <PageHeader title="Analytics" doodle="chart" subtitle="How the team is doing, and (once channels are connected) how First Love's content is performing." />
 
       <section className="stagger mb-10 grid grid-cols-2 gap-4 lg:grid-cols-4">
         {tiles.map((t) => (

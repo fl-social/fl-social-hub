@@ -1,4 +1,5 @@
-import { platformById } from "@/lib/platforms";
+import { anyPlatformById, platformById } from "@/lib/platforms";
+import { Doodle, type DoodleName } from "./doodles";
 import type { PostStatus } from "@/lib/types";
 
 /* ---------- decorations ---------- */
@@ -35,11 +36,11 @@ export function Burst({ className = "" }: { className?: string }) {
 /* ---------- platforms ---------- */
 
 export function PlatformIcon({ id, size = 16, className = "", mono }: { id: string; size?: number; className?: string; mono?: boolean }) {
-  const p = platformById(id);
+  const p = anyPlatformById(id);
   if (!p) return null;
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} aria-label={p.name} role="img" className={className}>
-      <path d={p.icon} fill={mono ? "currentColor" : p.color === "#111111" ? "currentColor" : p.color} />
+      <path d={p.icon} fill={mono || p.color === "#111111" || p.color === "#000000" ? "currentColor" : p.color} stroke={p.color === "#FFFC00" && !mono ? "#1e1b2e" : undefined} strokeWidth={p.color === "#FFFC00" ? 0.8 : undefined} />
     </svg>
   );
 }
@@ -51,7 +52,7 @@ export function PlatformChip({ id, done }: { id: string; done?: boolean }) {
     <span title={p.name + (done ? " — posted" : "")} className={`pill border border-line ${done ? "bg-ok-soft text-ok" : "bg-surface text-ink"}`}>
       <PlatformIcon id={id} size={13} />
       {p.name}
-      {done && "✓"}
+      {done && <Doodle name="tick" size={12} tone="none" />}
     </span>
   );
 }
@@ -78,13 +79,13 @@ export function StatusPill({ status }: { status: PostStatus }) {
 
 /* ---------- layout ---------- */
 
-export function PageHeader({ title, subtitle, action, emoji }: { title: string; subtitle?: string; action?: React.ReactNode; emoji?: string }) {
+export function PageHeader({ title, subtitle, action, doodle }: { title: string; subtitle?: string; action?: React.ReactNode; doodle?: DoodleName }) {
   return (
     <div className="mb-8 flex flex-wrap items-end justify-between gap-4 animate-rise">
       <div>
         <h1 className="flex items-center gap-3 text-3xl font-bold sm:text-4xl">
           {title}
-          {emoji && <span className="inline-block animate-float text-2xl sm:text-3xl" aria-hidden>{emoji}</span>}
+          {doodle && <Doodle name={doodle} size={40} className="animate-float" />}
           <Sparkle className="h-5 w-5 animate-twinkle text-accent" />
         </h1>
         {subtitle && <p className="mt-2 max-w-2xl text-sm text-muted sm:text-base">{subtitle}</p>}
@@ -94,13 +95,13 @@ export function PageHeader({ title, subtitle, action, emoji }: { title: string; 
   );
 }
 
-export function Empty({ title, children, emoji = "🌱" }: { title?: string; children: React.ReactNode; emoji?: string }) {
+export function Empty({ title, children, doodle = "sprout" }: { title?: string; children: React.ReactNode; doodle?: DoodleName }) {
   return (
     <div className="card relative overflow-hidden px-6 py-12 text-center animate-pop">
       <Flower className="absolute -left-6 -top-6 h-24 w-24 text-lavender opacity-70 animate-spin-slow" />
       <Sparkle className="absolute right-8 top-6 h-6 w-6 text-lime animate-twinkle" />
       <div className="relative">
-        <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl bg-accent-soft text-2xl animate-float">{emoji}</div>
+        <Doodle name={doodle} size={56} tone="lavender" className="mx-auto mb-3 animate-float" />
         {title && <div className="font-display text-lg font-bold">{title}</div>}
         <div className="mx-auto mt-1 max-w-md text-sm text-muted">{children}</div>
       </div>

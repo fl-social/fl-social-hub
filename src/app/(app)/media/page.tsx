@@ -13,7 +13,7 @@ export default async function MediaPage() {
 
   return (
     <>
-      <PageHeader title="Media" emoji="🎬" subtitle="Photos and videos for upcoming posts, stored in Google Drive." />
+      <PageHeader title="Media" doodle="clapper" subtitle="Photos and videos for upcoming posts, stored in Google Drive." />
       {!drive.refreshToken && (
         <p className="mb-4 rounded-2xl bg-warn-soft px-4 py-2.5 text-sm text-warn">
           Google Drive isn&apos;t connected yet{can.manageSettings(me) ? " — connect it in Settings" : ". Ask an admin to connect it"}.
@@ -23,7 +23,7 @@ export default async function MediaPage() {
       {can.uploadMedia(me) && <div className="mb-8"><Uploader /></div>}
 
       {media.length === 0 ? (
-        <Empty title="No media yet" emoji="📸">Drop photos or videos above to start your library.</Empty>
+        <Empty title="No media yet" doodle="camera">Drop photos or videos above to start your library.</Empty>
       ) : (
         <ul className="stagger grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {media.map((m) => (

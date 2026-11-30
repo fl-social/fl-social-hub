@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Doodle } from "./doodles";
 
 export function CopyButton({ text, label = "Copy caption" }: { text: string; label?: string }) {
   const [copied, setCopied] = useState(false);
@@ -18,7 +19,7 @@ export function CopyButton({ text, label = "Copy caption" }: { text: string; lab
         }
       }}
     >
-      {copied ? "Copied ✓" : label}
+      {copied ? <>Copied <Doodle name="tick" size={14} tone="none" /></> : label}
     </button>
   );
 }

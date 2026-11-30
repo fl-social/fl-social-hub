@@ -20,11 +20,11 @@ export default async function ChecklistPage() {
     <>
       <PageHeader
         title="Ready to post"
-        emoji="🚀"
+        doodle="rocket"
         subtitle="Approved posts waiting to go out. Until automatic publishing is switched on, post these and tick them off."
       />
       {rows.length === 0 ? (
-        <Empty title="All caught up!" emoji="🎉">Nothing is waiting to be posted.</Empty>
+        <Empty title="All caught up!" doodle="party">Nothing is waiting to be posted.</Empty>
       ) : (
         <ul className="stagger space-y-3">
           {rows.map(({ post, target, platform: p }) => {

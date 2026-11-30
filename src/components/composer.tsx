@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
+import { X } from "lucide-react";
 import { savePostAction, type FormState } from "@/app/actions";
 import { PLATFORMS } from "@/lib/platforms";
 import type { MediaItem, Post } from "@/lib/types";
@@ -70,7 +71,7 @@ export function Composer({
                     type="button" aria-label={`Remove ${m.name}`}
                     onClick={() => setMediaIds((ids) => ids.filter((x) => x !== m.id))}
                     className="absolute right-1 top-1 grid h-6 w-6 place-items-center rounded-full bg-black/70 text-xs text-white"
-                  >✕</button>
+                  ><X className="h-3.5 w-3.5" /></button>
                 </li>
               ))}
             </ul>

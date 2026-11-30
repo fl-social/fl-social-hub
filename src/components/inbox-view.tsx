@@ -4,6 +4,7 @@ import { useState } from "react";
 import { MessageCircle, Mail, Layers } from "lucide-react";
 import { PLATFORMS } from "@/lib/platforms";
 import { Flower, PlatformIcon, Sparkle } from "./ui";
+import { Doodle } from "./doodles";
 
 type Kind = "all" | "comments" | "messages";
 
@@ -68,7 +69,7 @@ export function InboxView({ canReply }: { canReply: boolean }) {
         <Flower className="absolute -right-8 -top-8 h-32 w-32 text-lavender animate-spin-slow" />
         <Sparkle className="absolute left-8 bottom-8 h-6 w-6 text-lime animate-twinkle" />
         <div className="relative mx-auto max-w-md py-8 text-center">
-          <div className="mx-auto mb-4 grid h-16 w-16 place-items-center rounded-3xl bg-lime text-3xl animate-float">💬</div>
+          <Doodle name="chat" size={64} className="mx-auto mb-4 animate-float" />
           <h2 className="text-2xl font-extrabold">All quiet for now</h2>
           <p className="mt-2 text-sm text-muted">
             Once the church&apos;s accounts are connected, new {kind === "all" ? "comments and messages" : kind} will land here, ready to answer.

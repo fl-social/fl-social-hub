@@ -3,10 +3,11 @@
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { FileUp, Sparkles, Wand2 } from "lucide-react";
-import { PLATFORMS } from "@/lib/platforms";
+import { PLAN_PLATFORMS as PLATFORMS } from "@/lib/platforms";
 import type { Campaign, Member } from "@/lib/types";
 import { addPlanItemsAction } from "@/app/planner-actions";
 import { Flower, PlatformIcon, Sparkle } from "../ui";
+import { Doodle } from "../doodles";
 import { toKey } from "./shared";
 
 type Suggestion = {
@@ -79,7 +80,7 @@ export function MinutesImport({ campaigns, members, aiEnabled }: { campaigns: Ca
       <div className="card relative overflow-hidden p-8 text-center">
         <Flower className="absolute -right-8 -top-8 h-32 w-32 text-lavender animate-spin-slow" />
         <div className="relative mx-auto max-w-lg">
-          <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl bg-lime text-2xl animate-float">🔑</div>
+          <Doodle name="key" size={56} className="mx-auto mb-3 animate-float" />
           <h2 className="text-2xl font-extrabold">One quick setup step</h2>
           <p className="mt-2 text-sm text-muted">
             Reading minutes uses Google&apos;s Gemini AI, which has a free tier (no card). An admin creates a free key at

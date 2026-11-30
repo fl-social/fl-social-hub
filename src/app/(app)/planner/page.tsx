@@ -12,7 +12,7 @@ export default async function PlannerPage() {
     <>
       <PageHeader
         title="Planner"
-        emoji="🧭"
+        doodle="compass"
         subtitle="Campaigns and content plans for every event. Plan in meetings, assign owners, and turn plans into draft posts."
       />
       <Planner

@@ -105,7 +105,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <section className="lg:col-span-2">
           <h2 className="mb-3 text-xl font-extrabold">Coming up</h2>
           {upcoming.length === 0 ? (
-            <Empty title="Nothing scheduled yet" emoji="🗓️">Create a post and give it a publish time to see it here.</Empty>
+            <Empty title="Nothing scheduled yet" doodle="calendar">Create a post and give it a publish time to see it here.</Empty>
           ) : (
             <ul className="stagger space-y-3">
               {upcoming.map((p) => (
@@ -145,7 +145,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <section>
           <h2 className="mb-3 text-xl font-extrabold">Team activity</h2>
           {activity.length === 0 ? (
-            <Empty emoji="👋">Activity from the team will show up here.</Empty>
+            <Empty doodle="wave">Activity from the team will show up here.</Empty>
           ) : (
             <ul className="card stagger divide-y divide-line overflow-hidden text-sm">
               {activity.map((a) => (

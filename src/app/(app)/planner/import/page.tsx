@@ -13,7 +13,7 @@ export default async function MinutesImportPage() {
     <>
       <PageHeader
         title="Plan from minutes"
-        emoji="📝"
+        doodle="memo"
         subtitle="Upload or paste meeting minutes. The planner suggests dated content placeholders for you to review before anything is added."
         action={<Link href="/planner" className="btn-ghost">← Back to planner</Link>}
       />

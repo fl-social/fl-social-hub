@@ -12,7 +12,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageHeader title="Settings" emoji="⚙️" subtitle="Connections for storage and publishing." />
+      <PageHeader title="Settings" doodle="gear" subtitle="Connections for storage and publishing." />
       {driveMsg && (
         <p className={`mb-4 rounded-2xl px-4 py-2.5 text-sm ${driveMsg === "connected" ? "bg-ok-soft text-ok" : "bg-danger-soft text-danger"}`}>
           {driveMsg === "connected" ? "Google Drive connected." : driveMsg}

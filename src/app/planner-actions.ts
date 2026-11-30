@@ -9,11 +9,12 @@ import {
   deleteCampaign, deletePlanItem, getCampaign, getPlanItem, listPlanItems, logActivity, saveCampaign, savePlanItem, savePost,
 } from "@/lib/data";
 import { newId, nowIso } from "@/lib/db";
-import { PLATFORMS } from "@/lib/platforms";
+import { PLAN_PLATFORMS, PLATFORMS } from "@/lib/platforms";
 import type { Campaign, PlanItem, Post } from "@/lib/types";
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("").transform(() => undefined));
-const platformIds = PLATFORMS.map((p) => p.id);
+const platformIds = PLAN_PLATFORMS.map((p) => p.id);
+const publishIds = new Set(PLATFORMS.map((p) => p.id));
 const Status = z.enum(["idea", "planned", "in_progress", "ready", "done"]);
 
 async function planner() {
@@ -159,7 +160,8 @@ export async function createDraftFromItemAction(id: string) {
     title: item.title,
     caption: item.notes ?? "",
     mediaIds: [],
-    targets: (item.platforms.length ? item.platforms : ["youtube", "facebook", "instagram"]).map((platform) => ({ platform })),
+    // Only auto-publish platforms become post targets; manual ones (X, Snapchat…) stay on the plan item.
+    targets: (item.platforms.some((p) => publishIds.has(p)) ? item.platforms.filter((p) => publishIds.has(p)) : ["youtube", "facebook", "instagram"]).map((platform) => ({ platform })),
     // Default to 10:00 on the planned day; the team can adjust the time in the composer.
     scheduledAt: item.publishDate ? new Date(`${item.publishDate}T10:00:00Z`).toISOString() : undefined,
     status: "draft",

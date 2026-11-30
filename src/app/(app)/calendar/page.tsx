@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireMember } from "@/lib/session";
 import { listCampaigns, listPlanItems, listPosts } from "@/lib/data";
 import { PageHeader, PlatformIcon } from "@/components/ui";
+import { Doodle, type DoodleName } from "@/components/doodles";
 import type { Campaign, PlanItem, Post } from "@/lib/types";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -9,12 +10,12 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 type Kind = "plan" | "draft" | "review" | "scheduled" | "published";
 
 /** How each kind of entry looks, so the calendar reads at a glance. */
-const KINDS: Record<Kind, { label: string; icon: string; cls: string }> = {
-  plan: { label: "Plan item", icon: "🧭", cls: "border-2 border-dashed text-ink" },
-  draft: { label: "Draft", icon: "✏️", cls: "border-2 border-dotted border-muted/50 bg-surface-2 text-muted" },
-  review: { label: "Awaiting approval", icon: "⏳", cls: "border-2 border-warn/40 bg-warn-soft text-warn" },
-  scheduled: { label: "Scheduled", icon: "🕒", cls: "border-2 border-accent bg-accent text-accent-ink" },
-  published: { label: "Published", icon: "✓", cls: "border-2 border-ok/40 bg-ok-soft text-ok" },
+const KINDS: Record<Kind, { label: string; icon: DoodleName; cls: string }> = {
+  plan: { label: "Plan item", icon: "compass", cls: "border-2 border-dashed text-ink" },
+  draft: { label: "Draft", icon: "pencil", cls: "border-2 border-dotted border-muted/50 bg-surface-2 text-muted" },
+  review: { label: "Awaiting approval", icon: "hourglass", cls: "border-2 border-warn/40 bg-warn-soft text-warn" },
+  scheduled: { label: "Scheduled", icon: "clock", cls: "border-2 border-accent bg-accent text-accent-ink" },
+  published: { label: "Published", icon: "tick", cls: "border-2 border-ok/40 bg-ok-soft text-ok" },
 };
 
 type Entry = {
@@ -85,7 +86,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         style={{ ...tint, ...(e.campaign && e.kind !== "plan" ? { boxShadow: `inset 4px 0 0 ${e.campaign.color}` } : {}) }}
       >
         <div className="truncate font-semibold">
-          <span aria-hidden>{k.icon}</span> {e.time && <span className="opacity-80">{e.time}</span>} {e.title}
+          <Doodle name={k.icon} size={13} tone="none" className="-mt-0.5 mr-0.5" /> {e.time && <span className="opacity-80">{e.time}</span>} {e.title}
         </div>
         {e.platforms.length > 0 && (
           <div className="mt-0.5 flex gap-1 opacity-90">{e.platforms.slice(0, 6).map((p) => <PlatformIcon key={p} id={p} size={10} mono={e.kind === "scheduled"} />)}</div>
@@ -98,7 +99,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     <>
       <PageHeader
         title={first.toLocaleString("en-GB", { month: "long", year: "numeric" })}
-        emoji="🗓️"
+        doodle="calendar"
         subtitle="Posts and plan items together. Times are in your local time."
         action={
           <div className="flex gap-2">
@@ -113,7 +114,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       <div className="mb-4 flex flex-wrap items-center gap-2 text-xs">
         {(Object.keys(KINDS) as Kind[]).map((k) => (
           <span key={k} className={`pill ${KINDS[k].cls}`} style={k === "plan" ? { borderColor: "var(--accent)", background: "var(--accent-soft)" } : undefined}>
-            <span aria-hidden>{KINDS[k].icon}</span> {KINDS[k].label}
+            <Doodle name={KINDS[k].icon} size={14} tone="none" /> {KINDS[k].label}
           </span>
         ))}
         {monthCampaigns.length > 0 && <span className="mx-1 h-4 w-px bg-line" aria-hidden />}
@@ -165,7 +166,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
             {unscheduled.map((p) => (
               <li key={p.id}>
                 <Link href={`/posts/${p.id}`} className={`flex items-center justify-between gap-3 rounded-2xl p-3 text-sm transition hover:-translate-y-0.5 ${KINDS[postKind(p)].cls}`}>
-                  <span className="truncate font-semibold"><span aria-hidden>{KINDS[postKind(p)].icon}</span> {p.title}</span>
+                  <span className="truncate font-semibold"><Doodle name={KINDS[postKind(p)].icon} size={15} tone="none" className="mr-1" /> {p.title}</span>
                   <span className="text-xs">{KINDS[postKind(p)].label}</span>
                 </Link>
               </li>

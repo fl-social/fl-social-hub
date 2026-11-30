@@ -34,7 +34,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <aside className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur md:flex md:h-dvh md:w-64 md:shrink-0 md:flex-col md:border-r md:border-b-0">
         <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-3 md:px-5 md:pt-6 md:pb-5">
           <Link href="/" className="group flex items-center gap-2.5">
-            <span className="grid h-9 w-9 place-items-center rounded-2xl bg-lime text-lg text-lime-ink transition group-hover:rotate-12">♥</span>
+            <span className="grid h-10 w-10 place-items-center rounded-2xl bg-lime p-1 transition group-hover:rotate-12">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/logo-mark-bold.png" alt="" className="h-full w-full" />
+            </span>
             <span className="font-display text-lg font-extrabold tracking-tight">FL Social Hub</span>
           </Link>
           <span className="grid h-9 w-9 place-items-center rounded-full bg-lavender text-xs font-bold text-lavender-ink md:hidden" title={me.email}>{initials}</span>
@@ -71,7 +74,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </div>
       </aside>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-28 md:px-10 md:pt-10 md:pb-12">
+      <main className="mx-auto w-full max-w-[1600px] min-w-0 flex-1 px-4 pt-6 pb-28 md:px-10 md:pt-10 md:pb-12">
         {children}
         <form action={signOutAction} className="mt-12 text-center md:hidden">
           <span className="text-xs text-muted">{me.email} · </span>

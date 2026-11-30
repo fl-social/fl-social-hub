@@ -27,7 +27,10 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
 
       <div className="card relative w-full max-w-md overflow-hidden p-8 animate-pop">
         <div className="mb-6 flex items-center gap-3">
-          <div className="grid h-12 w-12 place-items-center rounded-2xl bg-lime text-xl text-lime-ink animate-float">♥</div>
+          <div className="grid h-14 w-14 place-items-center rounded-2xl bg-lime p-1.5 animate-float">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo-mark-bold.png" alt="FL Social Hub logo" className="h-full w-full" />
+          </div>
           <div>
             <h1 className="text-2xl font-extrabold">FL Social Hub</h1>
             <p className="text-sm text-muted">First Love Church media team</p>

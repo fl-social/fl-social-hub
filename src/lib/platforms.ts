@@ -1,4 +1,6 @@
-import { siFacebook, siInstagram, siPinterest, siTelegram, siTiktok, siYoutube } from "simple-icons";
+import {
+  siFacebook, siInstagram, siMedium, siPinterest, siSnapchat, siTelegram, siTiktok, siWhatsapp, siX, siYoutube,
+} from "simple-icons";
 
 /**
  * Only platforms FL Social Hub can connect to through an official API are offered anywhere in the app.
@@ -25,4 +27,20 @@ export const PLATFORMS: PlatformInfo[] = [
   { id: "telegram", name: "Telegram", color: "#26A5E4", icon: siTelegram.path, captionLimit: 4096, inbox: { comments: true, messages: true }, note: "Channel posts & bot messages" },
 ];
 
+/** Publishing platforms only (what posts can target). */
 export const platformById = (id: string) => PLATFORMS.find((p) => p.id === id);
+
+/**
+ * Extra platforms offered in the Planner only. There's no usable API, so the team posts on these
+ * by hand; they never become post targets.
+ */
+export const PLANNING_ONLY: PlatformInfo[] = [
+  { id: "x", name: "X", color: "#000000", icon: siX.path, captionLimit: 280, inbox: { comments: false, messages: false }, note: "Post manually" },
+  { id: "snapchat", name: "Snapchat", color: "#FFFC00", icon: siSnapchat.path, captionLimit: 250, inbox: { comments: false, messages: false }, note: "Post manually" },
+  { id: "whatsapp", name: "WhatsApp Channel", color: "#25D366", icon: siWhatsapp.path, captionLimit: 65536, inbox: { comments: false, messages: false }, note: "Post manually" },
+  { id: "medium", name: "Medium", color: "#000000", icon: siMedium.path, captionLimit: 100000, inbox: { comments: false, messages: false }, note: "Post manually" },
+];
+
+export const PLAN_PLATFORMS = [...PLATFORMS, ...PLANNING_ONLY];
+export const anyPlatformById = (id: string) => PLAN_PLATFORMS.find((p) => p.id === id);
+export const isManualPlatform = (id: string) => PLANNING_ONLY.some((p) => p.id === id);

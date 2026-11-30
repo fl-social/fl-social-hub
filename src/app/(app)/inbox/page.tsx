@@ -8,7 +8,7 @@ export default async function InboxPage() {
     <>
       <PageHeader
         title="Inbox"
-        emoji="💌"
+        doodle="letter"
         subtitle="Every comment and message from First Love's channels, in one place, so nobody is left without a reply."
       />
       <InboxView canReply={me.canReply} />

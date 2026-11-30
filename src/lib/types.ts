@@ -96,12 +96,12 @@ export interface Campaign {
 
 export type PlanStatus = "idea" | "planned" | "in_progress" | "ready" | "done";
 
-export const PLAN_STATUSES: { id: PlanStatus; label: string; emoji: string }[] = [
-  { id: "idea", label: "Ideas", emoji: "💡" },
-  { id: "planned", label: "Planned", emoji: "🗓️" },
-  { id: "in_progress", label: "In progress", emoji: "🎬" },
-  { id: "ready", label: "Ready", emoji: "✅" },
-  { id: "done", label: "Done", emoji: "🎉" },
+export const PLAN_STATUSES: { id: PlanStatus; label: string; doodle: "bulb" | "calendar" | "clapper" | "check" | "party" }[] = [
+  { id: "idea", label: "Ideas", doodle: "bulb" },
+  { id: "planned", label: "Planned", doodle: "calendar" },
+  { id: "in_progress", label: "In progress", doodle: "clapper" },
+  { id: "ready", label: "Ready", doodle: "check" },
+  { id: "done", label: "Done", doodle: "party" },
 ];
 
 /** A placeholder for content that should go out on a given day; can be turned into a draft post. */

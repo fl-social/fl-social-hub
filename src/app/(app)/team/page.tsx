@@ -14,7 +14,7 @@ export default async function TeamPage() {
   return (
     <>
       <PageHeader
-        title="Team" emoji="🙌"
+        title="Team" doodle="team"
         subtitle={admin ? "Invite people by email and choose what they can do." : "People with access to FL Social Hub."}
       />
 

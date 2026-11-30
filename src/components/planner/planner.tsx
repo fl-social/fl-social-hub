@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { CalendarDays, GanttChartSquare, KanbanSquare, List, Plus, Sparkles, Pencil } from "lucide-react";
 import type { Campaign, Member, PlanItem, PlanStatus } from "@/lib/types";
-import { movePlanItemAction } from "@/app/planner-actions";
+import { createDraftFromItemAction, movePlanItemAction } from "@/app/planner-actions";
 import { Empty } from "../ui";
 import { CampaignDialog, ItemDialog } from "./dialogs";
 import { BoardView, CalendarView, ListView, TimelineView } from "./views";
@@ -51,6 +51,7 @@ export function Planner({
   const open = (item: PlanItem) => setEditing({ item });
   const add = (defaults?: Partial<PlanItem>) =>
     setEditing({ defaults: { campaignId: campaignFilter !== "all" && campaignFilter !== "none" ? campaignFilter : undefined, ...defaults } });
+  const makePost = (item: PlanItem) => startTransition(async () => { await createDraftFromItemAction(item.id); });
   const move = (id: string, status: PlanStatus) => {
     setItems((list) => list.map((i) => (i.id === id ? { ...i, status } : i)));
     startTransition(async () => { await movePlanItemAction(id, status); refresh(); });
@@ -59,26 +60,26 @@ export function Planner({
   const counts = (id: string | "none") => items.filter((i) => (id === "none" ? !i.campaignId : i.campaignId === id)).length;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[240px_1fr]">
+    <div className="space-y-5">
       {/* Campaigns */}
-      <aside className="space-y-3">
-        <div className="flex items-center justify-between px-1">
-          <h2 className="text-lg font-extrabold">Campaigns</h2>
+      <aside className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2 pr-1">
+          <h2 className="text-sm font-extrabold uppercase tracking-wide text-muted">Campaigns</h2>
           {canPlan && (
             <button onClick={() => setEditingCampaign({})} className="grid h-8 w-8 place-items-center rounded-full bg-lime text-lime-ink transition hover:rotate-90" aria-label="New campaign">
               <Plus className="h-4 w-4" strokeWidth={3} />
             </button>
           )}
         </div>
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0">
+        <div className="flex flex-wrap gap-2">
           {[{ id: "all", name: "All content", color: "conic-gradient(#6c63ff, #ddf24c, #c79bf2, #ff7a59, #6c63ff)", count: items.length }, ...campaigns.map((c) => ({ id: c.id, name: c.name, color: c.color, count: counts(c.id) })), { id: "none", name: "No campaign", color: NO_CAMPAIGN_COLOR, count: counts("none") }].map((c) => {
             const active = campaignFilter === c.id;
             const camp = campaigns.find((x) => x.id === c.id);
             return (
-              <div key={c.id} className={`group flex shrink-0 items-center gap-2 rounded-2xl border-2 px-3 py-2 transition lg:shrink ${active ? "border-accent bg-accent-soft" : "border-transparent bg-surface hover:-translate-y-0.5 hover:border-line"}`}>
+              <div key={c.id} className={`group flex shrink-0 items-center gap-1 rounded-full border-2 py-1.5 pr-1.5 pl-3 transition ${active ? "border-accent bg-accent-soft" : "border-transparent bg-surface hover:-translate-y-0.5 hover:border-line"}`}>
                 <button onClick={() => setCampaignFilter(c.id)} className="flex min-w-0 flex-1 items-center gap-2.5 text-left text-sm font-semibold">
                   <span className="h-4 w-4 shrink-0 rounded-full ring-2 ring-surface" style={{ background: c.color }} />
-                  <span className="truncate">{c.name}</span>
+                  <span className="max-w-48 truncate">{c.name}</span>
                   <span className="ml-auto rounded-full bg-surface-2 px-2 text-xs text-muted">{c.count}</span>
                 </button>
                 {camp && canPlan && (
@@ -91,10 +92,8 @@ export function Planner({
           })}
         </div>
         {canPlan && (
-          <Link href="/planner/import" className="group relative hidden overflow-hidden rounded-3xl bg-accent p-4 text-accent-ink transition hover:-translate-y-1 lg:block">
-            <Sparkles className="mb-2 h-6 w-6 group-hover:animate-wiggle" />
-            <div className="font-display text-lg font-bold">Plan from minutes</div>
-            <div className="text-xs opacity-90">{aiEnabled ? "Upload meeting minutes and get dated content placeholders." : "Set up the free AI key to turn minutes into plans."}</div>
+          <Link href="/planner/import" title={aiEnabled ? "Upload meeting minutes and get dated content placeholders" : "Set up the free AI key to turn minutes into plans"} className="group ml-auto hidden items-center gap-2 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-accent-ink transition hover:-translate-y-0.5 sm:flex">
+            <Sparkles className="h-4 w-4 group-hover:animate-wiggle" /> Plan from minutes
           </Link>
         )}
       </aside>
@@ -125,22 +124,22 @@ export function Planner({
           )}
           <div className="ml-auto flex gap-2">
             {canPlan && (
-              <Link href="/planner/import" className="btn-ghost lg:hidden"><Sparkles className="h-4 w-4" /> From minutes</Link>
+              <Link href="/planner/import" className="btn-ghost sm:hidden"><Sparkles className="h-4 w-4" /> From minutes</Link>
             )}
             {canPlan && <button onClick={() => add()} className="btn-primary"><Plus className="h-4 w-4" strokeWidth={3} /> Add item</button>}
           </div>
         </div>
 
         {items.length === 0 ? (
-          <Empty title="Let's plan some content" emoji="🧭">
+          <Empty title="Let's plan some content" doodle="compass">
             Create a campaign for an upcoming event, then add plan items manually during your meeting, or upload the meeting minutes and let the planner draft them for you.
           </Empty>
         ) : (
           <div key={view} className="animate-rise">
-            {view === "board" && <BoardView items={visible} campaigns={campaigns} members={members} onOpen={open} onMove={move} />}
+            {view === "board" && <BoardView items={visible} campaigns={campaigns} members={members} onOpen={open} onMakePost={makePost} onMove={move} />}
             {view === "calendar" && <CalendarView items={visible} campaigns={campaigns} onOpen={open} onAddOn={(d) => canPlan && add({ publishDate: d })} />}
             {view === "timeline" && <TimelineView items={visible} campaigns={campaigns} members={members} onOpen={open} />}
-            {view === "list" && (visible.length ? <ListView items={visible} campaigns={campaigns} members={members} onOpen={open} /> : <Empty emoji="🔍">Nothing in this campaign yet.</Empty>)}
+            {view === "list" && (visible.length ? <ListView items={visible} campaigns={campaigns} members={members} onOpen={open} onMakePost={makePost} /> : <Empty doodle="search">Nothing in this campaign yet.</Empty>)}
           </div>
         )}
       </section>

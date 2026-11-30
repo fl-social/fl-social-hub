@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { X, Trash2, FilePlus2, ExternalLink } from "lucide-react";
 import Link from "next/link";
-import { PLATFORMS } from "@/lib/platforms";
+import { PLATFORMS, PLANNING_ONLY } from "@/lib/platforms";
 import { PLAN_STATUSES, type Campaign, type Member, type PlanItem, type PlanStatus } from "@/lib/types";
 import {
   createDraftFromItemAction, deleteCampaignAction, deletePlanItemAction, saveCampaignAction, savePlanItemAction,
@@ -82,7 +82,7 @@ export function ItemDialog({
           <div>
             <label className="label" htmlFor="pi-status">Status</label>
             <select id="pi-status" className="input" value={status} onChange={(e) => setStatus(e.target.value as PlanStatus)}>
-              {PLAN_STATUSES.map((s) => <option key={s.id} value={s.id}>{s.emoji} {s.label}</option>)}
+              {PLAN_STATUSES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
             </select>
           </div>
           <div>
@@ -104,7 +104,7 @@ export function ItemDialog({
         <div>
           <span className="label">Platforms</span>
           <div className="flex flex-wrap gap-2">
-            {PLATFORMS.map((p) => {
+            {[...PLATFORMS, ...PLANNING_ONLY].map((p) => {
               const on = platforms.includes(p.id);
               return (
                 <button
@@ -115,10 +115,12 @@ export function ItemDialog({
                   className={`pill border-2 py-1.5 transition hover:-translate-y-0.5 ${on ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}
                 >
                   <PlatformIcon id={p.id} size={13} /> {p.name}
+                  {PLANNING_ONLY.includes(p) && <span className="rounded-full bg-surface-2 px-1.5 text-[10px] text-muted">manual</span>}
                 </button>
               );
             })}
           </div>
+          <p className="mt-1.5 text-xs text-muted">&ldquo;Manual&rdquo; platforms are for planning only; the team posts on them by hand.</p>
         </div>
         <div>
           <label className="label" htmlFor="pi-notes">Notes / brief</label>
@@ -129,7 +131,7 @@ export function ItemDialog({
           <button onClick={save} disabled={pending} className="btn-primary">{pending ? "Saving…" : "Save"}</button>
           {item && !item.postId && (
             <form action={createDraftFromItemAction.bind(null, item.id)}>
-              <button className="btn-lime"><FilePlus2 className="h-4 w-4" /> Turn into draft post</button>
+              <button className="btn-lime"><FilePlus2 className="h-4 w-4" /> Make post from this</button>
             </form>
           )}
           {item?.postId && (
