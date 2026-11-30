@@ -7,6 +7,10 @@ import type { Member, Post } from "./types";
 
 const DAY = 86_400_000;
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const parseDay = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(s + "T00:00:00") : undefined);
+const fmtRange = (from: Date, to: Date) =>
+  `${from.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: from.getFullYear() === to.getFullYear() ? undefined : "numeric" })} – ${to.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`;
+const daysBetween = (from: Date, to: Date) => Math.round((to.getTime() - from.getTime()) / DAY) + 1;
 
 export const RANGE_PRESETS = [
   { id: "7d", label: "7 days", days: 7 },
@@ -15,15 +19,22 @@ export const RANGE_PRESETS = [
   { id: "365d", label: "12 months", days: 365 },
 ] as const;
 
-export type AnalyticsQuery = { from?: string; to?: string; range?: string; platform?: string };
+export const COMPARE_MODES = [
+  { id: "prev", label: "Previous period" },
+  { id: "year", label: "Same dates last year" },
+  { id: "custom", label: "Custom range" },
+  { id: "off", label: "No comparison" },
+] as const;
+export type CompareMode = (typeof COMPARE_MODES)[number]["id"];
 
-/** Turn URL params into a concrete, inclusive date range (defaults to the last 30 days). */
+export type AnalyticsQuery = { from?: string; to?: string; range?: string; platform?: string; cmp?: string; cfrom?: string; cto?: string };
+
+/** Turn URL params into concrete, inclusive date ranges (defaults: last 30 days vs the 30 days before). */
 export function resolveRange(q: AnalyticsQuery) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const valid = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(s + "T00:00:00") : undefined);
-  let from = valid(q.from);
-  let to = valid(q.to);
+  let from = parseDay(q.from);
+  let to = parseDay(q.to);
   const preset = RANGE_PRESETS.find((p) => p.id === q.range);
   if (!from || !to || from > to) {
     const days = preset?.days ?? 30;
@@ -31,9 +42,37 @@ export function resolveRange(q: AnalyticsQuery) {
     from = new Date(today.getTime() - (days - 1) * DAY);
   }
   const platform = PLATFORMS.some((p) => p.id === q.platform) ? q.platform! : "";
-  const days = Math.round((to.getTime() - from.getTime()) / DAY) + 1;
-  const label = `${from.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: from.getFullYear() === to.getFullYear() ? undefined : "numeric" })} – ${to.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`;
-  return { from, to, fromIso: iso(from), toIso: iso(to), days, platform, preset: q.from ? "custom" : (preset?.id ?? "30d"), label };
+  const days = daysBetween(from, to);
+
+  // The range to compare against.
+  let mode: CompareMode = COMPARE_MODES.some((m) => m.id === q.cmp) ? (q.cmp as CompareMode) : "prev";
+  let cFrom: Date | undefined;
+  let cTo: Date | undefined;
+  if (mode === "custom") {
+    cFrom = parseDay(q.cfrom);
+    cTo = parseDay(q.cto);
+    if (!cFrom || !cTo || cFrom > cTo) mode = "prev";
+  }
+  if (mode === "year") {
+    cFrom = new Date(from); cFrom.setFullYear(cFrom.getFullYear() - 1);
+    cTo = new Date(to); cTo.setFullYear(cTo.getFullYear() - 1);
+  }
+  if (mode === "prev") {
+    cTo = new Date(from.getTime() - DAY);
+    cFrom = new Date(cTo.getTime() - (days - 1) * DAY);
+  }
+  const compare =
+    mode === "off" || !cFrom || !cTo
+      ? null
+      : { mode, from: cFrom, to: cTo, fromIso: iso(cFrom), toIso: iso(cTo), days: daysBetween(cFrom, cTo), label: fmtRange(cFrom, cTo) };
+
+  return {
+    from, to, fromIso: iso(from), toIso: iso(to), days, platform,
+    preset: q.from ? "custom" : (preset?.id ?? "30d"),
+    label: fmtRange(from, to),
+    compareMode: mode,
+    compare,
+  };
 }
 export type Range = ReturnType<typeof resolveRange>;
 
@@ -48,44 +87,22 @@ const STATUS_LABEL: Record<string, string> = {
   published: "Published",
 };
 
-export function computeAnalytics(allPosts: Post[], members: Member[], range: Range) {
-  const start = range.from.getTime();
-  const end = range.to.getTime() + DAY;
+/** Everything measured for one date window. */
+function measure(allPosts: Post[], from: Date, to: Date, platform: string, unit: "day" | "week") {
+  const start = from.getTime();
+  const end = to.getTime() + DAY;
   const posts = allPosts
     .filter((p) => when(p) >= start && when(p) < end)
-    .filter((p) => !range.platform || p.targets.some((t) => t.platform === range.platform));
-  const names = new Map(members.map((m) => [m.id, displayName(m)]));
-  const teams = new Map(members.map((m) => [m.id, m.team]));
-
-  // Same-length window just before this one, for "vs previous period".
-  const prevStart = start - range.days * DAY;
-  const prev = allPosts.filter((p) => when(p) >= prevStart && when(p) < start && (!range.platform || p.targets.some((t) => t.platform === range.platform)));
-
-  const targets = posts.flatMap((p) => p.targets.filter((t) => !range.platform || t.platform === range.platform));
-  const published = posts.filter((p) => p.status === "published").length;
-  const delivered = targets.filter((t) => t.state === "posted" || t.postedAt).length;
-  const failed = targets.filter((t) => t.state === "failed").length;
+    .filter((p) => !platform || p.targets.some((t) => t.platform === platform));
+  const targets = posts.flatMap((p) => p.targets.filter((t) => !platform || t.platform === platform));
   const approvalHours = posts.filter((p) => p.approvedAt).map((p) => (Date.parse(p.approvedAt!) - Date.parse(p.createdAt)) / 3_600_000);
-  const avgApproval = approvalHours.length ? approvalHours.reduce((a, b) => a + b, 0) / approvalHours.length : null;
 
-  const byPlatform = PLATFORMS.filter((p) => !range.platform || p.id === range.platform).map((p) => ({
-    id: p.id,
-    name: p.name,
-    color: p.color,
-    count: posts.filter((x) => x.targets.some((t) => t.platform === p.id)).length,
-    delivered: posts.flatMap((x) => x.targets).filter((t) => t.platform === p.id && (t.state === "posted" || t.postedAt)).length,
-  }));
-
-  const byStatus = Object.entries(STATUS_LABEL).map(([id, label]) => ({ id, label, count: posts.filter((p) => p.status === id).length }));
-
-  // Daily buckets for short ranges, weekly (Monday) for longer ones.
-  const weekly = range.days > 35;
   const buckets: { start: Date; label: string; count: number; published: number }[] = [];
-  const cursor = new Date(range.from);
-  if (weekly) cursor.setDate(cursor.getDate() - ((cursor.getDay() + 6) % 7));
+  const cursor = new Date(from);
+  if (unit === "week") cursor.setDate(cursor.getDate() - ((cursor.getDay() + 6) % 7));
   while (cursor.getTime() < end) {
     const s = cursor.getTime();
-    const e = s + (weekly ? 7 : 1) * DAY;
+    const e = s + (unit === "week" ? 7 : 1) * DAY;
     const inB = posts.filter((p) => when(p) >= s && when(p) < e);
     buckets.push({
       start: new Date(s),
@@ -93,31 +110,66 @@ export function computeAnalytics(allPosts: Post[], members: Member[], range: Ran
       count: inB.length,
       published: inB.filter((p) => p.status === "published").length,
     });
-    cursor.setDate(cursor.getDate() + (weekly ? 7 : 1));
+    cursor.setDate(cursor.getDate() + (unit === "week" ? 7 : 1));
   }
 
-  const contributors = [...posts.reduce((m, p) => m.set(p.createdBy, (m.get(p.createdBy) ?? 0) + 1), new Map<string, number>())]
-    .sort((a, b) => b[1] - a[1])
-    .map(([id, count]) => ({ id, name: names.get(id) ?? id, team: teams.get(id), count }));
+  return {
+    posts,
+    totals: {
+      posts: posts.length,
+      published: posts.filter((p) => p.status === "published").length,
+      delivered: targets.filter((t) => t.state === "posted" || t.postedAt).length,
+      failed: targets.filter((t) => t.state === "failed").length,
+      avgApprovalHours: approvalHours.length ? approvalHours.reduce((a, b) => a + b, 0) / approvalHours.length : null,
+    },
+    byPlatform: Object.fromEntries(
+      PLATFORMS.map((p) => [p.id, {
+        count: posts.filter((x) => x.targets.some((t) => t.platform === p.id)).length,
+        delivered: posts.flatMap((x) => x.targets).filter((t) => t.platform === p.id && (t.state === "posted" || t.postedAt)).length,
+      }]),
+    ) as Record<string, { count: number; delivered: number }>,
+    byStatus: Object.fromEntries(Object.keys(STATUS_LABEL).map((id) => [id, posts.filter((p) => p.status === id).length])) as Record<string, number>,
+    buckets,
+  };
+}
 
-  const pct = (a: number, b: number) => (b ? Math.round(((a - b) / b) * 100) : null);
+/** Percentage change from b to a; null when there's nothing to compare with. */
+export const pctChange = (a: number, b: number) => (b ? Math.round(((a - b) / b) * 100) : a ? null : 0);
+
+export function computeAnalytics(allPosts: Post[], members: Member[], range: Range) {
+  const unit = range.days > 35 ? ("week" as const) : ("day" as const);
+  const cur = measure(allPosts, range.from, range.to, range.platform, unit);
+  const cmp = range.compare ? measure(allPosts, range.compare.from, range.compare.to, range.platform, range.compare.days > 35 ? "week" : "day") : null;
+  const names = new Map(members.map((m) => [m.id, displayName(m)]));
+  const teams = new Map(members.map((m) => [m.id, m.team]));
+  const change = (k: "posts" | "published" | "delivered" | "failed") => (cmp ? pctChange(cur.totals[k], cmp.totals[k]) : null);
 
   return {
     range,
     totals: {
-      posts: posts.length,
-      published,
-      delivered,
-      failed,
-      avgApprovalHours: avgApproval,
-      postsChange: pct(posts.length, prev.length),
-      publishedChange: pct(published, prev.filter((p) => p.status === "published").length),
+      ...cur.totals,
+      postsChange: change("posts"),
+      publishedChange: change("published"),
+      deliveredChange: change("delivered"),
     },
-    byPlatform,
-    byStatus,
-    series: { unit: weekly ? ("week" as const) : ("day" as const), buckets },
-    contributors,
-    rows: posts
+    byPlatform: PLATFORMS.filter((p) => !range.platform || p.id === range.platform).map((p) => ({
+      id: p.id,
+      name: p.name,
+      color: p.color,
+      count: cur.byPlatform[p.id].count,
+      delivered: cur.byPlatform[p.id].delivered,
+      compareCount: cmp?.byPlatform[p.id].count ?? null,
+    })),
+    byStatus: Object.entries(STATUS_LABEL).map(([id, label]) => ({ id, label, count: cur.byStatus[id], compareCount: cmp?.byStatus[id] ?? null })),
+    series: { unit, buckets: cur.buckets },
+    /** The comparison window, measured the same way. */
+    compare: cmp && range.compare
+      ? { ...range.compare, totals: cmp.totals, series: { unit: range.compare.days > 35 ? "week" : "day", buckets: cmp.buckets } }
+      : null,
+    contributors: [...cur.posts.reduce((m, p) => m.set(p.createdBy, (m.get(p.createdBy) ?? 0) + 1), new Map<string, number>())]
+      .sort((a, b) => b[1] - a[1])
+      .map(([id, count]) => ({ id, name: names.get(id) ?? id, team: teams.get(id), count })),
+    rows: cur.posts
       .sort((a, b) => when(a) - when(b))
       .map((p) => ({
         date: new Date(when(p)).toISOString(),
@@ -142,6 +194,17 @@ export async function analyticsFor(me: Member, q: AnalyticsQuery) {
   return { ...computeAnalytics(posts.filter(scope.inScope), members, range), groupName };
 }
 
+/** The URL params that reproduce a view (used by exports, the report and Zaza). */
+export function rangeParams(r: Range): Record<string, string> {
+  return {
+    from: r.fromIso,
+    to: r.toIso,
+    ...(r.platform ? { platform: r.platform } : {}),
+    ...(r.compareMode !== "prev" ? { cmp: r.compareMode } : {}),
+    ...(r.compareMode === "custom" && r.compare ? { cfrom: r.compare.fromIso, cto: r.compare.toIso } : {}),
+  };
+}
+
 /** A compact text version for Zaza to reason over. */
 export function analyticsBrief(a: Analytics & { groupName: string }) {
   return JSON.stringify({
@@ -150,8 +213,11 @@ export function analyticsBrief(a: Analytics & { groupName: string }) {
     platformFilter: a.range.platform ? platformById(a.range.platform)?.name : "All platforms",
     profileGroup: a.groupName,
     totals: a.totals,
+    comparedWith: a.compare
+      ? { period: a.compare.label, kind: a.compare.mode, days: a.compare.days, totals: a.compare.totals, perPlatform: a.byPlatform.map((p) => ({ name: p.name, posts: p.compareCount })), perStatus: a.byStatus.map((s) => ({ status: s.label, posts: s.compareCount })) }
+      : "none",
     byPlatform: a.byPlatform.map(({ name, count, delivered }) => ({ name, posts: count, delivered })),
-    byStatus: a.byStatus,
+    byStatus: a.byStatus.map(({ label, count }) => ({ status: label, posts: count })),
     [a.series.unit === "week" ? "perWeek" : "perDay"]: a.series.buckets.map((b) => ({ from: iso(b.start), posts: b.count, published: b.published })),
     contributors: a.contributors.slice(0, 10).map(({ name, team, count }) => ({ name, team, posts: count })),
     posts: a.rows.slice(-60),

@@ -28,7 +28,11 @@ export async function GET(req: NextRequest) {
     to: sp.get("to") ?? undefined,
     range: sp.get("range") ?? undefined,
     platform: sp.get("platform") ?? undefined,
+    cmp: sp.get("cmp") ?? undefined,
+    cfrom: sp.get("cfrom") ?? undefined,
+    cto: sp.get("cto") ?? undefined,
   });
+  const cmp = a.compare;
   const platformName = a.range.platform ? platformById(a.range.platform)?.name : "All platforms";
   const base = `fl-social-hub-analytics_${a.range.fromIso}_to_${a.range.toIso}${a.range.platform ? `_${a.range.platform}` : ""}`;
   const fmtDate = (isoStr: string) => new Date(isoStr).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
@@ -53,40 +57,48 @@ export async function GET(req: NextRequest) {
 
   // Summary
   const s = wb.addWorksheet("Summary", { views: [{ showGridLines: false }] });
-  s.columns = [{ width: 34 }, { width: 22 }, { width: 28 }];
-  s.mergeCells("A1:C1");
+  s.columns = [{ width: 34 }, { width: 22 }, { width: 24 }, { width: 14 }];
+  s.mergeCells("A1:D1");
   s.getCell("A1").value = "FL Social Hub · Analytics";
   s.getCell("A1").font = { bold: true, size: 18, color: { argb: ACCENT } };
   s.getCell("A2").value = `${a.range.label} · ${platformName} · ${a.groupName}`;
   s.getCell("A2").font = { italic: true, color: { argb: "FF666666" } };
+  if (cmp) {
+    s.getCell("A3").value = `Compared with ${cmp.label}`;
+    s.getCell("A3").font = { italic: true, color: { argb: "FF666666" } };
+  }
   s.addRow([]);
-  s.addRow(["Measure", "Value", "vs previous period"]);
-  headerRow(s, 4);
-  const pct = (v: number | null) => (v === null ? "no earlier data" : `${v > 0 ? "+" : ""}${v}%`);
-  const kpis: [string, string | number, string][] = [
-    ["Posts in period", a.totals.posts, pct(a.totals.postsChange)],
-    ["Fully published", a.totals.published, pct(a.totals.publishedChange)],
-    ["Channel posts delivered", a.totals.delivered, ""],
-    ["Failed channel posts", a.totals.failed, ""],
-    ["Average time to approve (hours)", a.totals.avgApprovalHours === null ? "—" : Math.round(a.totals.avgApprovalHours * 10) / 10, ""],
+  s.addRow(["Measure", a.range.label, cmp ? cmp.label : "", cmp ? "Change" : ""]);
+  headerRow(s, 5);
+  const pct = (now: number, was?: number) => (was === undefined ? "" : was === 0 ? (now ? "new" : "0%") : `${now >= was ? "+" : ""}${Math.round(((now - was) / was) * 100)}%`);
+  const hrs = (h: number | null) => (h === null ? "—" : Math.round(h * 10) / 10);
+  const kpis: (string | number)[][] = [
+    ["Posts", a.totals.posts, cmp?.totals.posts ?? "", pct(a.totals.posts, cmp?.totals.posts)],
+    ["Fully published", a.totals.published, cmp?.totals.published ?? "", pct(a.totals.published, cmp?.totals.published)],
+    ["Channel posts delivered", a.totals.delivered, cmp?.totals.delivered ?? "", pct(a.totals.delivered, cmp?.totals.delivered)],
+    ["Failed channel posts", a.totals.failed, cmp?.totals.failed ?? "", pct(a.totals.failed, cmp?.totals.failed)],
+    ["Average time to approve (hours)", hrs(a.totals.avgApprovalHours), cmp ? hrs(cmp.totals.avgApprovalHours) : "", ""],
   ];
   kpis.forEach((k, i) => {
     const r = s.addRow(k);
     if (i % 2 === 0) r.eachCell((c) => { c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: LAVENDER } }; });
   });
   s.addRow([]);
-  s.addRow(["Status", "Posts"]);
+  s.addRow(["Status", a.range.label, cmp ? cmp.label : ""]);
   headerRow(s, s.rowCount);
-  a.byStatus.forEach((x) => s.addRow([x.label, x.count]));
+  a.byStatus.forEach((x) => s.addRow([x.label, x.count, x.compareCount ?? ""]));
   s.addRow([]);
   const note = s.addRow(["Views, reach, likes and followers will be added once the platform accounts are connected."]);
   note.font = { italic: true, color: { argb: "FF888888" } };
 
   // By platform, with in-cell data bars
   const p = wb.addWorksheet("By platform");
-  p.columns = [{ header: "Platform", width: 18 }, { header: "Posts", width: 12 }, { header: "Delivered", width: 12 }];
+  p.columns = [
+    { header: "Platform", width: 18 }, { header: "Posts", width: 12 }, { header: "Delivered", width: 12 },
+    ...(cmp ? [{ header: `Posts (${cmp.label})`, width: 26 }, { header: "Change", width: 12 }] : []),
+  ];
   headerRow(p, 1);
-  a.byPlatform.forEach((x) => p.addRow([x.name, x.count, x.delivered]));
+  a.byPlatform.forEach((x) => p.addRow([x.name, x.count, x.delivered, ...(cmp ? [x.compareCount ?? 0, pct(x.count, x.compareCount ?? 0)] : [])]));
   if (a.byPlatform.length)
     p.addConditionalFormatting({
       ref: `B2:B${a.byPlatform.length + 1}`,
@@ -101,6 +113,13 @@ export async function GET(req: NextRequest) {
     const r = t.addRow([b.start, b.count, b.published]);
     r.getCell(1).numFmt = "d mmm yyyy";
   });
+  if (cmp) {
+    const ct = wb.addWorksheet("Trend (compared)");
+    ct.columns = [{ header: cmp.series.unit === "week" ? "Week starting" : "Day", width: 16 }, { header: "Posts", width: 10 }, { header: "Published", width: 12 }];
+    headerRow(ct, 1);
+    cmp.series.buckets.forEach((b) => { ct.addRow([b.start, b.count, b.published]).getCell(1).numFmt = "d mmm yyyy"; });
+    ct.views = [{ state: "frozen", ySplit: 1 }];
+  }
 
   // Contributors
   const c = wb.addWorksheet("Contributors");

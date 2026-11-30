@@ -72,8 +72,8 @@ export async function POST(req: NextRequest) {
     let system = ZAZA_SYSTEM(snapshot);
     const ctx = parsed.data.context;
     if (ctx?.kind === "analytics") {
-      const a = await analyticsFor(me, { from: ctx.from, to: ctx.to, range: ctx.range, platform: ctx.platform });
-      system += `\n\nThe user is looking at the Analytics page. Answer questions about it from this data (it already matches the date range and platform filter they picked). Give concrete numbers, compare with the previous period when useful, point out patterns and suggest practical next steps. If they ask about views, reach, likes or followers, explain kindly that those arrive once the platform accounts are connected.\nANALYTICS DATA:\n${analyticsBrief(a)}`;
+      const a = await analyticsFor(me, { from: ctx.from, to: ctx.to, range: ctx.range, platform: ctx.platform, cmp: ctx.cmp, cfrom: ctx.cfrom, cto: ctx.cto });
+      system += `\n\nThe user is looking at the Analytics page. Answer questions about it from this data (it already matches the date range and platform filter they picked). Give concrete numbers; when comparedWith is present, compare the two periods clearly (what grew, what dropped, by how much), point out patterns and suggest practical next steps. If they ask about views, reach, likes or followers, explain kindly that those arrive once the platform accounts are connected.\nANALYTICS DATA:\n${analyticsBrief(a)}`;
     }
     const reply = await geminiGenerate({ system, turns });
     return NextResponse.json({ reply });

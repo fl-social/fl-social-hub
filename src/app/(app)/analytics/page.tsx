@@ -1,6 +1,6 @@
 import { Eye, Heart, Users, TrendingUp } from "lucide-react";
 import { requireMember } from "@/lib/session";
-import { analyticsFor } from "@/lib/analytics";
+import { analyticsFor, pctChange, rangeParams } from "@/lib/analytics";
 import { geminiConfigured } from "@/lib/gemini";
 import { PLATFORMS, platformById } from "@/lib/platforms";
 import { Burst, PageHeader, PlatformIcon, Sparkle } from "@/components/ui";
@@ -8,33 +8,51 @@ import { AnalyticsFilters } from "@/components/analytics-filters";
 import { ZazaChat } from "@/components/zaza-chat";
 import { ZazaAvatar } from "@/components/zaza-avatar";
 
-function Change({ value }: { value: number | null }) {
-  if (value === null) return <span className="text-xs font-semibold opacity-75">no earlier data</span>;
-  const up = value > 0;
+function Change({ value, was, label }: { value?: number | null; was?: number | string; label?: string }) {
+  if (was === undefined) return null;
+  const head = value === undefined ? "" : value === null ? "New · " : value === 0 ? "No change · " : `${value > 0 ? "▲" : "▼"} ${Math.abs(value)}% · `;
   return (
-    <span className="text-xs font-semibold opacity-90">
-      {value === 0 ? "same as" : `${up ? "▲" : "▼"} ${Math.abs(value)}% vs`} previous period
+    <span className="block text-xs font-semibold opacity-90" title={label ? `Compared with ${label}` : undefined}>
+      {head}<span className="font-normal opacity-80">was {was}</span>
     </span>
   );
+}
+
+function Delta({ now, was }: { now: number; was: number }) {
+  const d = pctChange(now, was);
+  if (d === 0) return <span className="text-muted">=</span>;
+  return <span className={now > was ? "text-ok" : "text-danger"}>{d === null ? "new" : `${d > 0 ? "+" : ""}${d}%`}</span>;
 }
 
 export default async function AnalyticsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string; to?: string; range?: string; platform?: string }>;
+  searchParams: Promise<{ from?: string; to?: string; range?: string; platform?: string; cmp?: string; cfrom?: string; cto?: string }>;
 }) {
   const me = await requireMember();
   const q = await searchParams;
   const a = await analyticsFor(me, q);
   const { totals, range } = a;
   const platformName = range.platform ? platformById(range.platform)?.name : undefined;
+  const c = a.compare;
+  const fmtH = (h: number | null) => (h === null ? "—" : h < 1 ? "<1h" : `${Math.round(h)}h`);
 
   const tiles = [
-    { label: "Posts in period", value: totals.posts, change: totals.postsChange, cls: "bg-lavender text-lavender-ink" },
-    { label: "Fully published", value: totals.published, change: totals.publishedChange, cls: "bg-lime text-lime-ink" },
-    { label: "Channel posts delivered", value: totals.delivered, cls: "bg-accent text-accent-ink" },
-    { label: "Avg. time to approve", value: totals.avgApprovalHours === null ? "—" : totals.avgApprovalHours < 1 ? "<1h" : `${Math.round(totals.avgApprovalHours)}h`, cls: "bg-surface text-ink border border-line" },
+    { label: "Posts in period", value: totals.posts, change: totals.postsChange, was: c?.totals.posts, cls: "bg-lavender text-lavender-ink" },
+    { label: "Fully published", value: totals.published, change: totals.publishedChange, was: c?.totals.published, cls: "bg-lime text-lime-ink" },
+    { label: "Channel posts delivered", value: totals.delivered, change: totals.deliveredChange, was: c?.totals.delivered, cls: "bg-accent text-accent-ink" },
+    { label: "Avg. time to approve", value: fmtH(totals.avgApprovalHours), change: undefined as number | null | undefined, was: c ? fmtH(c.totals.avgApprovalHours) : undefined, cls: "bg-surface text-ink border border-line" },
   ];
+  const cmpRows = c
+    ? [
+        { label: "Posts", now: totals.posts, was: c.totals.posts },
+        { label: "Fully published", now: totals.published, was: c.totals.published },
+        { label: "Channel posts delivered", now: totals.delivered, was: c.totals.delivered },
+        { label: "Failed channel posts", now: totals.failed, was: c.totals.failed, lowerIsBetter: true },
+        ...a.byPlatform.filter((p) => p.count || p.compareCount).map((p) => ({ label: p.name, now: p.count, was: p.compareCount ?? 0, platform: p.id })),
+      ]
+    : [];
+  const cmpMax = Math.max(1, ...cmpRows.map((x) => Math.max(x.now, x.was)));
   const maxPlatform = Math.max(1, ...a.byPlatform.map((p) => p.count));
   const buckets = a.series.buckets;
   const maxBucket = Math.max(1, ...buckets.map((b) => b.count));
@@ -53,7 +71,7 @@ export default async function AnalyticsPage({
       <PageHeader
         title="Analytics"
         doodle="chart"
-        subtitle={`${range.label}${platformName ? ` · ${platformName}` : ""}${a.groupName !== "All groups" ? ` · ${a.groupName}` : ""}`}
+        subtitle={`${range.label}${c ? ` vs ${c.label}` : ""}${platformName ? ` · ${platformName}` : ""}${a.groupName !== "All groups" ? ` · ${a.groupName}` : ""}`}
       />
 
       <AnalyticsFilters
@@ -62,6 +80,10 @@ export default async function AnalyticsPage({
         fromIso={range.fromIso}
         toIso={range.toIso}
         platform={range.platform}
+        compareMode={range.compareMode}
+        cFromIso={range.compare?.fromIso}
+        cToIso={range.compare?.toIso}
+        query={new URLSearchParams(rangeParams(range)).toString()}
       />
 
       <section className="stagger mb-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -70,10 +92,40 @@ export default async function AnalyticsPage({
             <Sparkle className="absolute right-4 top-4 h-4 w-4 animate-twinkle opacity-80" />
             <div className="font-display text-4xl font-extrabold tabular-nums">{t.value}</div>
             <div className="mt-1 text-sm font-semibold opacity-90">{t.label}</div>
-            {"change" in t && <Change value={t.change ?? null} />}
+            {"was" in t && <Change value={t.change} was={t.was} label={c?.label} />}
           </div>
         ))}
       </section>
+
+      {c && (
+        <section className="card mb-8 p-6 animate-rise">
+          <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-extrabold">Side by side</h2>
+              <p className="text-sm text-muted">This period against {c.mode === "prev" ? "the one just before it" : c.mode === "year" ? "the same dates last year" : "the range you picked"}.</p>
+            </div>
+            <div className="flex flex-wrap gap-3 text-xs">
+              <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-accent" /> {range.label}</span>
+              <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-lime ring-1 ring-lime-ink/20" /> {c.label}</span>
+            </div>
+          </div>
+          <ul className="grid gap-x-10 gap-y-4 md:grid-cols-2">
+            {cmpRows.map((row) => (
+              <li key={row.label} className="grid grid-cols-[130px_1fr_52px] items-center gap-3">
+                <span className="flex items-center gap-2 text-sm font-medium">{"platform" in row && row.platform && <PlatformIcon id={row.platform} size={15} />}{row.label}</span>
+                <span className="space-y-[2px]">
+                  <span className="group relative block h-3.5 rounded-r-[4px] bg-accent" style={{ width: `${(row.now / cmpMax) * 100}%`, minWidth: row.now ? 6 : 2, opacity: row.now ? 1 : 0.25 }} title={`${range.label}: ${row.now}`} />
+                  <span className="block h-3.5 rounded-r-[4px] bg-lime" style={{ width: `${(row.was / cmpMax) * 100}%`, minWidth: row.was ? 6 : 2, opacity: row.was ? 1 : 0.35 }} title={`${c.label}: ${row.was}`} />
+                </span>
+                <span className="text-right text-xs leading-tight">
+                  <span className="block font-bold tabular-nums">{row.now} <span className="font-normal text-muted">/ {row.was}</span></span>
+                  {"lowerIsBetter" in row ? <span className={row.now <= row.was ? "text-ok" : "text-danger"}>{row.now === row.was ? "=" : row.now < row.was ? "fewer" : "more"}</span> : <Delta now={row.now} was={row.was} />}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="mb-8 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <section className="card p-6 animate-rise">
@@ -176,7 +228,7 @@ export default async function AnalyticsPage({
             <ZazaAvatar size={44} />
             <div>
               <h2 className="text-lg font-extrabold leading-tight">Ask Zaza about these numbers</h2>
-              <p className="text-xs text-muted">She sees exactly what&apos;s on this page: {range.label}{platformName ? `, ${platformName}` : ""}.</p>
+              <p className="text-xs text-muted">She sees exactly what&apos;s on this page: {range.label}{c ? ` vs ${c.label}` : ""}{platformName ? `, ${platformName}` : ""}.</p>
             </div>
           </div>
           <ZazaChat
@@ -184,11 +236,11 @@ export default async function AnalyticsPage({
             enabled={geminiConfigured()}
             heightClass="h-[26rem]"
             storageKey="zaza-analytics"
-            context={{ kind: "analytics", from: range.fromIso, to: range.toIso, ...(range.platform ? { platform: range.platform } : {}) }}
+            context={{ kind: "analytics", ...rangeParams(range) }}
             intro="Ask me what's working, what changed, or what to try next."
             suggestions={[
               "Summarise this period in 3 points",
-              "How does this compare with the previous period?",
+              "What changed compared with the other period, and why?",
               "Which channel needs more attention?",
               "What should we change next month?",
             ]}

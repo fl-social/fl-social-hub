@@ -19,12 +19,21 @@ export function AnalyticsFilters({
   fromIso,
   toIso,
   platform,
+  compareMode,
+  cFromIso,
+  cToIso,
+  query,
 }: {
   platforms: { id: string; name: string }[];
   preset: string;
   fromIso: string;
   toIso: string;
   platform: string;
+  compareMode: string;
+  cFromIso?: string;
+  cToIso?: string;
+  /** URL params for exports and the report: exactly what's on screen. */
+  query: string;
 }) {
   const params = useSearchParams();
   const router = useRouter();
@@ -33,6 +42,10 @@ export function AnalyticsFilters({
   const [from, setFrom] = useState(fromIso);
   const [to, setTo] = useState(toIso);
   const [exportOpen, setExportOpen] = useState(false);
+  const [cmp, setCmp] = useState(compareMode);
+  const [cFrom, setCFrom] = useState(cFromIso ?? "");
+  const [cTo, setCTo] = useState(cToIso ?? "");
+  useEffect(() => { setCmp(compareMode); setCFrom(cFromIso ?? ""); setCTo(cToIso ?? ""); }, [compareMode, cFromIso, cToIso]);
   const menu = useRef<HTMLDivElement>(null);
 
   useEffect(() => { setFrom(fromIso); setTo(toIso); }, [fromIso, toIso]);
@@ -47,8 +60,12 @@ export function AnalyticsFilters({
     for (const [k, v] of Object.entries(patch)) (v ? p.set(k, v) : p.delete(k));
     router.replace(`${path}?${p}`, { scroll: false });
   };
-  // What the exports should cover: exactly what's on screen.
-  const q = new URLSearchParams({ from: fromIso, to: toIso, ...(platform ? { platform } : {}) }).toString();
+  const q = query;
+  const chooseCompare = (v: string) => {
+    setCmp(v);
+    if (v !== "custom") update({ cmp: v === "prev" ? null : v, cfrom: null, cto: null });
+    else if (cFrom && cTo) update({ cmp: "custom", cfrom: cFrom, cto: cTo });
+  };
 
   return (
     <div className="mb-8 flex flex-wrap items-center gap-2">
@@ -88,6 +105,26 @@ export function AnalyticsFilters({
         <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2">
           {platform ? <PlatformIcon id={platform} size={13} /> : <span className="block h-2.5 w-2.5 rounded-full bg-accent" />}
         </span>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 rounded-full border border-dashed border-line py-1 pr-1 pl-3">
+        <label htmlFor="an-cmp" className="text-xs font-semibold text-muted">Compare with</label>
+        <select id="an-cmp" value={cmp} onChange={(e) => chooseCompare(e.target.value)} className="input w-auto rounded-full py-1 text-xs">
+          <option value="prev">Previous period</option>
+          <option value="year">Same dates last year</option>
+          <option value="custom">Another date range…</option>
+          <option value="off">Nothing</option>
+        </select>
+        {cmp === "custom" && (
+          <form className="flex flex-wrap items-center gap-1.5 animate-pop" onSubmit={(e) => { e.preventDefault(); if (cFrom && cTo && cFrom <= cTo) update({ cmp: "custom", cfrom: cFrom, cto: cTo }); }}>
+            <label className="sr-only" htmlFor="an-cfrom">Compare from</label>
+            <input id="an-cfrom" type="date" value={cFrom} max={cTo || undefined} onChange={(e) => setCFrom(e.target.value)} className="input w-auto py-1 text-xs" />
+            <span className="text-xs text-muted">to</span>
+            <label className="sr-only" htmlFor="an-cto">Compare to</label>
+            <input id="an-cto" type="date" value={cTo} min={cFrom || undefined} onChange={(e) => setCTo(e.target.value)} className="input w-auto py-1 text-xs" />
+            <button className="btn-primary py-1 text-xs" disabled={!cFrom || !cTo || cFrom > cTo}>Compare</button>
+          </form>
+        )}
       </div>
 
       <div ref={menu} className="relative ml-auto">

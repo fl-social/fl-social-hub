@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { requireMember } from "@/lib/session";
-import { analyticsFor } from "@/lib/analytics";
+import { analyticsFor, pctChange, rangeParams } from "@/lib/analytics";
 import { geminiConfigured } from "@/lib/gemini";
 import { platformById } from "@/lib/platforms";
 import { displayName } from "@/lib/member-name";
@@ -43,16 +43,17 @@ function SlideTitle({ kicker, title }: { kicker: string; title: string }) {
 export default async function AnalyticsReport({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string; to?: string; range?: string; platform?: string }>;
+  searchParams: Promise<{ from?: string; to?: string; range?: string; platform?: string; cmp?: string; cfrom?: string; cto?: string }>;
 }) {
   const me = await requireMember();
   const q = await searchParams;
   const a = await analyticsFor(me, q);
   const { range, totals } = a;
   const platformName = range.platform ? platformById(range.platform)?.name : "All platforms";
-  const key = `${range.fromIso}_${range.toIso}_${range.platform || "all"}_${a.groupName}`;
-  const back = `/analytics?${new URLSearchParams({ from: range.fromIso, to: range.toIso, ...(range.platform ? { platform: range.platform } : {}) })}`;
-  const pct = (v: number | null) => (v === null ? "No earlier data" : v === 0 ? "Same as previous period" : `${v > 0 ? "▲" : "▼"} ${Math.abs(v)}% vs previous period`);
+  const c = a.compare;
+  const key = `${range.fromIso}_${range.toIso}_${range.platform || "all"}_${c?.fromIso ?? "none"}_${a.groupName}`;
+  const back = `/analytics?${new URLSearchParams(rangeParams(range))}`;
+  const pct = (v: number | null, was?: number) => (!c || was === undefined ? "" : v === null ? `New (was 0)` : v === 0 ? `Same as ${c.label}` : `${v > 0 ? "▲" : "▼"} ${Math.abs(v)}% vs ${c.label} (${was})`);
 
   // Trend chart geometry (SVG, 1000 x 300 units).
   const buckets = a.series.buckets;
@@ -101,6 +102,7 @@ export default async function AnalyticsReport({
             <Editable id={`${key}:title`} initial="How our content did" className="font-display text-7xl leading-[0.95] font-extrabold tracking-tight" />
             <div className="mt-6 inline-flex flex-wrap gap-2 text-sm font-semibold">
               <span className="pill bg-surface text-ink">{range.label}</span>
+              {c && <span className="pill bg-surface/60 text-ink">vs {c.label}</span>}
               <span className="pill bg-surface text-ink">{range.platform && <PlatformIcon id={range.platform} size={13} />} {platformName}</span>
               <span className="pill bg-surface text-ink">{a.groupName}</span>
             </div>
@@ -115,8 +117,8 @@ export default async function AnalyticsReport({
           <SlideTitle kicker="At a glance" title="The headline numbers" />
           <div className="grid grid-cols-4 gap-5">
             {[
-              { v: totals.posts, l: "Posts in period", s: pct(totals.postsChange), c: "bg-lavender text-lavender-ink" },
-              { v: totals.published, l: "Fully published", s: pct(totals.publishedChange), c: "bg-lime text-lime-ink" },
+              { v: totals.posts, l: "Posts in period", s: pct(totals.postsChange, c?.totals.posts), c: "bg-lavender text-lavender-ink" },
+              { v: totals.published, l: "Fully published", s: pct(totals.publishedChange, c?.totals.published), c: "bg-lime text-lime-ink" },
               { v: totals.delivered, l: "Channel posts delivered", s: totals.failed ? `${totals.failed} failed` : "None failed", c: "bg-accent text-accent-ink" },
               { v: totals.avgApprovalHours === null ? "—" : totals.avgApprovalHours < 1 ? "<1h" : `${Math.round(totals.avgApprovalHours)}h`, l: "Average time to approve", s: "From draft to approved", c: "bg-surface-2 text-ink" },
             ].map((t) => (
@@ -144,6 +146,45 @@ export default async function AnalyticsReport({
           </div>
           <SlideFooter n={++n + 1} label={range.label} />
         </section>
+
+        {/* 2b. Comparison */}
+        {c && (() => {
+          const rows = [
+            { label: "Posts", now: totals.posts, was: c.totals.posts },
+            { label: "Fully published", now: totals.published, was: c.totals.published },
+            { label: "Channel posts delivered", now: totals.delivered, was: c.totals.delivered },
+            ...a.byPlatform.filter((p) => p.count || p.compareCount).map((p) => ({ label: p.name, now: p.count, was: p.compareCount ?? 0, platform: p.id })),
+          ].slice(0, 10);
+          const max = Math.max(1, ...rows.map((r) => Math.max(r.now, r.was)));
+          return (
+            <section className="slide bg-surface p-14">
+              <SlideTitle kicker="Then and now" title="How this period compares" />
+              <div className="mb-6 flex gap-6 text-sm font-semibold">
+                <span className="flex items-center gap-2"><span className="h-3.5 w-3.5 rounded bg-accent" /> {range.label}</span>
+                <span className="flex items-center gap-2"><span className="h-3.5 w-3.5 rounded bg-lime" /> {c.label}</span>
+              </div>
+              <ul className="space-y-3.5">
+                {rows.map((r) => {
+                  const d = pctChange(r.now, r.was);
+                  return (
+                    <li key={r.label} className="grid grid-cols-[190px_1fr_120px] items-center gap-4">
+                      <span className="flex items-center gap-2 font-semibold">{"platform" in r && r.platform && <PlatformIcon id={r.platform} size={16} />}{r.label}</span>
+                      <span className="space-y-[2px]">
+                        <span className="block h-4 rounded-r-[4px]" style={{ width: `${(r.now / max) * 100}%`, minWidth: 3, background: "#6c63ff", opacity: r.now ? 1 : 0.25 }} />
+                        <span className="block h-4 rounded-r-[4px]" style={{ width: `${(r.was / max) * 100}%`, minWidth: 3, background: "#ddf24c", opacity: r.was ? 1 : 0.4 }} />
+                      </span>
+                      <span className="text-right">
+                        <span className="block text-lg font-extrabold tabular-nums">{r.now} <span className="text-sm font-semibold text-muted">vs {r.was}</span></span>
+                        <span className={`text-xs font-bold ${d === 0 ? "text-muted" : r.now > r.was ? "text-ok" : "text-danger"}`}>{d === null ? "new" : d === 0 ? "no change" : `${d > 0 ? "+" : ""}${d}%`}</span>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+              <SlideFooter n={++n + 1} label={range.label} />
+            </section>
+          );
+        })()}
 
         {/* 3. Rhythm */}
         <section className="slide bg-surface p-14">
@@ -229,7 +270,7 @@ export default async function AnalyticsReport({
           <ZazaInsights
             enabled={geminiConfigured()}
             storageKey={`report:${key}:insights`}
-            context={{ kind: "analytics", from: range.fromIso, to: range.toIso, ...(range.platform ? { platform: range.platform } : {}) }}
+            context={{ kind: "analytics", ...rangeParams(range) }}
           />
           <SlideFooter n={++n + 1} label={range.label} />
         </section>
