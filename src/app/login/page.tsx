@@ -4,7 +4,8 @@ import { devSignIn, signInWithGoogle } from "../actions";
 
 const ERRORS: Record<string, string> = {
   not_invited: "That Google account hasn't been invited to FL Social Hub. Ask an admin to add your email on the Team page.",
-  AccessDenied: "That Google account hasn't been invited to FL Social Hub. Ask an admin to add your email on the Team page.",
+  AccessDenied: "Sign-in was refused. If you're sure you've been invited, try again or contact an admin.",
+  server: "FL Social Hub couldn't reach its database just now. Please try again in a minute.",
   CredentialsSignin: "No team member with that email.",
 };
 

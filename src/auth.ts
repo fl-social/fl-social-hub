@@ -35,7 +35,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     async signIn({ user, profile }) {
       const email = (profile?.email ?? user.email ?? "").toLowerCase();
       if (!email) return false;
-      const m = await findMember(email);
+      let m;
+      try {
+        m = await findMember(email);
+      } catch (e) {
+        console.error("[signIn] database lookup failed", e);
+        return "/login?error=server";
+      }
       if (!m) return "/login?error=not_invited";
       await saveMember({
         ...m,
