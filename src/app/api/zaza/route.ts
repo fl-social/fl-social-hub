@@ -65,7 +65,9 @@ export async function POST(req: NextRequest) {
   if (size > MAX_B64) return NextResponse.json({ error: "Those files are too big for Zaza. Keep attachments under 3 MB in total." }, { status: 413 });
 
   try {
+    const t0 = Date.now();
     const snapshot = await teamSnapshot(me);
+    const tSnap = Date.now() - t0;
     const msgs = parsed.data.messages.slice(-20);
     const turns = await Promise.all(msgs.map((m, i) => toTurn(m, i === msgs.length - 1)));
     if (turns[0].role !== "user") turns.shift();
@@ -75,8 +77,9 @@ export async function POST(req: NextRequest) {
       const a = await analyticsFor(me, { from: ctx.from, to: ctx.to, range: ctx.range, platform: ctx.platform, cmp: ctx.cmp, cfrom: ctx.cfrom, cto: ctx.cto });
       system += `\n\nThe user is looking at the Analytics page. Answer questions about it from this data (it already matches the date range and platform filter they picked). Give concrete numbers; when comparedWith is present, compare the two periods clearly (what grew, what dropped, by how much), point out patterns and suggest practical next steps. If they ask about views, reach, likes or followers, explain kindly that those arrive once the platform accounts are connected.\nANALYTICS DATA:\n${analyticsBrief(a)}`;
     }
-    const reply = await geminiGenerate({ system, turns });
-    return NextResponse.json({ reply });
+    const t1 = Date.now();
+    const reply = await geminiGenerate({ system, turns, fast: true });
+    return NextResponse.json({ reply }, { headers: { "Server-Timing": `data;dur=${t1 - t0}, snapshot;dur=${tSnap}, ai;dur=${Date.now() - t1}` } });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 502 });
   }

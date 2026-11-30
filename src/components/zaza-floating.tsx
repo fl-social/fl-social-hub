@@ -22,7 +22,7 @@ export function ZazaFloating({ enabled }: { enabled: boolean }) {
   return (
     <>
       {open && (
-        <div role="dialog" aria-label="Chat with Zaza" className="fixed inset-x-3 bottom-24 z-50 flex h-[min(36rem,calc(100dvh-8rem))] flex-col overflow-hidden rounded-[2rem] border border-line bg-surface shadow-2xl animate-pop sm:inset-x-auto sm:right-6 sm:bottom-24 sm:w-[25rem]">
+        <div role="dialog" aria-label="Chat with Zaza" className="fixed inset-x-3 bottom-44 z-50 flex h-[min(36rem,calc(100dvh-13rem))] flex-col overflow-hidden rounded-[2rem] border border-line bg-surface shadow-2xl animate-pop sm:inset-x-auto sm:right-6 sm:w-[25rem] md:bottom-24 md:h-[min(36rem,calc(100dvh-8rem))]">
           <div className="flex items-center gap-3 border-b border-line bg-lavender px-4 py-3 text-lavender-ink">
             <ZazaAvatar size={36} />
             <div className="flex-1">

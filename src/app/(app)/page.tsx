@@ -3,7 +3,6 @@ import Link from "next/link";
 import { groupScope } from "@/lib/groups";
 import { ArrowUpRight, CalendarClock, Inbox, BarChart3, PenLine } from "lucide-react";
 import { requireMember } from "@/lib/session";
-import { ZazaAvatar } from "@/components/zaza-avatar";
 import { Doodle } from "@/components/doodles";
 import { readableOn } from "@/components/planner/shared";
 import { can } from "@/lib/permissions";
@@ -92,8 +91,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </div>
       </section>
 
-      {/* Up next event + Zaza, side by side */}
-      <section className="mb-10 grid items-stretch gap-5 lg:grid-cols-[1fr_20rem]">
+      {/* Up next event */}
+      <section className="mb-10">
         {nextEvent ? (
           <Link
             href={`/calendar?m=${nextEvent.date.slice(0, 7)}&event=${nextEvent.id}`}
@@ -129,27 +128,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           </Link>
         )}
 
-        {/* Zaza, peeking in from the corner */}
-        <div className="relative animate-pop">
-          <div className="relative h-full rounded-[2rem] rounded-br-lg bg-lavender p-4 pr-24 text-lavender-ink">
-            <Sparkle className="absolute left-3 top-3 h-4 w-4 text-accent animate-twinkle" />
-            <h2 className="pl-4 font-display text-xl leading-tight font-extrabold">Ask Zaza</h2>
-            <p className="pl-4 text-xs opacity-85">Captions, ideas, plans and catch-ups.</p>
-            <div className="mt-2.5 flex flex-wrap gap-1.5">
-              {[
-                ["This week?", "/zaza?q=What%27s%20happening%20this%20week%3F"],
-                ["Needs attention?", "/zaza?q=What%20needs%20my%20attention%20today%3F%20Include%20anything%20waiting%20for%20approval%2C%20overdue%20or%20due%20soon."],
-                ["Write a caption", "/zaza?q=Write%20a%20caption%20inviting%20people%20to%20this%20Sunday%27s%20service"],
-              ].map(([label, href]) => (
-                <Link key={href} href={href} className="pill bg-surface py-1 text-[11px] text-ink transition hover:-translate-y-0.5 hover:bg-accent hover:text-accent-ink">{label}</Link>
-              ))}
-            </div>
-            <Link href="/zaza" className="btn-primary mt-3 py-2 text-xs">Open chat →</Link>
-          </div>
-          <Link href="/zaza" aria-label="Chat with Zaza" title="Chat with Zaza" className="absolute -right-2 -bottom-3 transition hover:-translate-y-1 hover:rotate-6">
-            <ZazaAvatar size={104} className="drop-shadow-lg animate-float" />
-          </Link>
-        </div>
       </section>
 
       {/* Quick actions */}

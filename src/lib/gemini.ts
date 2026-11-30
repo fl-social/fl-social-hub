@@ -11,10 +11,12 @@ export async function geminiGenerate(opts: {
   turns: Turn[];
   json?: { schema: object };
   temperature?: number;
+  /** Skip the model's slow "thinking" step: right for quick chat replies. */
+  fast?: boolean;
 }): Promise<string> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("Zaza isn't switched on yet: the free AI key hasn't been added.");
-  const body = JSON.stringify({
+  const build = (fast: boolean) => JSON.stringify({
     systemInstruction: { parts: [{ text: opts.system }] },
     contents: opts.turns.map((t) => ({
       role: t.role,
@@ -23,8 +25,10 @@ export async function geminiGenerate(opts: {
     generationConfig: {
       temperature: opts.temperature ?? 0.6,
       ...(opts.json ? { responseMimeType: "application/json", responseSchema: opts.json.schema } : {}),
+      ...(fast ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
     },
   });
+  let fast = !!opts.fast;
   // Free-tier models are sometimes overloaded (503): retry briefly, then fall back to the lighter model.
   const models = [process.env.GEMINI_MODEL ?? "gemini-flash-latest", "gemini-flash-lite-latest"];
   let res: Response | null = null;
@@ -33,8 +37,13 @@ export async function geminiGenerate(opts: {
       res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-        body,
+        body: build(fast),
       });
+      // If a model doesn't accept the no-thinking setting, retry once without it.
+      if (res.status === 400 && fast) {
+        const msg = await res.clone().text();
+        if (/thinking/i.test(msg)) { fast = false; attempt--; continue; }
+      }
       if (res.ok || ![500, 503].includes(res.status)) break outer;
       await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
     }
