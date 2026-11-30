@@ -3,7 +3,7 @@ import { can } from "@/lib/permissions";
 import { listMembers } from "@/lib/data";
 import { PLATFORMS } from "@/lib/platforms";
 import { ROLES } from "@/lib/types";
-import { PageHeader, fmtDate } from "@/components/ui";
+import { PageHeader, PlatformIcon, fmtDate } from "@/components/ui";
 import { inviteMember, removeMemberAction, updateMember } from "../../actions";
 
 export default async function TeamPage() {
@@ -14,7 +14,7 @@ export default async function TeamPage() {
   return (
     <>
       <PageHeader
-        title="Team"
+        title="Team" emoji="🙌"
         subtitle={admin ? "Invite people by email and choose what they can do." : "People with access to FL Social Hub."}
       />
 
@@ -39,16 +39,16 @@ export default async function TeamPage() {
 
       <div className="mb-6 grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
         {ROLES.map((r) => (
-          <div key={r.id} className="card p-3">
+          <div key={r.id} className={`rounded-3xl p-4 transition hover:-translate-y-1 ${({ admin: "bg-accent text-accent-ink", publisher: "bg-lime text-lime-ink", creator: "bg-lavender text-lavender-ink", viewer: "bg-surface-2 text-ink" } as const)[r.id]}`}>
             <div className="font-medium">{r.label}</div>
-            <div className="text-xs text-muted">{r.description}</div>
+            <div className="text-xs opacity-85">{r.description}</div>
           </div>
         ))}
       </div>
 
       <ul className="space-y-3">
         {members.map((m) => (
-          <li key={m.id} className="card p-4">
+          <li key={m.id} className="card p-5 animate-rise">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
                 <div className="truncate font-medium">{m.name ?? m.email}</div>
@@ -75,9 +75,9 @@ export default async function TeamPage() {
                     <legend className="label">Publishing limited to (leave all unticked for every platform)</legend>
                     <div className="flex flex-wrap gap-2">
                       {PLATFORMS.map((p) => (
-                        <label key={p.id} className="pill cursor-pointer border border-line bg-surface-2 py-1">
-                          <input type="checkbox" name="platforms" value={p.id} defaultChecked={m.platforms.includes(p.id)} />
-                          {p.name}
+                        <label key={p.id} className="pill cursor-pointer border border-line bg-surface py-1.5 transition hover:-translate-y-0.5 has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:checked]:text-accent">
+                          <input type="checkbox" name="platforms" value={p.id} defaultChecked={m.platforms.includes(p.id)} className="sr-only" />
+                          <PlatformIcon id={p.id} size={13} /> {p.name}
                         </label>
                       ))}
                     </div>

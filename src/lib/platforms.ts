@@ -1,33 +1,28 @@
-export type PublishMode = "auto" | "manual";
+import { siFacebook, siInstagram, siPinterest, siTelegram, siTiktok, siYoutube } from "simple-icons";
 
+/**
+ * Only platforms FL Social Hub can connect to through an official API are offered anywhere in the app.
+ * (X, Snapchat, WhatsApp Channels and Medium were removed: no usable free API.)
+ */
 export interface PlatformInfo {
   id: string;
   name: string;
-  short: string;
   color: string;
-  /** "auto" = the app will publish via API once connected (Phase 2). "manual" = checklist hand-off. */
-  mode: PublishMode;
+  /** SVG path (24x24 viewBox) for the platform's logo. */
+  icon: string;
   captionLimit: number;
+  /** What the inbox can show for this platform once connected. */
+  inbox: { comments: boolean; messages: boolean };
   note?: string;
-  /** Opens the platform so a teammate can paste/post by hand. */
-  composeUrl?: (text: string) => string;
 }
 
 export const PLATFORMS: PlatformInfo[] = [
-  { id: "youtube", name: "YouTube", short: "YT", color: "#FF0033", mode: "auto", captionLimit: 5000, note: "Videos & Shorts. Community posts are manual." },
-  { id: "facebook", name: "Facebook", short: "FB", color: "#1877F2", mode: "auto", captionLimit: 63206 },
-  { id: "instagram", name: "Instagram", short: "IG", color: "#E1306C", mode: "auto", captionLimit: 2200 },
-  { id: "tiktok", name: "TikTok", short: "TT", color: "#111111", mode: "auto", captionLimit: 2200 },
-  { id: "pinterest", name: "Pinterest", short: "PI", color: "#E60023", mode: "auto", captionLimit: 500 },
-  { id: "telegram", name: "Telegram", short: "TG", color: "#229ED9", mode: "auto", captionLimit: 4096 },
-  {
-    id: "x", name: "X", short: "X", color: "#000000", mode: "manual", captionLimit: 280,
-    note: "X API is pay-per-use, so posts are handed off manually.",
-    composeUrl: (t) => `https://x.com/intent/post?text=${encodeURIComponent(t)}`,
-  },
-  { id: "snapchat", name: "Snapchat", short: "SC", color: "#FFFC00", mode: "manual", captionLimit: 250, note: "No public posting API." },
-  { id: "whatsapp", name: "WhatsApp Channel", short: "WA", color: "#25D366", mode: "manual", captionLimit: 65536, note: "No official Channels API." },
-  { id: "medium", name: "Medium", short: "MD", color: "#000000", mode: "manual", captionLimit: 100000, note: "Medium no longer issues API tokens.", composeUrl: () => "https://medium.com/new-story" },
+  { id: "youtube", name: "YouTube", color: "#FF0033", icon: siYoutube.path, captionLimit: 5000, inbox: { comments: true, messages: false }, note: "Videos & Shorts" },
+  { id: "facebook", name: "Facebook", color: "#0866FF", icon: siFacebook.path, captionLimit: 63206, inbox: { comments: true, messages: true }, note: "Page posts, Reels & Messenger" },
+  { id: "instagram", name: "Instagram", color: "#E1306C", icon: siInstagram.path, captionLimit: 2200, inbox: { comments: true, messages: true }, note: "Posts, carousels, Reels & DMs" },
+  { id: "tiktok", name: "TikTok", color: "#111111", icon: siTiktok.path, captionLimit: 2200, inbox: { comments: false, messages: false }, note: "Videos" },
+  { id: "pinterest", name: "Pinterest", color: "#BD081C", icon: siPinterest.path, captionLimit: 500, inbox: { comments: false, messages: false }, note: "Pins" },
+  { id: "telegram", name: "Telegram", color: "#26A5E4", icon: siTelegram.path, captionLimit: 4096, inbox: { comments: true, messages: true }, note: "Channel posts & bot messages" },
 ];
 
 export const platformById = (id: string) => PLATFORMS.find((p) => p.id === id);

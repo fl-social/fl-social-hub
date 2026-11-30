@@ -199,7 +199,8 @@ export async function markPostedAction(formData: FormData) {
   const targets = post.targets.map((t) =>
     t.platform === platform ? { ...t, state: "posted" as const, postedUrl: url || undefined, postedAt: nowIso(), postedBy: me.id } : t,
   );
-  const allDone = targets.every((t) => t.state === "posted");
+  // Platforms that were removed from the app don't block a post from counting as published.
+  const allDone = targets.filter((t) => platformById(t.platform)).every((t) => t.state === "posted");
   await savePost({ ...post, targets, status: allDone ? "published" : post.status, updatedAt: nowIso() });
   await logActivity(me.id, `marked posted on ${platformById(platform)?.name ?? platform}`, post.title);
   revalidatePath("/", "layout");

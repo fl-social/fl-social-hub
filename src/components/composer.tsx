@@ -6,6 +6,7 @@ import { PLATFORMS } from "@/lib/platforms";
 import type { MediaItem, Post } from "@/lib/types";
 import { Uploader } from "./uploader";
 import { MediaThumb } from "./media-thumb";
+import { PlatformIcon } from "./ui";
 
 function toLocalInput(iso?: string) {
   if (!iso) return "";
@@ -19,7 +20,9 @@ export function Composer({
 }: { post?: Post; media: MediaItem[]; canApprove: boolean; canUpload: boolean }) {
   const [state, action, pending] = useActionState<FormState, FormData>(savePostAction, undefined);
   const [caption, setCaption] = useState(post?.caption ?? "");
-  const [selected, setSelected] = useState<string[]>(post?.targets.map((t) => t.platform) ?? ["youtube", "facebook", "instagram"]);
+  const [selected, setSelected] = useState<string[]>(
+    post ? post.targets.map((t) => t.platform).filter((id) => PLATFORMS.some((p) => p.id === id)) : ["youtube", "facebook", "instagram"],
+  );
   const [overrides, setOverrides] = useState<Record<string, string>>(
     Object.fromEntries((post?.targets ?? []).filter((t) => t.caption).map((t) => [t.platform, t.caption!])),
   );
@@ -108,29 +111,34 @@ export function Composer({
 
       <aside className="space-y-5">
         <div className="card p-4">
-          <span className="label">Platforms</span>
-          <ul className="space-y-1.5">
+          <span className="label">Where should it go?</span>
+          <ul className="space-y-2">
             {PLATFORMS.map((p) => {
               const on = selected.includes(p.id);
               const text = overrides[p.id] ?? caption;
               const over = text.length > p.captionLimit;
               return (
                 <li key={p.id}>
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="flex items-center gap-2 text-sm">
-                      <input type="checkbox" name="platforms" value={p.id} checked={on} onChange={() => setSelected((s) => toggle(s, p.id))} />
-                      <span className="h-2.5 w-2.5 rounded-full" style={{ background: p.color, outline: "1px solid rgb(0 0 0 / .15)" }} />
-                      {p.name}
-                      {p.mode === "manual" && <span className="pill bg-surface-2 text-muted">manual</span>}
-                    </label>
-                    {on && (
-                      <span className={`text-xs tabular-nums ${over ? "font-semibold text-accent" : "text-muted"}`}>
-                        {text.length}/{p.captionLimit}
+                  <label
+                    className={`flex cursor-pointer items-center justify-between gap-2 rounded-2xl border-2 px-3 py-2.5 transition duration-200 hover:-translate-y-0.5 ${
+                      on ? "border-accent bg-accent-soft" : "border-line bg-surface"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5 text-sm font-semibold">
+                      <input type="checkbox" name="platforms" value={p.id} checked={on} onChange={() => setSelected((s) => toggle(s, p.id))} className="sr-only" />
+                      <span className={`grid h-8 w-8 place-items-center rounded-xl bg-surface transition ${on ? "scale-110 shadow-soft" : ""}`}>
+                        <PlatformIcon id={p.id} size={17} />
                       </span>
+                      {p.name}
+                    </span>
+                    {on ? (
+                      <span className={`text-xs tabular-nums ${over ? "font-bold text-danger" : "text-muted"}`}>{text.length}/{p.captionLimit}</span>
+                    ) : (
+                      <span className="text-xs text-muted">Add</span>
                     )}
-                  </div>
+                  </label>
                   {on && (
-                    <div className="ml-6">
+                    <div className="mt-1 ml-3">
                       <button type="button" className="text-xs text-accent hover:underline" onClick={() => setOpenOverride(openOverride === p.id ? null : p.id)}>
                         {overrides[p.id] ? "Edit custom caption" : "Customise caption"}
                       </button>

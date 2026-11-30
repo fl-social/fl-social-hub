@@ -1,41 +1,51 @@
 import Link from "next/link";
+import { ArrowUpRight } from "lucide-react";
 import { requireCan } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { listPosts } from "@/lib/data";
 import { platformById } from "@/lib/platforms";
-import { Empty, PageHeader, fmtDate } from "@/components/ui";
+import { Empty, PageHeader, PlatformIcon, fmtDate } from "@/components/ui";
 
 export default async function ChecklistPage() {
   const me = await requireCan((m) => can.approve(m));
   const posts = (await listPosts()).filter((p) => p.status === "approved");
   const rows = posts.flatMap((p) =>
-    p.targets.filter((t) => t.state !== "posted" && can.publishTo(me, t.platform)).map((t) => ({ post: p, target: t })),
+    p.targets
+      .filter((t) => platformById(t.platform) && t.state !== "posted" && can.publishTo(me, t.platform))
+      .map((t) => ({ post: p, target: t, platform: platformById(t.platform)! })),
   );
   const now = new Date().toISOString();
 
   return (
     <>
       <PageHeader
-        title="To post"
-        subtitle="Approved posts waiting to go out. Until platforms are connected for automatic publishing, post these by hand and mark them done."
+        title="Ready to post"
+        emoji="🚀"
+        subtitle="Approved posts waiting to go out. Until automatic publishing is switched on, post these and tick them off."
       />
       {rows.length === 0 ? (
-        <Empty>Nothing waiting to be posted.</Empty>
+        <Empty title="All caught up!" emoji="🎉">Nothing is waiting to be posted.</Empty>
       ) : (
-        <ul className="card divide-y divide-line">
-          {rows.map(({ post, target }) => {
-            const p = platformById(target.platform)!;
+        <ul className="stagger space-y-3">
+          {rows.map(({ post, target, platform: p }) => {
             const overdue = post.scheduledAt && post.scheduledAt < now;
             return (
               <li key={post.id + target.platform}>
-                <Link href={`/posts/${post.id}`} className="flex flex-wrap items-center justify-between gap-2 p-3 hover:bg-surface-2">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: p.color, outline: "1px solid rgb(0 0 0 / .15)" }} />
-                    <span className="w-28 shrink-0 text-sm text-muted">{p.name}</span>
-                    <span className="truncate text-sm font-medium">{post.title}</span>
+                <Link href={`/posts/${post.id}`} className="card card-hover group flex flex-wrap items-center justify-between gap-3 p-4">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-surface-2 transition group-hover:rotate-6">
+                      <PlatformIcon id={p.id} size={20} />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="truncate font-semibold">{post.title}</div>
+                      <div className="text-xs text-muted">{p.name}</div>
+                    </div>
                   </div>
-                  <span className={`text-xs ${overdue ? "font-semibold text-accent" : "text-muted"}`}>
-                    {overdue ? "Due " : ""}{fmtDate(post.scheduledAt)}
+                  <span className="flex items-center gap-2">
+                    <span className={`pill ${overdue ? "bg-danger-soft text-danger" : "bg-surface-2 text-muted"}`}>
+                      {overdue ? "Due " : ""}{fmtDate(post.scheduledAt)}
+                    </span>
+                    <ArrowUpRight className="h-4 w-4 text-muted transition group-hover:rotate-45 group-hover:text-accent" />
                   </span>
                 </Link>
               </li>

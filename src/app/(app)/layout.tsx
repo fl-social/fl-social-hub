@@ -1,59 +1,92 @@
 import Link from "next/link";
+import { Plus, LogOut } from "lucide-react";
 import { requireMember } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { listPosts } from "@/lib/data";
 import { ROLES } from "@/lib/types";
 import { signOutAction } from "../actions";
-import { NavLink } from "@/components/nav-link";
+import { NavLink, type NavIcon } from "@/components/nav-link";
+import { Sparkle } from "@/components/ui";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const me = await requireMember();
   const posts = await listPosts();
   const pending = posts.filter((p) => p.status === "pending_approval").length;
-  const manualQueue = posts.filter((p) => p.status === "approved").length;
+  const ready = posts.filter((p) => p.status === "approved").length;
 
-  const nav = [
-    { href: "/", label: "Dashboard", show: true },
-    { href: "/calendar", label: "Calendar", show: true },
-    { href: "/posts/new", label: "New post", show: can.createPost(me) },
-    { href: "/approvals", label: "Approvals", show: can.approve(me), badge: pending },
-    { href: "/checklist", label: "To post", show: can.approve(me), badge: manualQueue },
-    { href: "/media", label: "Media", show: true },
-    { href: "/team", label: "Team", show: true },
-    { href: "/settings", label: "Settings", show: can.manageSettings(me) },
-  ].filter((n) => n.show);
+  const nav: { href: string; label: string; icon: NavIcon; show: boolean; badge?: number }[] = [
+    { href: "/", label: "Home", icon: "dashboard", show: true },
+    { href: "/calendar", label: "Calendar", icon: "calendar", show: true },
+    { href: "/inbox", label: "Inbox", icon: "inbox", show: true },
+    { href: "/approvals", label: "Approvals", icon: "approvals", show: can.approve(me), badge: pending },
+    { href: "/checklist", label: "Ready to post", icon: "publish", show: can.approve(me), badge: ready },
+    { href: "/analytics", label: "Analytics", icon: "analytics", show: true },
+    { href: "/media", label: "Media", icon: "media", show: true },
+    { href: "/team", label: "Team", icon: "team", show: true },
+    { href: "/settings", label: "Settings", icon: "settings", show: can.manageSettings(me) },
+  ];
+  const items = nav.filter((n) => n.show);
+  const initials = (me.name && !me.name.includes("@") ? me.name : me.email).split(/[\s@.]+/).slice(0, 2).map((s) => s[0]?.toUpperCase()).join("");
 
   return (
     <div className="min-h-dvh md:flex">
-      <aside className="border-b border-line bg-surface md:sticky md:top-0 md:flex md:h-dvh md:w-60 md:shrink-0 md:flex-col md:border-r md:border-b-0">
-        <div className="flex items-center justify-between gap-3 px-4 py-4 md:block md:px-5">
-          <Link href="/" className="flex items-center gap-2.5">
-            <span className="grid h-8 w-8 place-items-center rounded-lg bg-accent text-accent-ink">♥</span>
-            <span className="font-semibold">FL Social Hub</span>
+      <aside className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur md:flex md:h-dvh md:w-64 md:shrink-0 md:flex-col md:border-r md:border-b-0">
+        <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-3 md:px-5 md:pt-6 md:pb-5">
+          <Link href="/" className="group flex items-center gap-2.5">
+            <span className="grid h-9 w-9 place-items-center rounded-2xl bg-lime text-lg text-lime-ink transition group-hover:rotate-12">♥</span>
+            <span className="font-display text-lg font-extrabold tracking-tight">FL Social Hub</span>
           </Link>
+          <span className="grid h-9 w-9 place-items-center rounded-full bg-lavender text-xs font-bold text-lavender-ink md:hidden" title={me.email}>{initials}</span>
         </div>
-        <nav className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-col md:overflow-visible md:pb-0">
-          {nav.map((n) => (
-            <NavLink key={n.href} href={n.href} badge={n.badge}>
-              {n.label}
-            </NavLink>
+
+        {can.createPost(me) && (
+          <div className="hidden px-4 pb-4 md:block">
+            <Link href="/posts/new" className="btn-lime w-full">
+              <Plus className="h-4 w-4" strokeWidth={3} /> New post
+            </Link>
+          </div>
+        )}
+
+        <nav className="flex gap-1 overflow-x-auto px-3 pb-3 [scrollbar-width:none] md:flex-col md:overflow-visible md:pb-0">
+          {items.map((n) => (
+            <NavLink key={n.href} href={n.href} icon={n.icon} badge={n.badge}>{n.label}</NavLink>
           ))}
         </nav>
-        <div className="hidden border-t border-line px-5 py-4 md:mt-auto md:block">
-          <div className="truncate text-sm font-medium">{me.name ?? me.email}</div>
-          <div className="truncate text-xs text-muted">{ROLES.find((r) => r.id === me.role)?.label} · {me.email}</div>
-          <form action={signOutAction} className="mt-2">
-            <button className="text-xs text-muted underline-offset-2 hover:underline">Sign out</button>
+
+        <div className="relative mx-4 mt-auto mb-4 hidden overflow-hidden rounded-3xl bg-lavender p-4 text-lavender-ink md:block">
+          <Sparkle className="absolute right-3 top-3 h-4 w-4 animate-twinkle text-accent" />
+          <div className="flex items-center gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface text-sm font-bold text-ink">{initials}</span>
+            <div className="min-w-0">
+              <div className="truncate text-sm font-semibold">{me.name ?? me.email}</div>
+              <div className="truncate text-xs opacity-80">{ROLES.find((r) => r.id === me.role)?.label}</div>
+            </div>
+          </div>
+          <form action={signOutAction} className="mt-3">
+            <button className="inline-flex items-center gap-1.5 text-xs font-semibold opacity-80 hover:opacity-100">
+              <LogOut className="h-3.5 w-3.5" /> Sign out
+            </button>
           </form>
         </div>
       </aside>
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 md:px-8 md:py-8">
+
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-28 md:px-10 md:pt-10 md:pb-12">
         {children}
-        <form action={signOutAction} className="mt-10 text-center md:hidden">
+        <form action={signOutAction} className="mt-12 text-center md:hidden">
           <span className="text-xs text-muted">{me.email} · </span>
-          <button className="text-xs text-muted underline">Sign out</button>
+          <button className="text-xs font-semibold text-accent">Sign out</button>
         </form>
       </main>
+
+      {can.createPost(me) && (
+        <Link
+          href="/posts/new"
+          aria-label="New post"
+          className="fixed right-5 bottom-6 z-40 grid h-14 w-14 place-items-center rounded-full bg-lime text-lime-ink shadow-soft transition active:scale-90 animate-pop md:hidden"
+        >
+          <Plus className="h-6 w-6" strokeWidth={3} />
+        </Link>
+      )}
     </div>
   );
 }

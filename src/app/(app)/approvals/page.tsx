@@ -12,14 +12,14 @@ export default async function ApprovalsPage() {
 
   return (
     <>
-      <PageHeader title="Approvals" subtitle="Posts waiting for a publisher to review." />
+      <PageHeader title="Approvals" emoji="✅" subtitle="Posts waiting for a publisher to review." />
       {pending.length === 0 ? (
-        <Empty>All caught up — nothing waiting for approval.</Empty>
+        <Empty title="All caught up!" emoji="🎉">Nothing is waiting for approval.</Empty>
       ) : (
-        <ul className="space-y-3">
+        <ul className="stagger space-y-3">
           {pending.map((p) => (
             <li key={p.id}>
-              <Link href={`/posts/${p.id}`} className="card block p-4 hover:border-accent/40">
+              <Link href={`/posts/${p.id}`} className="card card-hover block p-5">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className="font-medium">{p.title}</span>
                   <span className="text-xs text-muted">{fmtDate(p.scheduledAt)}</span>

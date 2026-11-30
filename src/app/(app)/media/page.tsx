@@ -13,9 +13,9 @@ export default async function MediaPage() {
 
   return (
     <>
-      <PageHeader title="Media" subtitle="Photos and videos for upcoming posts, stored in Google Drive." />
+      <PageHeader title="Media" emoji="🎬" subtitle="Photos and videos for upcoming posts, stored in Google Drive." />
       {!drive.refreshToken && (
-        <p className="mb-4 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">
+        <p className="mb-4 rounded-2xl bg-warn-soft px-4 py-2.5 text-sm text-warn">
           Google Drive isn&apos;t connected yet{can.manageSettings(me) ? " — connect it in Settings" : ". Ask an admin to connect it"}.
           {process.env.NODE_ENV === "development" && " (Running locally, so uploads are saved on this computer for now.)"}
         </p>
@@ -23,11 +23,11 @@ export default async function MediaPage() {
       {can.uploadMedia(me) && <div className="mb-8"><Uploader /></div>}
 
       {media.length === 0 ? (
-        <Empty>No media yet.</Empty>
+        <Empty title="No media yet" emoji="📸">Drop photos or videos above to start your library.</Empty>
       ) : (
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <ul className="stagger grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {media.map((m) => (
-            <li key={m.id} className="card p-2">
+            <li key={m.id} className="card card-hover p-2.5">
               <MediaThumb item={m} />
               <div className="mt-2 truncate text-sm" title={m.name}>{m.name}</div>
               <div className="text-xs text-muted">{fmtSize(m.size)} · {names.get(m.uploadedBy) ?? m.uploadedBy}</div>

@@ -2,7 +2,7 @@ import { requireCan } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { driveConfigured, driveSettings } from "@/lib/drive";
 import { PLATFORMS } from "@/lib/platforms";
-import { PageHeader, fmtDate } from "@/components/ui";
+import { PageHeader, PlatformIcon, fmtDate } from "@/components/ui";
 import { disconnectDriveAction } from "../../actions";
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ drive?: string }> }) {
@@ -12,9 +12,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageHeader title="Settings" subtitle="Connections for storage and publishing." />
+      <PageHeader title="Settings" emoji="⚙️" subtitle="Connections for storage and publishing." />
       {driveMsg && (
-        <p className={`mb-4 rounded-lg px-3 py-2 text-sm ${driveMsg === "connected" ? "bg-ok-soft text-ok" : "bg-accent-soft text-accent"}`}>
+        <p className={`mb-4 rounded-2xl px-4 py-2.5 text-sm ${driveMsg === "connected" ? "bg-ok-soft text-ok" : "bg-danger-soft text-danger"}`}>
           {driveMsg === "connected" ? "Google Drive connected." : driveMsg}
         </p>
       )}
@@ -51,13 +51,13 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           {PLATFORMS.map((p) => (
             <li key={p.id} className="flex items-start justify-between gap-3 rounded-lg border border-line p-3">
               <div>
-                <div className="flex items-center gap-2 text-sm font-medium">
-                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: p.color, outline: "1px solid rgb(0 0 0 / .15)" }} />
+                <div className="flex items-center gap-2 text-sm font-semibold">
+                  <PlatformIcon id={p.id} size={18} />
                   {p.name}
                 </div>
                 {p.note && <div className="mt-0.5 text-xs text-muted">{p.note}</div>}
               </div>
-              <span className="pill shrink-0 bg-surface-2 text-muted">{p.mode === "manual" ? "Manual" : "Coming next"}</span>
+              <span className="pill shrink-0 bg-lavender text-lavender-ink">Coming next</span>
             </li>
           ))}
         </ul>

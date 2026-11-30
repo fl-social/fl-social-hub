@@ -4,7 +4,7 @@ import { requireMember } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { getPost, listMedia, listMembers } from "@/lib/data";
 import { platformById } from "@/lib/platforms";
-import { PageHeader, StatusPill, fmtDate } from "@/components/ui";
+import { PageHeader, PlatformIcon, StatusPill, fmtDate } from "@/components/ui";
 import { Composer } from "@/components/composer";
 import { CopyButton } from "@/components/copy-button";
 import { MediaThumb } from "@/components/media-thumb";
@@ -75,7 +75,7 @@ export default async function PostPage({
                 <li key={t.platform} className="card p-4">
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 font-medium">
-                      <span className="h-2.5 w-2.5 rounded-full" style={{ background: p.color, outline: "1px solid rgb(0 0 0 / .15)" }} />
+                      <PlatformIcon id={p.id} size={18} />
                       {p.name}
                     </div>
                     {t.state === "posted" ? (
@@ -93,9 +93,6 @@ export default async function PostPage({
                   {t.state !== "posted" && can.publishTo(me, t.platform) && (
                     <div className="flex flex-wrap items-center gap-2">
                       <CopyButton text={text} />
-                      {p.composeUrl && (
-                        <a href={p.composeUrl(text)} target="_blank" rel="noreferrer" className="btn-ghost">Open {p.name}</a>
-                      )}
                       <form action={markPostedAction} className="flex flex-1 flex-wrap gap-2">
                         <input type="hidden" name="id" value={post.id} />
                         <input type="hidden" name="platform" value={t.platform} />

@@ -2,19 +2,44 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import {
+  BarChart3, BadgeCheck, CalendarDays, Images, Inbox, LayoutDashboard, PenLine, Send, Settings, Users,
+} from "lucide-react";
 
-export function NavLink({ href, badge, children }: { href: string; badge?: number; children: React.ReactNode }) {
+const ICONS = {
+  dashboard: LayoutDashboard,
+  calendar: CalendarDays,
+  compose: PenLine,
+  inbox: Inbox,
+  approvals: BadgeCheck,
+  publish: Send,
+  analytics: BarChart3,
+  media: Images,
+  team: Users,
+  settings: Settings,
+} as const;
+
+export type NavIcon = keyof typeof ICONS;
+
+export function NavLink({ href, icon, badge, children }: { href: string; icon: NavIcon; badge?: number; children: React.ReactNode }) {
   const path = usePathname();
   const active = href === "/" ? path === "/" : path === href || path.startsWith(href + "/");
+  const Icon = ICONS[icon];
   return (
     <Link
       href={href}
-      className={`flex shrink-0 items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm transition ${
-        active ? "bg-accent-soft font-medium text-accent" : "text-ink hover:bg-surface-2"
+      aria-current={active ? "page" : undefined}
+      className={`group flex shrink-0 items-center gap-3 rounded-full px-3.5 py-2.5 text-sm font-medium transition duration-200 ${
+        active ? "bg-accent text-accent-ink shadow-soft" : "text-ink hover:bg-lavender hover:text-lavender-ink"
       }`}
     >
-      {children}
-      {!!badge && <span className="rounded-full bg-accent px-1.5 text-xs text-accent-ink">{badge}</span>}
+      <Icon className="h-[18px] w-[18px] shrink-0 group-hover:animate-wiggle" strokeWidth={2.2} />
+      <span className="flex-1">{children}</span>
+      {!!badge && (
+        <span className={`grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-bold animate-pop ${active ? "bg-lime text-lime-ink" : "bg-accent text-accent-ink"}`}>
+          {badge}
+        </span>
+      )}
     </Link>
   );
 }

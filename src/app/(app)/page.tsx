@@ -1,55 +1,118 @@
 import Link from "next/link";
+import { ArrowUpRight, CalendarClock, Inbox, BarChart3, PenLine } from "lucide-react";
 import { requireMember } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { listMembers, listPosts, recentActivity } from "@/lib/data";
-import { Empty, PageHeader, PlatformChip, StatusPill, fmtDate } from "@/components/ui";
+import { PLATFORMS } from "@/lib/platforms";
+import { Burst, Empty, Flower, PlatformChip, PlatformIcon, Sparkle, StatusPill, fmtDate } from "@/components/ui";
 
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ denied?: string }> }) {
   const me = await requireMember();
   const { denied } = await searchParams;
-  const [posts, activity, members] = await Promise.all([listPosts(), recentActivity(12), listMembers()]);
+  const [posts, activity, members] = await Promise.all([listPosts(), recentActivity(8), listMembers()]);
   const names = new Map(members.map((m) => [m.id, m.name ?? m.email]));
   const now = new Date().toISOString();
+  const first = me.name && !me.name.includes("@") ? me.name : null;
 
-  const upcoming = posts.filter((p) => p.status !== "published" && p.scheduledAt && p.scheduledAt >= now).slice(0, 6);
+  const upcoming = posts.filter((p) => p.status !== "published" && p.scheduledAt && p.scheduledAt >= now).slice(0, 5);
   const mine = posts.filter((p) => p.createdBy === me.id && (p.status === "draft" || p.status === "changes_requested"));
   const stats = [
     { label: "Scheduled ahead", value: upcoming.length, href: "/calendar" },
     { label: "Awaiting approval", value: posts.filter((p) => p.status === "pending_approval").length, href: "/approvals" },
-    { label: "Ready to post", value: posts.filter((p) => p.status === "approved").length, href: "/checklist" },
-    { label: "Published", value: posts.filter((p) => p.status === "published").length, href: "/calendar" },
+    { label: "Published", value: posts.filter((p) => p.status === "published").length, href: "/analytics" },
   ];
+  const actions = [
+    { href: "/posts/new", title: "Create a post", text: "Write once, tailor per platform, send for approval.", icon: PenLine, cls: "bg-lavender text-lavender-ink", deco: <Burst className="absolute -bottom-4 -left-3 h-20 w-20 text-lime animate-spin-slow" />, show: can.createPost(me) },
+    { href: "/inbox", title: "Inbox", text: "Comments and messages from every channel in one place.", icon: Inbox, cls: "bg-lime text-lime-ink", deco: <Flower className="absolute -right-4 -bottom-5 h-20 w-20 text-accent/80 animate-spin-slow" />, show: true },
+    { href: "/analytics", title: "Analytics", text: "See what's working and what to post more of.", icon: BarChart3, cls: "bg-accent text-accent-ink", deco: <Flower className="absolute -bottom-6 -left-4 h-24 w-24 text-lavender animate-float" />, show: true },
+  ].filter((a) => a.show);
 
   return (
     <>
-      <PageHeader
-        title={`Welcome${me.name && !me.name.includes("@") ? ", " + me.name.split(" ")[0] : ""}`}
-        subtitle="Here's what's happening across First Love's channels."
-        action={can.createPost(me) && <Link href="/posts/new" className="btn-primary">New post</Link>}
-      />
-      {denied && <p className="mb-4 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">You don&apos;t have access to that page.</p>}
+      {denied && <p className="mb-4 rounded-2xl bg-warn-soft px-4 py-2.5 text-sm text-warn">You don&apos;t have access to that page.</p>}
 
-      <div className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {stats.map((s) => (
-          <Link key={s.label} href={s.href} className="card p-4 transition hover:border-accent/40">
-            <div className="text-2xl font-semibold tabular-nums">{s.value}</div>
-            <div className="text-sm text-muted">{s.label}</div>
-          </Link>
-        ))}
-      </div>
+      {/* Hero */}
+      <section className="mb-8 grid items-stretch gap-5 lg:grid-cols-[1.3fr_1fr]">
+        <div className="animate-rise py-2">
+          <h1 className="text-4xl leading-[1.05] font-extrabold sm:text-5xl">
+            Welcome{first ? "," : ""} <span className="inline-flex items-center gap-1 align-middle text-accent">
+              {[0, 1, 2, 3].map((i) => <span key={i} className="inline-block h-0 w-0 border-y-[9px] border-l-[13px] border-y-transparent border-l-current animate-pulse" style={{ animationDelay: `${i * 150}ms` }} />)}
+            </span>
+            <br />{first ?? "to FL Social Hub"}
+          </h1>
+          <p className="mt-4 max-w-lg text-muted sm:text-lg">
+            Plan, approve and share First Love&apos;s message across every channel, together. Here&apos;s what&apos;s happening today.
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            {can.createPost(me) && <Link href="/posts/new" className="btn-primary">Start a post</Link>}
+            <Link href="/calendar" className="btn-ghost"><CalendarClock className="h-4 w-4" /> Open calendar</Link>
+          </div>
+        </div>
+
+        <div className="relative min-h-56 overflow-hidden rounded-[2rem] bg-lavender p-6 text-lavender-ink animate-pop">
+          <Flower className="absolute -right-10 -top-10 h-44 w-44 text-surface/60 animate-spin-slow" />
+          <Sparkle className="absolute left-6 top-6 h-6 w-6 text-accent animate-twinkle" />
+          <div className="relative mx-auto mt-4 grid w-fit grid-cols-3 gap-3">
+            {PLATFORMS.map((p, i) => (
+              <span
+                key={p.id}
+                className="grid h-14 w-14 place-items-center rounded-2xl bg-surface text-ink shadow-soft animate-float"
+                style={{ animationDelay: `${i * 0.4}s` }}
+                title={p.name}
+              >
+                <PlatformIcon id={p.id} size={26} />
+              </span>
+            ))}
+          </div>
+          <p className="relative mt-5 text-center text-sm font-medium">{PLATFORMS.length} channels, one team, one hub.</p>
+        </div>
+      </section>
+
+      {/* Stats banner */}
+      <section className="squiggle relative mb-10 overflow-hidden rounded-[2rem] bg-lime px-6 py-7 text-lime-ink animate-rise">
+        <h2 className="mb-5 text-center text-2xl font-extrabold">Your week at a glance</h2>
+        <div className="grid grid-cols-3 gap-2 text-center">
+          {stats.map((s) => (
+            <Link key={s.label} href={s.href} className="group rounded-2xl py-2 transition hover:bg-white/25">
+              <Sparkle className="mx-auto mb-1 h-6 w-6 text-accent group-hover:animate-wiggle" />
+              <div className="font-display text-3xl font-extrabold tabular-nums sm:text-4xl">{s.value}</div>
+              <div className="text-xs font-semibold sm:text-sm">{s.label}</div>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {/* Quick actions */}
+      <section className="mb-10">
+        <h2 className="mb-4 text-2xl font-extrabold">Jump in</h2>
+        <div className="stagger grid gap-4 sm:grid-cols-3">
+          {actions.map((a) => (
+            <Link key={a.href} href={a.href} className={`group relative min-h-44 overflow-hidden rounded-3xl p-5 transition duration-300 hover:-translate-y-1.5 hover:rotate-[-1deg] ${a.cls}`}>
+              {a.deco}
+              <div className="relative flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2 font-display text-xl font-bold"><a.icon className="h-5 w-5" /> {a.title}</div>
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 border-current transition group-hover:rotate-45">
+                  <ArrowUpRight className="h-4 w-4" />
+                </span>
+              </div>
+              <p className="relative mt-2 max-w-[16rem] text-sm opacity-90">{a.text}</p>
+            </Link>
+          ))}
+        </div>
+      </section>
 
       <div className="grid gap-6 lg:grid-cols-3">
         <section className="lg:col-span-2">
-          <h2 className="mb-3 text-sm font-semibold">Coming up</h2>
+          <h2 className="mb-3 text-xl font-extrabold">Coming up</h2>
           {upcoming.length === 0 ? (
-            <Empty>Nothing scheduled yet.</Empty>
+            <Empty title="Nothing scheduled yet" emoji="🗓️">Create a post and give it a publish time to see it here.</Empty>
           ) : (
-            <ul className="card divide-y divide-line">
+            <ul className="stagger space-y-3">
               {upcoming.map((p) => (
                 <li key={p.id}>
-                  <Link href={`/posts/${p.id}`} className="flex flex-col gap-2 p-4 hover:bg-surface-2 sm:flex-row sm:items-center sm:justify-between">
+                  <Link href={`/posts/${p.id}`} className="card card-hover flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0">
-                      <div className="truncate font-medium">{p.title}</div>
+                      <div className="truncate font-semibold">{p.title}</div>
                       <div className="text-xs text-muted">{fmtDate(p.scheduledAt)}</div>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -64,12 +127,12 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
           {mine.length > 0 && (
             <>
-              <h2 className="mb-3 mt-8 text-sm font-semibold">Your drafts</h2>
-              <ul className="card divide-y divide-line">
+              <h2 className="mt-8 mb-3 text-xl font-extrabold">Your drafts</h2>
+              <ul className="stagger space-y-2">
                 {mine.map((p) => (
                   <li key={p.id}>
-                    <Link href={`/posts/${p.id}`} className="flex items-center justify-between gap-3 p-4 hover:bg-surface-2">
-                      <span className="truncate">{p.title}</span>
+                    <Link href={`/posts/${p.id}`} className="card card-hover flex items-center justify-between gap-3 p-4">
+                      <span className="truncate font-medium">{p.title}</span>
                       <StatusPill status={p.status} />
                     </Link>
                   </li>
@@ -80,16 +143,16 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </section>
 
         <section>
-          <h2 className="mb-3 text-sm font-semibold">Recent activity</h2>
+          <h2 className="mb-3 text-xl font-extrabold">Team activity</h2>
           {activity.length === 0 ? (
-            <Empty>No activity yet.</Empty>
+            <Empty emoji="👋">Activity from the team will show up here.</Empty>
           ) : (
-            <ul className="card divide-y divide-line text-sm">
+            <ul className="card stagger divide-y divide-line overflow-hidden text-sm">
               {activity.map((a) => (
-                <li key={a.id} className="p-3">
-                  <span className="font-medium">{names.get(a.actor) ?? a.actor}</span>{" "}
+                <li key={a.id} className="p-3.5">
+                  <span className="font-semibold">{names.get(a.actor) ?? a.actor}</span>{" "}
                   <span className="text-muted">{a.action}</span> {a.target && <span>{a.target}</span>}
-                  <div className="text-xs text-muted">{fmtDate(a.at)}</div>
+                  <div className="mt-0.5 text-xs text-muted">{fmtDate(a.at)}</div>
                 </li>
               ))}
             </ul>

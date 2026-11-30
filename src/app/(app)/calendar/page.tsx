@@ -36,6 +36,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     <>
       <PageHeader
         title={first.toLocaleString("en-GB", { month: "long", year: "numeric" })}
+        emoji="🗓️"
         subtitle="Times are shown in your local time."
         action={
           <div className="flex gap-2">
@@ -47,7 +48,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       />
 
       {/* Month grid on wider screens */}
-      <div className="card hidden overflow-hidden md:block">
+      <div className="card hidden overflow-hidden md:block animate-rise">
         <div className="grid grid-cols-7 border-b border-line bg-surface-2 text-xs font-medium text-muted">
           {DAYS.map((d) => <div key={d} className="px-2 py-2">{d}</div>)}
         </div>
@@ -56,13 +57,13 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
             <div key={i} className={`min-h-28 border-b border-r border-line p-1.5 ${d ? "" : "bg-surface-2/50"}`}>
               {d && (
                 <>
-                  <div className={`mb-1 text-xs ${key(d) === todayKey ? "inline-grid h-5 w-5 place-items-center rounded-full bg-accent text-accent-ink" : "text-muted"}`}>
+                  <div className={`mb-1 text-xs ${key(d) === todayKey ? "inline-grid h-5 w-5 place-items-center rounded-full bg-lime font-bold text-lime-ink" : "text-muted"}`}>
                     {d.getDate()}
                   </div>
                   <ul className="space-y-1">
                     {(byDay.get(key(d)) ?? []).map((p) => (
                       <li key={p.id}>
-                        <Link href={`/posts/${p.id}`} className="block rounded border border-line bg-surface px-1.5 py-1 text-xs hover:border-accent/50">
+                        <Link href={`/posts/${p.id}`} className="block rounded-xl bg-lavender px-2 py-1.5 text-xs text-lavender-ink transition hover:-translate-y-0.5 hover:bg-accent hover:text-accent-ink">
                           <div className="truncate font-medium">
                             {new Date(p.scheduledAt!).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })} {p.title}
                           </div>
