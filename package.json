@@ -9,9 +9,9 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@google-cloud/firestore": "^9.4.1",
     "@vercel/functions": "^3.12.0",
     "date-fns": "^4.4.0",
-    "firebase-admin": "^14.5.1",
     "google-auth-library": "^11.3.4",
     "googleapis": "^190.0.0",
     "next": "15.5.29",
