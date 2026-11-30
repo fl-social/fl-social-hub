@@ -78,7 +78,7 @@ export async function POST(req: NextRequest) {
       system += `\n\nThe user is looking at the Analytics page. Answer questions about it from this data (it already matches the date range and platform filter they picked). Give concrete numbers; when comparedWith is present, compare the two periods clearly (what grew, what dropped, by how much), point out patterns and suggest practical next steps. If they ask about views, reach, likes or followers, explain kindly that those arrive once the platform accounts are connected.\nANALYTICS DATA:\n${analyticsBrief(a)}`;
     }
     const t1 = Date.now();
-    const reply = await geminiGenerate({ system, turns, fast: true });
+    const reply = await geminiGenerate({ system, turns, fast: true, smart: ctx?.insights === "1" });
     console.log(`[zaza] team data ${tSnap}ms, other data ${t1 - t0 - tSnap}ms, AI ${Date.now() - t1}ms`);
     return NextResponse.json({ reply });
   } catch (e) {

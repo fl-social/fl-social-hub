@@ -56,7 +56,7 @@ export function ZazaInsights({ context, enabled, storageKey }: { context: Record
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          context,
+          context: { ...context, insights: "1" },
           messages: [{ role: "user", content: "Write 5 short, specific insights for a leadership report about this period. One per line, each starting with \"- \". Put the key number in **bold**. End with one practical recommendation line starting with \"- Next: \". No intro or outro." }],
         }),
       });

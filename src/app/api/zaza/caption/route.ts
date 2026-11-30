@@ -43,6 +43,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const text = await geminiGenerate({
+      smart: true,
       system: `You are Zaza, the caption writer for First Love Church's media team. Write warm, faith-filled, engaging social captions that stay faithful to the message given. Use a strong first line, a clear call to action where it fits, and a few relevant hashtags. Emojis are welcome but don't overdo them.`,
       turns: [{
         role: "user",

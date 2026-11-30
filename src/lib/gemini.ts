@@ -29,6 +29,11 @@ export async function geminiGenerate(opts: {
   temperature?: number;
   /** Skip the model's slow "thinking" step: right for quick chat replies. */
   fast?: boolean;
+  /**
+   * Use the stronger model first (reports, minutes, long captions). By default the lighter
+   * Flash-Lite model goes first: it's faster and has a much larger free daily allowance.
+   */
+  smart?: boolean;
 }): Promise<string> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("Zaza isn't switched on yet: the free AI key hasn't been added.");
@@ -79,7 +84,9 @@ export async function geminiGenerate(opts: {
   };
 
   // Free-tier models are sometimes overloaded or slow: fall back to the lighter model.
-  const models = [process.env.GEMINI_MODEL ?? "gemini-flash-latest", "gemini-flash-lite-latest"];
+  const strong = process.env.GEMINI_MODEL ?? "gemini-flash-latest";
+  const light = process.env.GEMINI_LIGHT_MODEL ?? "gemini-flash-lite-latest";
+  const models = opts.smart ? [strong, light] : [light, strong];
   let last: unknown;
   const usable = models.filter((m) => (restingUntil.get(m) ?? 0) < Date.now());
   for (const model of usable.length ? usable : models) {

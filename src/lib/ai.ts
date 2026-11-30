@@ -1,5 +1,6 @@
 import "server-only";
 import { PLAN_PLATFORMS as PLATFORMS } from "./platforms";
+import { geminiGenerate } from "./gemini";
 
 /**
  * Turns meeting minutes into suggested plan items using Google's Gemini API (free tier, no card).
@@ -39,9 +40,6 @@ const SCHEMA = {
 };
 
 export async function suggestPlanFromMinutes(input: { text?: string; pdfBase64?: string }, context: { today: string; campaign?: string }) {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) throw new Error("The AI key isn't set up yet.");
-  const model = process.env.GEMINI_MODEL ?? "gemini-flash-latest";
 
   const instructions = `You help a church media team turn meeting minutes into a content plan.
 Today is ${context.today}.${context.campaign ? ` The plan is for the campaign/event "${context.campaign}".` : ""}
@@ -51,25 +49,18 @@ Resolve relative dates ("next Sunday", "two days before the event") into real YY
 Only use these platform ids: ${PLATFORMS.map((p) => p.id).join(", ")}. If no platform is mentioned, choose the sensible ones.
 Do not invent content that the minutes do not support. If nothing relevant is found, return an empty list.`;
 
-  const parts: object[] = [{ text: instructions }];
-  if (input.pdfBase64) parts.push({ inline_data: { mime_type: "application/pdf", data: input.pdfBase64 } });
-  if (input.text) parts.push({ text: `MEETING MINUTES:\n"""\n${input.text.slice(0, 60_000)}\n"""` });
-
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts }],
-      generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA, temperature: 0.2 },
-    }),
+  // Strong model first (with the lighter one as a fallback), via the shared client.
+  const raw = await geminiGenerate({
+    system: instructions,
+    turns: [{
+      role: "user",
+      text: input.text ? `MEETING MINUTES:\n"""\n${input.text.slice(0, 60_000)}\n"""` : "The meeting minutes are attached.",
+      files: input.pdfBase64 ? [{ mimeType: "application/pdf", data: input.pdfBase64 }] : undefined,
+    }],
+    json: { schema: SCHEMA },
+    temperature: 0.2,
+    smart: true,
   });
-  if (!res.ok) {
-    const body = await res.text();
-    if (res.status === 429) throw new Error("The free AI quota is used up for now. Please try again in a minute.");
-    throw new Error(`The AI service returned an error (${res.status}). ${body.slice(0, 200)}`);
-  }
-  const data = await res.json();
-  const raw = data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
   let parsed: { items?: SuggestedItem[] };
   try {
     parsed = JSON.parse(raw);
