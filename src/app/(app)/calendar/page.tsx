@@ -8,7 +8,8 @@ import { newItemGroup } from "@/lib/groups";
 import { PageHeader, PlatformIcon } from "@/components/ui";
 import { Doodle, type DoodleName } from "@/components/doodles";
 import { readableOn } from "@/components/planner/shared";
-import { CalendarFilters, CAL_KINDS } from "@/components/calendar-filters";
+import { CalendarFilters } from "@/components/calendar-filters";
+import { CAL_KINDS } from "@/lib/calendar-kinds";
 import { PLAN_PLATFORMS } from "@/lib/platforms";
 import type { Campaign, PlanItem, Post } from "@/lib/types";
 

@@ -2,17 +2,9 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { RotateCcw, User } from "lucide-react";
-import { Doodle, type DoodleName } from "./doodles";
+import { Doodle } from "./doodles";
+import { CAL_KINDS } from "@/lib/calendar-kinds";
 import { PlatformIcon } from "./ui";
-
-export const CAL_KINDS: { id: string; label: string; doodle: DoodleName }[] = [
-  { id: "events", label: "Events", doodle: "party" },
-  { id: "plan", label: "Plan items", doodle: "compass" },
-  { id: "draft", label: "Drafts", doodle: "pencil" },
-  { id: "review", label: "Awaiting approval", doodle: "hourglass" },
-  { id: "scheduled", label: "Scheduled", doodle: "clock" },
-  { id: "published", label: "Published", doodle: "tick" },
-];
 
 /** Filter bar for the main calendar; state lives in the URL so views can be bookmarked or shared. */
 export function CalendarFilters({ platforms, campaigns }: { platforms: { id: string; name: string }[]; campaigns: { id: string; name: string; color: string }[] }) {

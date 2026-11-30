@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 
-export const SIDEBAR_COOKIE = "fl_sidebar";
+import { SIDEBAR_COOKIE } from "@/lib/sidebar";
 
 /** Desktop sidebar that can collapse to an icon rail. The choice is remembered in a cookie. */
 export function SidebarFrame({ initialCollapsed, children }: { initialCollapsed: boolean; children: React.ReactNode }) {
