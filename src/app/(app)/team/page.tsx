@@ -1,3 +1,5 @@
+import { MemberAvatar } from "@/components/member-avatar";
+import { displayName, fullName } from "@/lib/member-name";
 import { requireMember } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { listMembers } from "@/lib/data";
@@ -51,10 +53,13 @@ export default async function TeamPage() {
         {members.map((m) => (
           <li key={m.id} className="card p-5 animate-rise">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="truncate font-medium">{m.name ?? m.email}</div>
+              <div className="flex min-w-0 items-center gap-3">
+                <MemberAvatar member={m} size={44} />
+                <div className="min-w-0">
+                <div className="truncate font-medium">{displayName(m)}{m.nickname && <span className="font-normal text-muted"> · {fullName(m)}</span>}{m.team && <span className="pill ml-2 bg-lime py-0.5 text-[11px] text-lime-ink">{m.team}</span>}</div>
                 <div className="truncate text-xs text-muted">
                   {m.email} · {m.lastSeenAt ? `last seen ${fmtDate(m.lastSeenAt)}` : "hasn't signed in yet"}
+                </div>
                 </div>
               </div>
               {!admin && <span className="pill bg-surface-2">{ROLES.find((r) => r.id === m.role)?.label}</span>}

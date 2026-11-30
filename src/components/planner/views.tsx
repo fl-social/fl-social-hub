@@ -1,5 +1,6 @@
 "use client";
 
+import { displayName, shortName } from "@/lib/member-name";
 import { useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, FileText, User, Wand2 } from "lucide-react";
@@ -18,7 +19,7 @@ type Common = {
 
 const memberName = (members: Member[], id?: string) => {
   const m = members.find((x) => x.id === id);
-  return m ? (m.name && !m.name.includes("@") ? m.name : m.email.split("@")[0]) : undefined;
+  return m ? (shortName(m)) : undefined;
 };
 
 /* ---------- card used in board + list ---------- */
@@ -218,7 +219,7 @@ export function TimelineView({ items, campaigns, members, onOpen }: Omit<Common,
                 {visible ? (
                   <button
                     onClick={() => onOpen(it)}
-                    title={`${it.title}${it.dueDate ? ` · ready by ${fmtDay(it.dueDate)}` : ""}${it.publishDate ? ` · publish ${fmtDay(it.publishDate)}` : ""}${who ? ` · ${who.name ?? who.email}` : ""}`}
+                    title={`${it.title}${it.dueDate ? ` · ready by ${fmtDay(it.dueDate)}` : ""}${it.publishDate ? ` · publish ${fmtDay(it.publishDate)}` : ""}${who ? ` · ${displayName(who)}` : ""}`}
                     className="relative my-1.5 flex h-7 items-center justify-end rounded-full px-1.5 shadow-soft transition hover:-translate-y-0.5"
                     style={{ gridColumn: `${a + 2} / ${b + 3}`, background: `${c}55`, border: `2px solid ${c}` }}
                   >

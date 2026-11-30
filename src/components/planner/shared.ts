@@ -1,3 +1,4 @@
+import { displayName } from "@/lib/member-name";
 import type { Campaign, Member, PlanItem } from "@/lib/types";
 
 export type View = "board" | "calendar" | "timeline" | "list";
@@ -19,7 +20,7 @@ export const NO_CAMPAIGN_COLOR = "#a7a0be";
 const STATUS_ORDER = ["idea", "planned", "in_progress", "ready", "done"];
 
 export function sortItems(items: PlanItem[], key: SortKey, members: Member[]) {
-  const name = (id?: string) => (id ? members.find((m) => m.id === id)?.name ?? id : "￿");
+  const name = (id?: string) => (id ? (() => { const m = members.find((x) => x.id === id); return m ? displayName(m) : id; })() : "￿");
   const val = (i: PlanItem): string => {
     switch (key) {
       case "publishDate": return i.publishDate ?? "9999";

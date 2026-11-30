@@ -1,28 +1,81 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
+import mammoth from "mammoth";
 import { currentMember } from "@/lib/session";
-import { geminiConfigured, geminiGenerate } from "@/lib/gemini";
+import { geminiConfigured, geminiGenerate, type Turn } from "@/lib/gemini";
 import { teamSnapshot, ZAZA_SYSTEM } from "@/lib/zaza";
+import { analyticsBrief, analyticsFor } from "@/lib/analytics";
 
 export const maxDuration = 60;
 
+/** Vercel caps request bodies at ~4.5 MB, so attachments are limited to ~3 MB of base64 in total. */
+const MAX_B64 = 4_000_000;
+const INLINE = /^(image\/(png|jpeg|webp|heic|heif)|application\/pdf|audio\/(wav|x-wav|mp3|mpeg|aac|ogg|flac|mp4|webm))$/;
+const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const TEXTISH = /^(text\/(plain|csv|markdown|md)|application\/json)$/;
+
+const Attachment = z.object({ name: z.string().max(200), mimeType: z.string().max(120), data: z.string() });
 const Body = z.object({
-  messages: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(6000) })).min(1).max(30),
+  messages: z
+    .array(z.object({
+      role: z.enum(["user", "assistant"]),
+      content: z.string().max(8000),
+      /** Only the newest message carries file contents; older ones just list names. */
+      attachments: z.array(Attachment).max(4).optional(),
+      attachmentNames: z.array(z.string().max(200)).max(4).optional(),
+    }))
+    .min(1)
+    .max(30),
+  context: z.record(z.string(), z.string().max(40)).optional(),
 });
+
+async function toTurn(m: z.infer<typeof Body>["messages"][number], isLast: boolean): Promise<Turn> {
+  const role = m.role === "user" ? ("user" as const) : ("model" as const);
+  const notes: string[] = [];
+  const files: Turn["files"] = [];
+  if (isLast && m.attachments?.length) {
+    for (const a of m.attachments) {
+      const mime = a.mimeType.split(";")[0].trim().toLowerCase();
+      if (INLINE.test(mime)) {
+        files.push({ mimeType: mime === "audio/x-wav" ? "audio/wav" : mime, data: a.data });
+        notes.push(mime.startsWith("audio/") ? `[Voice note attached: ${a.name}]` : `[Attached: ${a.name}]`);
+      } else if (mime === DOCX) {
+        const { value } = await mammoth.extractRawText({ buffer: Buffer.from(a.data, "base64") });
+        notes.push(`[Attached document "${a.name}":]\n${value.slice(0, 40_000)}`);
+      } else if (TEXTISH.test(mime)) {
+        notes.push(`[Attached file "${a.name}":]\n${Buffer.from(a.data, "base64").toString("utf8").slice(0, 40_000)}`);
+      } else {
+        throw new Error(`Zaza can't read ${a.name} yet. Try an image, PDF, Word document, text file or voice note.`);
+      }
+    }
+  } else if (m.attachmentNames?.length) {
+    notes.push(`[Earlier attachment${m.attachmentNames.length > 1 ? "s" : ""}: ${m.attachmentNames.join(", ")}]`);
+  }
+  return { role, text: [m.content, ...notes].filter(Boolean).join("\n\n"), files: files.length ? files : undefined };
+}
 
 /** Chat with Zaza. She answers from a live, permission-scoped snapshot of the team's work. */
 export async function POST(req: NextRequest) {
   const me = await currentMember();
   if (!me) return NextResponse.json({ error: "Please sign in." }, { status: 401 });
   if (!geminiConfigured()) return NextResponse.json({ error: "Zaza isn't switched on yet: an admin needs to add the free AI key." }, { status: 409 });
-  const parsed = Body.safeParse(await req.json());
+  const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid message." }, { status: 400 });
+  const size = parsed.data.messages.flatMap((m) => m.attachments ?? []).reduce((s, a) => s + a.data.length, 0);
+  if (size > MAX_B64) return NextResponse.json({ error: "Those files are too big for Zaza. Keep attachments under 3 MB in total." }, { status: 413 });
 
   try {
     const snapshot = await teamSnapshot(me);
-    const turns = parsed.data.messages.slice(-20).map((m) => ({ role: m.role === "user" ? ("user" as const) : ("model" as const), text: m.content }));
+    const msgs = parsed.data.messages.slice(-20);
+    const turns = await Promise.all(msgs.map((m, i) => toTurn(m, i === msgs.length - 1)));
     if (turns[0].role !== "user") turns.shift();
-    const reply = await geminiGenerate({ system: ZAZA_SYSTEM(snapshot), turns });
+    let system = ZAZA_SYSTEM(snapshot);
+    const ctx = parsed.data.context;
+    if (ctx?.kind === "analytics") {
+      const a = await analyticsFor(me, { from: ctx.from, to: ctx.to, range: ctx.range, platform: ctx.platform });
+      system += `\n\nThe user is looking at the Analytics page. Answer questions about it from this data (it already matches the date range and platform filter they picked). Give concrete numbers, compare with the previous period when useful, point out patterns and suggest practical next steps. If they ask about views, reach, likes or followers, explain kindly that those arrive once the platform accounts are connected.\nANALYTICS DATA:\n${analyticsBrief(a)}`;
+    }
+    const reply = await geminiGenerate({ system, turns });
     return NextResponse.json({ reply });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 502 });

@@ -1,5 +1,6 @@
 "use server";
 
+import { displayName } from "@/lib/member-name";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -30,7 +31,7 @@ async function notifyAssigned(item: PlanItem, me: { id: string; name?: string; e
   await notify("assigned", [item.assignee!], {
     title: `You're on: ${item.title}`,
     body: [
-      `${me.name ?? me.email} assigned you a plan item.`,
+      `${displayName(me)} assigned you a plan item.`,
       fmt(item.dueDate) && `Ready by: ${fmt(item.dueDate)}`,
       fmt(item.publishDate) && `Publishes: ${fmt(item.publishDate)}`,
       item.notes && `\nBrief: ${item.notes}`,

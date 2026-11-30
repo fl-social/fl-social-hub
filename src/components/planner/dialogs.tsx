@@ -1,5 +1,6 @@
 "use client";
 
+import { displayName } from "@/lib/member-name";
 import { useState, useTransition } from "react";
 import { X, Trash2, FilePlus2, ExternalLink } from "lucide-react";
 import Link from "next/link";
@@ -116,7 +117,7 @@ export function ItemDialog({
           <label className="label" htmlFor="pi-assignee">Assignee</label>
           <select id="pi-assignee" className="input" value={assignee} onChange={(e) => setAssignee(e.target.value)}>
             <option value="">Unassigned</option>
-            {members.map((m) => <option key={m.id} value={m.id}>{m.name && !m.name.includes("@") ? `${m.name} (${m.email})` : m.email}</option>)}
+            {members.map((m) => <option key={m.id} value={m.id}>{displayName(m)}{m.team ? ` · ${m.team}` : ""}</option>)}
           </select>
         </div>
         <div>

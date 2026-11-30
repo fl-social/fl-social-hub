@@ -10,8 +10,18 @@ export const ROLES: { id: Role; label: string; description: string }[] = [
 export interface Member {
   id: string; // lower-cased email
   email: string;
+  /** Name from Google; used only until the member fills in their own profile. */
   name?: string;
+  /** Google profile picture. */
   image?: string;
+  /** Profile the member edits themselves on /me. */
+  firstName?: string;
+  lastName?: string;
+  nickname?: string;
+  /** Which team they're on, e.g. "Video", "Design". Free text so new teams need no setup. */
+  team?: string;
+  /** Uploaded profile picture: a small JPEG data URL (resized in the browser to keep the record tiny). */
+  photo?: string;
   role: Role;
   /** Platforms a publisher may publish to. Empty = all platforms. */
   platforms: string[];
@@ -222,4 +232,51 @@ export interface DriveSettings {
   rootFolderId?: string;
   connectedAt?: string;
   connectedBy?: string;
+}
+
+/* ---------- inbox ---------- */
+
+export type InboxCategory = "prayer" | "question" | "testimony" | "feedback" | "complaint" | "event" | "partnership" | "spam" | "other";
+export type Sentiment = "positive" | "neutral" | "negative";
+
+export const INBOX_CATEGORIES: { id: InboxCategory; label: string; doodle: "sprout" | "bulb" | "party" | "chat" | "alarm" | "calendar" | "team" | "key" | "letter" }[] = [
+  { id: "prayer", label: "Prayer requests", doodle: "sprout" },
+  { id: "question", label: "Questions", doodle: "bulb" },
+  { id: "testimony", label: "Testimonies & praise", doodle: "party" },
+  { id: "feedback", label: "Feedback", doodle: "chat" },
+  { id: "complaint", label: "Complaints", doodle: "alarm" },
+  { id: "event", label: "Event info", doodle: "calendar" },
+  { id: "partnership", label: "Partnership & giving", doodle: "team" },
+  { id: "spam", label: "Spam", doodle: "key" },
+  { id: "other", label: "Other", doodle: "letter" },
+];
+
+export const SENTIMENTS: { id: Sentiment; label: string }[] = [
+  { id: "positive", label: "Positive" },
+  { id: "neutral", label: "Neutral" },
+  { id: "negative", label: "Needs care" },
+];
+
+/** A comment or direct message from a connected channel. */
+export interface InboxMessage {
+  id: string;
+  groupId?: string;
+  platform: string;
+  kind: "comment" | "message";
+  author: { name: string; handle?: string; avatar?: string };
+  text: string;
+  receivedAt: string;
+  /** For comments: the post it was left on. */
+  postTitle?: string;
+  permalink?: string;
+  read: boolean;
+  readBy?: string;
+  flagged: boolean;
+  assignee?: string;
+  assignedBy?: string;
+  /** Set by Zaza's automatic grouping (or by a person). */
+  category?: InboxCategory;
+  sentiment?: Sentiment;
+  /** Example data for trying the inbox locally. Never created in production. */
+  sample?: boolean;
 }

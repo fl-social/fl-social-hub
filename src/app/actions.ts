@@ -1,5 +1,6 @@
 "use server";
 
+import { displayName } from "@/lib/member-name";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -195,7 +196,7 @@ export async function savePostAction(_prev: FormState, formData: FormData): Prom
     const when = post.publishMode === "now" ? "as soon as it's approved" : post.scheduledAt ? `on ${new Date(post.scheduledAt).toUTCString().slice(0, 22)} (UTC)` : "";
     await notify("approval_needed", await approversFor(post.groupId), {
       title: `Needs approval: ${post.title}`,
-      body: `${me.name ?? me.email} sent a post for approval${when ? `, to go out ${when}` : ""}.`,
+      body: `${displayName(me)} sent a post for approval${when ? `, to go out ${when}` : ""}.`,
       link: `/posts/${post.id}`,
     }, me.id);
   }
@@ -230,7 +231,7 @@ async function reviewPost(formData: FormData, decision: "approve" | "changes") {
     await logActivity(me.id, "approved", post.title);
     await notify("post_reviewed", [post.createdBy], {
       title: `Approved: ${post.title}`,
-      body: `${me.name ?? me.email} approved your post.${note ? `\n\nNote: ${note}` : ""}`,
+      body: `${displayName(me)} approved your post.${note ? `\n\nNote: ${note}` : ""}`,
       link: `/posts/${post.id}`,
     }, me.id);
   } else {
@@ -238,7 +239,7 @@ async function reviewPost(formData: FormData, decision: "approve" | "changes") {
     await logActivity(me.id, "requested changes on", post.title, note);
     await notify("post_reviewed", [post.createdBy], {
       title: `Changes requested: ${post.title}`,
-      body: `${me.name ?? me.email} asked for changes.${note ? `\n\n"${note}"` : ""}`,
+      body: `${displayName(me)} asked for changes.${note ? `\n\n"${note}"` : ""}`,
       link: `/posts/${post.id}`,
     }, me.id);
   }

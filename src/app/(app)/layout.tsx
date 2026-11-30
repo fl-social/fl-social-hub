@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { MemberAvatar } from "@/components/member-avatar";
+import { displayName } from "@/lib/member-name";
 import { Plus, LogOut } from "lucide-react";
 import { requireMember } from "@/lib/session";
 import { can } from "@/lib/permissions";
@@ -46,7 +48,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/settings", label: "Settings", icon: "settings", show: can.manageSettings(me) },
   ];
   const items = nav.filter((n) => n.show);
-  const initials = (me.name && !me.name.includes("@") ? me.name : me.email).split(/[\s@.]+/).slice(0, 2).map((s) => s[0]?.toUpperCase()).join("");
 
   return (
     <div className="min-h-dvh md:flex">
@@ -61,7 +62,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </Link>
           <span className="flex items-center gap-1 md:group-data-[collapsed=true]/sb:hidden">
             <NotificationBell items={notifications} />
-            <Link href="/me" className="grid h-9 w-9 place-items-center rounded-full bg-lavender text-xs font-bold text-lavender-ink md:hidden" title={`${me.email} · My settings`}>{initials}</Link>
+            <Link href="/me" className="md:hidden" title={`${me.email} · My settings`}><MemberAvatar member={me} size={36} /></Link>
           </span>
         </div>
 
@@ -83,14 +84,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
         <div className="relative mx-4 mt-2 mb-4 hidden shrink-0 overflow-hidden rounded-3xl bg-lavender p-4 text-lavender-ink md:block md:group-data-[collapsed=true]/sb:mx-3 md:group-data-[collapsed=true]/sb:p-2">
           <Sparkle className="absolute right-3 top-3 h-4 w-4 animate-twinkle text-accent md:group-data-[collapsed=true]/sb:hidden" />
-          <div className="flex items-center gap-3 md:group-data-[collapsed=true]/sb:justify-center" title={me.name ?? me.email}>
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface text-sm font-bold text-ink">{initials}</span>
+          <div className="flex items-center gap-3 md:group-data-[collapsed=true]/sb:justify-center" title={displayName(me)}>
+            <MemberAvatar member={me} size={40} />
             <div className="min-w-0 md:group-data-[collapsed=true]/sb:hidden">
-              <div className="truncate text-sm font-semibold">{me.name ?? me.email}</div>
-              <div className="truncate text-xs opacity-80">{ROLES.find((r) => r.id === me.role)?.label}</div>
+              <div className="truncate text-sm font-semibold">{displayName(me)}</div>
+              <div className="truncate text-xs opacity-80">{ROLES.find((r) => r.id === me.role)?.label}{me.team ? ` · ${me.team}` : ""}</div>
             </div>
           </div>
-          <Link href="/me" className="mt-3 block text-xs font-semibold opacity-80 hover:opacity-100 md:group-data-[collapsed=true]/sb:hidden">My settings &amp; notifications</Link>
+          <Link href="/me" className="mt-3 block text-xs font-semibold opacity-80 hover:opacity-100 md:group-data-[collapsed=true]/sb:hidden">My profile &amp; settings</Link>
           <form action={signOutAction} className="mt-1.5">
             <button title="Sign out" className="inline-flex items-center gap-1.5 text-xs font-semibold opacity-80 hover:opacity-100 md:group-data-[collapsed=true]/sb:mx-auto md:group-data-[collapsed=true]/sb:flex">
               <LogOut className="h-3.5 w-3.5" /> <span className="md:group-data-[collapsed=true]/sb:hidden">Sign out</span>

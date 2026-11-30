@@ -1,5 +1,6 @@
 "use client";
 
+import { displayName } from "@/lib/member-name";
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { FileUp, Sparkles, Wand2 } from "lucide-react";
@@ -167,7 +168,7 @@ export function MinutesImport({ campaigns, members, aiEnabled }: { campaigns: Ca
                       <label className="text-xs text-muted">Assignee
                         <select className="input mt-1" value={s.assignee ?? ""} onChange={(e) => update(i, { assignee: e.target.value })}>
                           <option value="">{s.assigneeHint ? `Unmatched: ${s.assigneeHint}` : "Unassigned"}</option>
-                          {members.map((m) => <option key={m.id} value={m.id}>{m.name && !m.name.includes("@") ? m.name : m.email}</option>)}
+                          {members.map((m) => <option key={m.id} value={m.id}>{displayName(m)}</option>)}
                         </select>
                       </label>
                     </div>

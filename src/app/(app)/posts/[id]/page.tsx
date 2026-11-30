@@ -1,3 +1,4 @@
+import { displayName } from "@/lib/member-name";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireMember } from "@/lib/session";
@@ -24,7 +25,7 @@ export default async function PostPage({
   if (!groupCheck.groups.some((g) => g.id === groupCheck.groupOf(post).id)) notFound();
   const { saved } = await searchParams;
   const [media, members, scope] = await Promise.all([listMedia(), listMembers(), groupScope(me)]);
-  const names = new Map(members.map((m) => [m.id, m.name ?? m.email]));
+  const names = new Map(members.map((m) => [m.id, displayName(m)]));
   const editable = can.editPost(me, post) && post.status !== "published";
   const postMedia = post.mediaIds.map((id) => media.find((m) => m.id === id)).filter(Boolean);
 

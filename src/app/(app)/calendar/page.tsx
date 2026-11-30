@@ -8,6 +8,8 @@ import { newItemGroup } from "@/lib/groups";
 import { PageHeader, PlatformIcon } from "@/components/ui";
 import { Doodle, type DoodleName } from "@/components/doodles";
 import { readableOn } from "@/components/planner/shared";
+import { CalendarFilters, CAL_KINDS } from "@/components/calendar-filters";
+import { PLAN_PLATFORMS } from "@/lib/platforms";
 import type { Campaign, PlanItem, Post } from "@/lib/types";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -38,9 +40,16 @@ type Entry = {
 const postKind = (p: Post): Kind =>
   p.status === "published" ? "published" : p.status === "approved" ? "scheduled" : p.status === "pending_approval" ? "review" : "draft";
 
-export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
+export default async function CalendarPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ m?: string; show?: string; platform?: string; campaign?: string; mine?: string }>;
+}) {
   const me = await requireMember();
-  const { m } = await searchParams;
+  const { m, show, platform: fPlatform, campaign: fCampaign, mine } = await searchParams;
+  // Filter views (see CalendarFilters): which kinds are visible, plus platform / campaign / "only mine".
+  const shown = new Set(show === undefined ? CAL_KINDS.map((k) => k.id) : show === "none" ? [] : show.split(","));
+  const onlyMine = mine === "1";
   const now = new Date();
   const [y, mo] = m && /^\d{4}-\d{2}$/.test(m) ? m.split("-").map(Number) : [now.getFullYear(), now.getMonth() + 1];
   const first = new Date(y, mo - 1, 1);
@@ -55,7 +64,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   );
   // Events can span several days; index them by every day they cover.
   const eventsByDay = new Map<string, typeof events[number][]>();
-  for (const ev of events) {
+  for (const ev of shown.has("events") ? events : []) {
     const start = new Date(ev.date + "T12:00:00");
     const end = new Date((ev.endDate ?? ev.date) + "T12:00:00");
     for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
@@ -72,6 +81,10 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const push = (day: string, e: Entry) => byDay.set(day, [...(byDay.get(day) ?? []), e]);
   for (const p of posts) {
     if (!p.scheduledAt) continue;
+    if (!shown.has(postKind(p))) continue;
+    if (fPlatform && !p.targets.some((t) => t.platform === fPlatform)) continue;
+    if (fCampaign && itemByPost.get(p.id)?.campaignId !== fCampaign) continue;
+    if (onlyMine && p.createdBy !== me.id) continue;
     const d = new Date(p.scheduledAt);
     push(key(d), {
       id: p.id, href: `/posts/${p.id}`, title: p.title, kind: postKind(p),
@@ -83,6 +96,10 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   }
   for (const i of items as PlanItem[]) {
     if (!i.publishDate || i.postId) continue; // once a draft exists, the post represents it
+    if (!shown.has("plan")) continue;
+    if (fPlatform && !i.platforms.includes(fPlatform as never)) continue;
+    if (fCampaign && i.campaignId !== fCampaign) continue;
+    if (onlyMine && i.assignee !== me.id && i.createdBy !== me.id) continue;
     push(i.publishDate, {
       id: i.id, href: "/planner", title: i.title, kind: "plan", platforms: i.platforms, campaign: campaignById.get(i.campaignId ?? ""),
       groupColor: scope.groupOf(i).color, groupName: scope.groupOf(i).name,
@@ -153,20 +170,19 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         defaultGroupId={newItemGroup(scope)}
       />
 
-      {/* Legend */}
-      <div className="mb-4 flex flex-wrap items-center gap-2 text-xs">
-        {(Object.keys(KINDS) as Kind[]).map((k) => (
-          <span key={k} className={`pill ${KINDS[k].cls}`} style={k === "plan" ? { borderColor: "var(--accent)", background: "var(--accent-soft)" } : undefined}>
-            <Doodle name={KINDS[k].icon} size={14} tone="none" /> {KINDS[k].label}
-          </span>
-        ))}
-        {monthCampaigns.length > 0 && <span className="mx-1 h-4 w-px bg-line" aria-hidden />}
+      {/* Filter views: the toggles double as the legend */}
+      <CalendarFilters
+        platforms={PLAN_PLATFORMS.map((p) => ({ id: p.id, name: p.name }))}
+        campaigns={campaigns.map((c) => ({ id: c.id, name: c.name, color: c.color }))}
+      />
+      {monthCampaigns.length > 0 && <div className="-mt-1 mb-4 flex flex-wrap items-center gap-2 text-xs">
+        <span className="text-muted">Campaigns this month:</span>
         {monthCampaigns.map((c) => (
           <Link key={c.id} href="/planner" className="pill border border-line bg-surface hover:-translate-y-0.5">
             <span className="h-2.5 w-2.5 rounded-full" style={{ background: c.color }} /> {c.name}
           </Link>
         ))}
-      </div>
+      </div>}
 
       {/* Month grid on wider screens */}
       <div className="card hidden overflow-hidden md:block animate-rise">

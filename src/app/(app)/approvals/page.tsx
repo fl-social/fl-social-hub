@@ -1,3 +1,4 @@
+import { displayName } from "@/lib/member-name";
 import Link from "next/link";
 import { groupScope } from "@/lib/groups";
 import { requireCan } from "@/lib/session";
@@ -10,7 +11,7 @@ export default async function ApprovalsPage() {
   const scope = await groupScope(me);
   const [allPosts, members] = await Promise.all([listPosts(), listMembers()]);
   const posts = allPosts.filter(scope.inScope);
-  const names = new Map(members.map((m) => [m.id, m.name ?? m.email]));
+  const names = new Map(members.map((m) => [m.id, displayName(m)]));
   const pending = posts.filter((p) => p.status === "pending_approval");
 
   return (

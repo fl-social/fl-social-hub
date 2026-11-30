@@ -1,3 +1,4 @@
+import { displayName } from "@/lib/member-name";
 import { requireMember } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { listMedia, listMembers } from "@/lib/data";
@@ -9,7 +10,7 @@ import { MediaThumb } from "@/components/media-thumb";
 export default async function MediaPage() {
   const me = await requireMember();
   const [media, members, drive] = await Promise.all([listMedia(), listMembers(), driveSettings()]);
-  const names = new Map(members.map((m) => [m.id, m.name ?? m.email]));
+  const names = new Map(members.map((m) => [m.id, displayName(m)]));
 
   return (
     <>

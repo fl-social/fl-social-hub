@@ -1,3 +1,4 @@
+import { displayName } from "@/lib/member-name";
 import Link from "next/link";
 import { groupScope } from "@/lib/groups";
 import { ArrowUpRight, CalendarClock, Inbox, BarChart3, PenLine } from "lucide-react";
@@ -19,9 +20,9 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const nextEvent = allEvents.filter((e) => scope.inScope(e) && (e.endDate ?? e.date) >= todayKey)[0];
   const daysTo = nextEvent ? Math.round((Date.parse(nextEvent.date + "T00:00:00Z") - Date.parse(todayKey + "T00:00:00Z")) / 86_400_000) : 0;
   const posts = allPosts.filter(scope.inScope);
-  const names = new Map(members.map((m) => [m.id, m.name ?? m.email]));
+  const names = new Map(members.map((m) => [m.id, displayName(m)]));
   const now = new Date().toISOString();
-  const first = me.name && !me.name.includes("@") ? me.name : null;
+  const first = me.nickname || me.firstName || (me.name && !me.name.includes("@") ? me.name.split(" ")[0] : null);
 
   const upcoming = posts.filter((p) => p.status !== "published" && p.scheduledAt && p.scheduledAt >= now).slice(0, 5);
   const mine = posts.filter((p) => p.createdBy === me.id && (p.status === "draft" || p.status === "changes_requested"));
@@ -132,7 +133,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <div className="relative animate-pop">
           <div className="relative h-full rounded-[2rem] rounded-br-lg bg-lavender p-4 pr-24 text-lavender-ink">
             <Sparkle className="absolute left-3 top-3 h-4 w-4 text-accent animate-twinkle" />
-            <p className="pl-4 font-display text-lg leading-tight font-bold">Hi! Need a caption or a catch-up?</p>
+            <h2 className="pl-4 font-display text-xl leading-tight font-extrabold">Ask Zaza</h2>
+            <p className="pl-4 text-xs opacity-85">Captions, ideas, plans and catch-ups.</p>
             <div className="mt-2.5 flex flex-wrap gap-1.5">
               {[
                 ["This week?", "/zaza?q=What%27s%20happening%20this%20week%3F"],
@@ -142,6 +144,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                 <Link key={href} href={href} className="pill bg-surface py-1 text-[11px] text-ink transition hover:-translate-y-0.5 hover:bg-accent hover:text-accent-ink">{label}</Link>
               ))}
             </div>
+            <Link href="/zaza" className="btn-primary mt-3 py-2 text-xs">Open chat →</Link>
           </div>
           <Link href="/zaza" aria-label="Chat with Zaza" title="Chat with Zaza" className="absolute -right-2 -bottom-3 transition hover:-translate-y-1 hover:rotate-6">
             <ZazaAvatar size={104} className="drop-shadow-lg animate-float" />

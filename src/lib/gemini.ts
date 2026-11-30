@@ -3,7 +3,8 @@ import "server-only";
 /** Minimal Gemini API client (free tier, no card). Needs GEMINI_API_KEY; model overridable with GEMINI_MODEL. */
 export const geminiConfigured = () => !!process.env.GEMINI_API_KEY;
 
-export type Turn = { role: "user" | "model"; text: string };
+/** files: inline attachments (images, PDFs, audio) sent as base64. */
+export type Turn = { role: "user" | "model"; text: string; files?: { mimeType: string; data: string }[] };
 
 export async function geminiGenerate(opts: {
   system: string;
@@ -15,7 +16,10 @@ export async function geminiGenerate(opts: {
   if (!key) throw new Error("Zaza isn't switched on yet: the free AI key hasn't been added.");
   const body = JSON.stringify({
     systemInstruction: { parts: [{ text: opts.system }] },
-    contents: opts.turns.map((t) => ({ role: t.role, parts: [{ text: t.text }] })),
+    contents: opts.turns.map((t) => ({
+      role: t.role,
+      parts: [...(t.files ?? []).map((f) => ({ inline_data: { mime_type: f.mimeType, data: f.data } })), { text: t.text || "(see attachment)" }],
+    })),
     generationConfig: {
       temperature: opts.temperature ?? 0.6,
       ...(opts.json ? { responseMimeType: "application/json", responseSchema: opts.json.schema } : {}),

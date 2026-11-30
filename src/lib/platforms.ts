@@ -37,7 +37,7 @@ export const platformById = (id: string) => PLATFORMS.find((p) => p.id === id);
 export const PLANNING_ONLY: PlatformInfo[] = [
   { id: "x", name: "X", color: "#000000", icon: siX.path, captionLimit: 280, inbox: { comments: false, messages: false }, note: "Post manually" },
   { id: "snapchat", name: "Snapchat", color: "#FFFC00", icon: siSnapchat.path, captionLimit: 250, inbox: { comments: false, messages: false }, note: "Post manually" },
-  { id: "whatsapp", name: "WhatsApp Channel", color: "#25D366", icon: siWhatsapp.path, captionLimit: 65536, inbox: { comments: false, messages: false }, note: "Post manually" },
+  { id: "whatsapp", name: "WhatsApp", color: "#25D366", icon: siWhatsapp.path, captionLimit: 65536, inbox: { comments: false, messages: false }, note: "Post manually" },
   { id: "medium", name: "Medium", color: "#000000", icon: siMedium.path, captionLimit: 100000, inbox: { comments: false, messages: false }, note: "Post manually" },
 ];
 
