@@ -64,14 +64,15 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           Notification emails are sent from the church&apos;s Google account through Gmail (free). The app can only send mail; it can&apos;t read your inbox.
         </p>
         {mailerMsg && (
-          <p className={`mt-3 rounded-2xl px-4 py-2.5 text-sm ${mailerMsg === "connected" ? "bg-ok-soft text-ok" : "bg-danger-soft text-danger"}`}>
-            {mailerMsg === "connected" ? "Email connected." : mailerMsg}
+          <p className={`mt-3 rounded-2xl px-4 py-2.5 text-sm ${mailerMsg === "connected" || mailerMsg === "test-sent" ? "bg-ok-soft text-ok" : "bg-danger-soft text-danger"}`}>
+            {mailerMsg === "connected" ? "Email connected." : mailerMsg === "test-sent" ? "Test email sent. Check your inbox (and spam, the first time)." : mailerMsg}
           </p>
         )}
         <div className="mt-4 flex flex-wrap items-center gap-3">
           {mailer.refreshToken ? (
             <>
               <span className="pill bg-ok-soft text-ok">Sending as {mailer.email}</span>
+              <form action="/api/mailer/test" method="post"><button className="btn-primary">Send me a test email</button></form>
               <a href="/api/mailer/connect" className="btn-ghost">Reconnect</a>
             </>
           ) : (
