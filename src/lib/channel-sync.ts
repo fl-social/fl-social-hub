@@ -43,7 +43,7 @@ export interface ChannelPosts { id: string; conn: string; platform: string; post
 
 const FIRST_DAYS = 60;
 /** Platforms whose numbers are fetched. */
-export const SYNCED = ["facebook", "instagram", "tiktok", "youtube"];
+export const SYNCED = ["facebook", "instagram", "tiktok", "youtube", "pinterest"];
 /** Bump when the stored data gains fields, so every account refetches once (2 = post images, 3 = videos). */
 const STATS_VERSION = 4;
 const EVERY_MS = 6 * 3600_000;
@@ -150,13 +150,31 @@ async function syncYouTubeAccount(c: Connection) {
   };
 }
 
+async function syncPinterestAccount(c: Connection) {
+  const { pinterestAccount, pinterestPins } = await import("./pinterest");
+  const [me, pins] = await Promise.all([pinterestAccount(c), pinterestPins(c, 40)]);
+  return {
+    followers: me.follower_count,
+    reach: new Map<string, number>(),
+    posts: pins.map((p): ChannelPost => {
+      const m = p.pin_metrics?.all_time;
+      const img = p.media?.images?.["600x"]?.url ?? p.media?.images?.["400x300"]?.url ?? Object.values(p.media?.images ?? {})[0]?.url;
+      return {
+        id: p.id, caption: [p.title, p.description].filter(Boolean).join("\n").slice(0, 280), permalink: `https://www.pinterest.com/pin/${p.id}/`,
+        date: new Date(p.created_at).toISOString(), likes: m?.reaction ?? 0, comments: m?.comment ?? 0, shares: m?.save ?? 0,
+        views: m?.impression, image: img, type: "pin",
+      };
+    }),
+  };
+}
+
 /** Fetches one account's numbers now. */
 export async function syncChannel(c: Connection) {
   const store = await db();
   // Full history until an account has it (also when FIRST_DAYS grows); afterwards just the last few days.
   const sinceDays = c.statsAt && (c.statsDays ?? 0) >= FIRST_DAYS ? 3 : FIRST_DAYS;
   try {
-    const r = c.platform === "facebook" ? await syncFacebook(c, sinceDays) : c.platform === "tiktok" ? await syncTikTokAccount(c) : c.platform === "youtube" ? await syncYouTubeAccount(c) : await syncInstagram(c, sinceDays);
+    const r = c.platform === "facebook" ? await syncFacebook(c, sinceDays) : c.platform === "tiktok" ? await syncTikTokAccount(c) : c.platform === "youtube" ? await syncYouTubeAccount(c) : c.platform === "pinterest" ? await syncPinterestAccount(c) : await syncInstagram(c, sinceDays);
     const today = day(new Date());
     const dates = new Set([...r.reach.keys(), today]);
     for (const d of dates) {

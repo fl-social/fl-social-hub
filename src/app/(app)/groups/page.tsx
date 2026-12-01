@@ -10,8 +10,9 @@ import { metaConfigured, type MetaAccount } from "@/lib/meta";
 import { igLoginConfigured } from "@/lib/instagram-login";
 import { tiktokConfigured } from "@/lib/tiktok";
 import { youtubeConfigured } from "@/lib/youtube";
+import { pinterestConfigured } from "@/lib/pinterest";
 
-export default async function GroupsPage({ searchParams }: { searchParams: Promise<{ pick?: string; group?: string; meta?: string; ig?: string; tt?: string; yt?: string }> }) {
+export default async function GroupsPage({ searchParams }: { searchParams: Promise<{ pick?: string; group?: string; meta?: string; ig?: string; tt?: string; yt?: string; pin?: string }> }) {
   const me = await requireCan((m) => can.manageSettings(m));
   const q = await searchParams;
   const pending = q.pick === "meta" ? await getSetting<{ group: string; accounts: MetaAccount[]; expires: number }>(`meta-pending-${me.id}`) : null;
@@ -38,6 +39,11 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
         subtitle="Each group is a ministry or brand with its own channels, such as Meeting God or First Love Conversations. Switch between them from the sidebar."
       />
       {q.meta && <p role="alert" className="mb-4 rounded-2xl bg-danger-soft px-4 py-2.5 text-sm text-danger">Facebook: {q.meta}</p>}
+      {q.pin && (
+        <p role={q.pin === "connected" ? "status" : "alert"} className={`mb-4 rounded-2xl px-4 py-2.5 text-sm ${q.pin === "connected" ? "bg-ok-soft text-ok" : "bg-danger-soft text-danger"}`}>
+          {q.pin === "connected" ? "Pinterest connected." : `Pinterest: ${q.pin}`}
+        </p>
+      )}
       {q.yt && (
         <p role={q.yt === "connected" ? "status" : "alert"} className={`mb-4 rounded-2xl px-4 py-2.5 text-sm ${q.yt === "connected" ? "bg-ok-soft text-ok" : "bg-danger-soft text-danger"}`}>
           {q.yt === "connected" ? "YouTube connected. Its videos, numbers and comments appear in a few minutes." : `YouTube: ${q.yt}`}
@@ -53,7 +59,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
           {q.ig === "connected" ? "Instagram connected." : `Instagram: ${q.ig}`}
         </p>
       )}
-      <GroupsManager groups={groups} stats={stats} connections={connections} metaReady={metaConfigured()} igReady={igLoginConfigured()} ttReady={tiktokConfigured()} ytReady={youtubeConfigured()} metaPick={pick} />
+      <GroupsManager groups={groups} stats={stats} connections={connections} metaReady={metaConfigured()} igReady={igLoginConfigured()} ttReady={tiktokConfigured()} ytReady={youtubeConfigured()} pinReady={pinterestConfigured()} metaPick={pick} />
     </>
   );
 }

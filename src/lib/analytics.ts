@@ -246,7 +246,7 @@ export async function channelAnalytics(me: Member, q: AnalyticsQuery) {
   const range = resolveRange(q);
   const visible = (await viewScope(me, q.group)).ids;
   const conns = (await listConnections()).filter(
-    (c) => ["facebook", "instagram", "tiktok", "youtube"].includes(c.platform) && c.groups.some((g) => visible.has(g)) && (!range.platform || c.platform === range.platform),
+    (c) => ["facebook", "instagram", "tiktok", "youtube", "pinterest"].includes(c.platform) && c.groups.some((g) => visible.has(g)) && (!range.platform || c.platform === range.platform),
   );
   const { days, posts } = await listChannelData();
   const inWin = (d: string, from: Date, to: Date) => d >= iso(from) && d <= iso(to);
