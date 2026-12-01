@@ -10,6 +10,7 @@ import { Doodle, type DoodleName } from "@/components/doodles";
 import { readableOn } from "@/components/planner/shared";
 import { CalendarFilters } from "@/components/calendar-filters";
 import { DayContextMenu } from "@/components/day-context-menu";
+import { CalendarDnD } from "@/components/calendar-dnd";
 import { CAL_KINDS } from "@/lib/calendar-kinds";
 import { PLAN_PLATFORMS } from "@/lib/platforms";
 import type { Campaign, PlanItem, Post } from "@/lib/types";
@@ -43,6 +44,8 @@ type Entry = {
   groupName?: string;
   /** Published directly on the platform (not through FL Social Hub): opens a preview. */
   native?: boolean;
+  /** Can be dragged to another day to reschedule. */
+  drag?: { kind: "plan" | "post"; id: string; at?: string; from: string; title: string };
 };
 
 const postKind = (p: Post): Kind =>
@@ -114,6 +117,8 @@ export default async function CalendarPage({
       platforms: p.targets.map((t) => t.platform),
       campaign: campaignById.get(itemByPost.get(p.id)?.campaignId ?? ""),
       groupColor: scope.groupOf(p).color, groupName: scope.groupOf(p).name,
+      drag: p.status !== "published" && can.editPost(me, p) && (p.status !== "approved" || can.approve(me))
+        ? { kind: "post", id: p.id, at: p.scheduledAt, from: key(d), title: p.title } : undefined,
     });
   }
   for (const i of items as PlanItem[]) {
@@ -125,6 +130,7 @@ export default async function CalendarPage({
     push(i.publishDate, {
       id: i.id, href: "/planner", title: i.title, kind: "plan", platforms: i.platforms, campaign: campaignById.get(i.campaignId ?? ""),
       groupColor: scope.groupOf(i).color, groupName: scope.groupOf(i).name,
+      drag: can.plan(me) ? { kind: "plan", id: i.id, from: i.publishDate, title: i.title } : undefined,
     });
   }
   // Posts the connected accounts published themselves (including ones posted natively on the platform).
@@ -198,8 +204,10 @@ export default async function CalendarPage({
       <Link
         href={e.href}
         scroll={e.native ? false : undefined}
+        draggable={e.drag ? true : undefined}
+        data-drag={e.drag ? JSON.stringify(e.drag) : undefined}
         title={`${e.native ? `Published on ${platformById(e.platforms[0])?.name}` : k.label}${e.campaign ? ` · ${e.campaign.name}` : ""}: ${e.title}`}
-        className={`relative block overflow-hidden rounded-xl px-2 py-1.5 text-xs transition hover:-translate-y-0.5 hover:shadow-soft ${k.cls}`}
+        className={`relative block overflow-hidden rounded-xl px-2 py-1.5 text-xs transition hover:-translate-y-0.5 hover:shadow-soft ${e.drag ? "cursor-grab active:cursor-grabbing" : ""} ${k.cls}`}
         style={{ ...tint, ...(e.campaign && e.kind !== "plan" ? { boxShadow: `inset 4px 0 0 ${e.campaign.color}` } : {}) }}
       >
         <div className="truncate font-semibold">
@@ -274,7 +282,8 @@ export default async function CalendarPage({
       </div>}
 
       <DayContextMenu canPlan={can.plan(me)} canPost={can.createPost(me)} />
-      <p className="-mt-2 mb-3 hidden text-xs text-muted md:block">Tip: right-click a day (or use its +) to add a plan item, draft or scheduled post.</p>
+      <CalendarDnD />
+      <p className="-mt-2 mb-3 hidden text-xs text-muted md:block">Tip: drag a plan item, draft or scheduled post to another day to move it. Right-click a day (or use its +) to add something.</p>
 
       {/* Month grid on wider screens */}
       {view === "month" && (
