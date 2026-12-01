@@ -11,7 +11,7 @@ import { PLATFORMS } from "@/lib/platforms";
 import { Burst, Empty, Flower, PlatformChip, PlatformIcon, Sparkle, StatusPill, fmtDate } from "@/components/ui";
 import { channelAnalytics } from "@/lib/analytics";
 import { listInbox } from "@/lib/inbox";
-import { WeekSummary } from "@/components/week-summary";
+import { WeekSummary, platformWeek } from "@/components/week-summary";
 import { HighlightCard } from "@/components/highlight-card";
 import { buildHighlights } from "@/lib/highlights";
 
@@ -25,7 +25,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     listPosts(), recentActivity(8), listMembers(), listEvents(),
     channelAnalytics(me, { from: weekFrom, to: iso(new Date()) }), listInbox(),
   ]);
-  const highlights = await buildHighlights(me);
+  const highlights = await buildHighlights(me, platformWeek(week));
   const groupName = scope.active === "all" ? "All groups" : scope.groups.find((g) => g.id === scope.active)?.name ?? "";
   const weekAgo = Date.now() - 7 * 86_400_000, twoWeeksAgo = Date.now() - 14 * 86_400_000;
   const inboxScoped = inboxAll.filter((m) => scope.inScope(m) && !m.sample);

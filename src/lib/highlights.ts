@@ -36,7 +36,7 @@ const pick = <T,>(xs: T[], seed: number) => xs[Math.abs(seed) % xs.length];
  * Everything worth celebrating from the last week (and a bit before), for the profile groups in view.
  * The order rotates by day, so Home shows something new each morning.
  */
-export async function buildHighlights(me: Member): Promise<{ items: Highlight[]; start: number }> {
+export async function buildHighlights(me: Member, trend: { id: string; engagement?: number; wasEngagement?: number }[] = []): Promise<{ items: Highlight[]; start: number }> {
   const scope = await groupScope(me);
   const visible = new Set(scope.groups.filter((g) => scope.active === "all" || g.id === scope.active).map((g) => g.id));
   const conns = (await listConnections()).filter((c) => c.groups.some((g) => visible.has(g)));
@@ -49,7 +49,6 @@ export async function buildHighlights(me: Member): Promise<{ items: Highlight[];
     return c ? doc.posts.map((p) => ({ ...p, platform: c.platform, account: c.name })) : [];
   });
   const thisWeek = posts.filter((p) => now - Date.parse(p.date) < 7 * DAY);
-  const lastWeek = posts.filter((p) => { const a = now - Date.parse(p.date); return a >= 7 * DAY && a < 14 * DAY; });
   const items: Highlight[] = [];
 
   // 🏆 Best post this week
@@ -112,9 +111,10 @@ export async function buildHighlights(me: Member): Promise<{ items: Highlight[];
   }
 
   // 📈 Rising platform: the biggest jump in engagement vs last week
-  const byPlatform = (list: typeof posts) => list.reduce<Record<string, number>>((acc, p) => ((acc[p.platform] = (acc[p.platform] ?? 0) + score(p)), acc), {});
-  const nowP = byPlatform(thisWeek), wasP = byPlatform(lastWeek);
-  const rising = Object.keys(nowP).filter((k) => (wasP[k] ?? 0) > 50).map((k) => ({ k, growth: (nowP[k] - wasP[k]) / wasP[k] })).sort((a, b) => b.growth - a.growth)[0];
+  // Uses the same weekly figures as the numbers strip on Home, so the page never disagrees with itself.
+  const nowP: Record<string, number> = {}, wasP: Record<string, number> = {};
+  for (const t of trend) if (t.engagement !== undefined && t.wasEngagement !== undefined) { nowP[t.id] = t.engagement; wasP[t.id] = t.wasEngagement; }
+  const rising = Object.keys(nowP).filter((k) => wasP[k] > 50).map((k) => ({ k, growth: (nowP[k] - wasP[k]) / wasP[k] })).sort((a, b) => b.growth - a.growth)[0];
   if (rising && rising.growth > 0.15) {
     items.push({
       kind: "rising", emoji: "📈", label: "On the rise", tone: "from-[#ddf24c] via-[#a8e063] to-[#22c39a]",

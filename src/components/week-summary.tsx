@@ -13,6 +13,18 @@ function Trend({ now, was }: { now?: number; was?: number }) {
   return <span className={`text-[11px] font-semibold ${now > was ? "text-ok" : "text-danger"}`}>{d === null ? "new" : `${d > 0 ? "▲" : "▼"} ${Math.abs(d)}%`} <span className="font-normal opacity-70">vs last week</span></span>;
 }
 
+/** Per platform: this week's posts, views and engagement (and last week's engagement when known). */
+export function platformWeek(ch: ChannelAnalytics) {
+  return [...new Set(ch.accounts.map((a) => a.platform))].map((id) => {
+    const accs = ch.accounts.filter((a) => a.platform === id);
+    const sum = (f: (a: (typeof accs)[number]) => number | undefined) => (accs.some((a) => f(a) !== undefined) ? accs.reduce((s, a) => s + (f(a) ?? 0), 0) : undefined);
+    return {
+      id, posts: sum((a) => a.now.posts) ?? 0, views: sum((a) => a.now.views), engagement: sum((a) => a.now.engagement),
+      wasEngagement: accs.every((a) => a.was?.engagement !== undefined) ? sum((a) => a.was?.engagement) : undefined,
+    };
+  }).sort((a, b) => (b.engagement ?? 0) - (a.engagement ?? 0));
+}
+
 /** Home: what happened on the connected accounts in the last 7 days, for the profile group(s) in view. */
 export function WeekSummary({ ch, groupName, inbox, scheduled, awaiting }: {
   ch: ChannelAnalytics;
@@ -29,15 +41,7 @@ export function WeekSummary({ ch, groupName, inbox, scheduled, awaiting }: {
     { label: "New followers", icon: UserPlus, now: total("followerGrowth")?.now, was: undefined, href: "/analytics?range=7d" },
     { label: "New messages", icon: Inbox, now: inbox.now, was: inbox.was, href: "/inbox", note: inbox.unread ? `${inbox.unread} unread` : undefined },
   ];
-  // Per platform: sum the accounts on that platform.
-  const platforms = [...new Set(ch.accounts.map((a) => a.platform))].map((id) => {
-    const accs = ch.accounts.filter((a) => a.platform === id);
-    const sum = (f: (a: (typeof accs)[number]) => number | undefined) => (accs.some((a) => f(a) !== undefined) ? accs.reduce((s, a) => s + (f(a) ?? 0), 0) : undefined);
-    return {
-      id, posts: sum((a) => a.now.posts) ?? 0, views: sum((a) => a.now.views), engagement: sum((a) => a.now.engagement),
-      wasEngagement: accs.every((a) => a.was?.engagement !== undefined) ? sum((a) => a.was?.engagement) : undefined,
-    };
-  }).sort((a, b) => (b.engagement ?? 0) - (a.engagement ?? 0));
+  const platforms = platformWeek(ch);
 
   return (
     <section className="relative mb-10 overflow-hidden rounded-[2rem] bg-lime px-5 py-5 text-lime-ink animate-rise sm:px-7">
