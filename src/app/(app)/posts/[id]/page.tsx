@@ -9,6 +9,7 @@ import { platformById } from "@/lib/platforms";
 import { PageHeader, PlatformIcon, StatusPill, fmtDate } from "@/components/ui";
 import { PLATFORM_SETTINGS } from "@/lib/platform-settings";
 import { Composer } from "@/components/composer";
+import { postingHistory } from "@/lib/channel-sync";
 import { CopyButton } from "@/components/copy-button";
 import { MediaThumb } from "@/components/media-thumb";
 import { approvePostAction, deletePostAction, markPostedAction, requestChangesAction, retryPublishAction } from "../../../actions";
@@ -177,7 +178,7 @@ export default async function PostPage({
       {editable ? (
         <>
           <h2 className="mb-3 font-semibold">Edit</h2>
-          <Composer post={post} media={media} canApprove={can.approve(me)} canUpload={can.uploadMedia(me)} groups={scope.groups.map((g) => ({ id: g.id, name: g.name, color: g.color }))} defaultGroupId={newItemGroup(scope)} zazaEnabled={geminiConfigured()} />
+          <Composer post={post} media={media} canApprove={can.approve(me)} canUpload={can.uploadMedia(me)} groups={scope.groups.map((g) => ({ id: g.id, name: g.name, color: g.color }))} defaultGroupId={newItemGroup(scope)} zazaEnabled={geminiConfigured()} history={await postingHistory()} />
           <form action={deletePostAction} className="mt-8 border-t border-line pt-4">
             <input type="hidden" name="id" value={post.id} />
             <button className="text-sm text-accent hover:underline">Delete this post</button>

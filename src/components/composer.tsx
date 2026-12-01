@@ -1,10 +1,12 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useState } from "react";
+import { BestTimes, type HistoryPoint } from "./best-times";
+
+import { useActionState, useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { savePostAction, type FormState } from "@/app/actions";
 import { PLATFORMS, platformById } from "@/lib/platforms";
-import { PLATFORM_SETTINGS, TYPICAL_BEST_TIMES, defaultOptions, validateOptions, type Options, type SettingField } from "@/lib/platform-settings";
+import { PLATFORM_SETTINGS, defaultOptions, validateOptions, type Options, type SettingField } from "@/lib/platform-settings";
 import type { MediaItem, Post } from "@/lib/types";
 import { Uploader } from "./uploader";
 import { MediaThumb } from "./media-thumb";
@@ -23,16 +25,6 @@ function toLocalInput(d?: Date | string) {
 }
 
 /** Next date/time (after now) that falls on the given weekday and hour. */
-function nextOccurrence(day: number, hour: number) {
-  const d = new Date();
-  d.setMinutes(0, 0, 0);
-  d.setHours(hour);
-  const diff = (day - d.getDay() + 7) % 7;
-  d.setDate(d.getDate() + diff);
-  if (d <= new Date()) d.setDate(d.getDate() + 7);
-  return d;
-}
-
 function Field({ f, value, onChange, id }: { f: SettingField; value: Options[string]; onChange: (v: string | boolean) => void; id: string }) {
   if (f.type === "toggle") {
     return (
@@ -82,11 +74,13 @@ function Field({ f, value, onChange, id }: { f: SettingField; value: Options[str
 }
 
 export function Composer({
-  post, media, canApprove, canUpload, groups, defaultGroupId, zazaEnabled = false, initialDate, initialMode,
+  post, media, canApprove, canUpload, groups, defaultGroupId, zazaEnabled = false, initialDate, initialMode, history,
 }: {
   /** New post started from a calendar day (YYYY-MM-DD) and whether it should be scheduled. */
   initialDate?: string;
   initialMode?: "draft" | "schedule";
+  /** Per profile group, per platform: recent posts' times and engagement, for "Best times to post". */
+  history?: Record<string, Record<string, HistoryPoint[]>>;
   zazaEnabled?: boolean;
   post?: Post; media: MediaItem[]; canApprove: boolean; canUpload: boolean;
   groups: { id: string; name: string; color: string }[]; defaultGroupId: string;
@@ -156,12 +150,6 @@ export function Composer({
 
   const thumbPlatforms = selected.filter((p) => PLATFORM_SETTINGS[p]?.thumbnail(options[p]));
   const textFor = (p: string) => (captionMode === "custom" ? overrides[p] ?? caption : caption);
-
-  const bestTimes = useMemo(
-    () => selected.flatMap((p) => (TYPICAL_BEST_TIMES[p] ?? []).map((t) => ({ p, at: nextOccurrence(t.day, t.hour) })))
-      .sort((a, b) => a.at.getTime() - b.at.getTime()),
-    [selected],
-  );
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     setClientError(undefined);
@@ -394,23 +382,7 @@ export function Composer({
             <div className="mt-3 space-y-2 animate-rise">
               <label className="label" htmlFor="when">Date &amp; time (your local time)</label>
               <input id="when" type="datetime-local" className="input" value={when} onChange={(e) => setWhen(e.target.value)} min={toLocalInput(new Date())} />
-              {bestTimes.length > 0 && (
-                <div>
-                  <div className="mt-2 mb-1.5 flex items-center gap-1 text-xs font-semibold"><Doodle name="chart" size={16} tone="none" /> Suggested times</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {bestTimes.slice(0, 8).map(({ p, at }) => {
-                      const v = toLocalInput(at);
-                      return (
-                        <button type="button" key={p + v} onClick={() => setWhen(v)}
-                          className={`pill border py-1 text-[11px] transition hover:-translate-y-0.5 ${when === v ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}>
-                          <PlatformIcon id={p} size={11} /> {at.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })} · {at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <p className="mt-1.5 text-[11px] text-muted">Based on typical engagement for each platform. Once your channels are connected, these will come from your own audience&apos;s analytics.</p>
-                </div>
-              )}
+              <BestTimes platforms={selected} history={history?.[groupId] ?? history?.[defaultGroupId]} value={when} onPick={setWhen} />
             </div>
           )}
           {mode === "now" && (

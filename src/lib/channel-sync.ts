@@ -166,3 +166,18 @@ export async function listChannelData() {
     posts: all.filter((x): x is ChannelPosts => "posts" in x),
   };
 }
+
+/** Each group's recent posts per platform (time + likes/comments/shares), for "Best times to post". */
+export async function postingHistory() {
+  const [conns, data] = await Promise.all([listConnections(), listChannelData()]);
+  const out: Record<string, Record<string, { at: string; score: number }[]>> = {};
+  for (const doc of data.posts) {
+    const c = conns.find((x) => x.id === doc.conn);
+    if (!c) continue;
+    for (const g of c.groups) {
+      const byPlatform = (out[g] ??= {});
+      byPlatform[c.platform] = [...(byPlatform[c.platform] ?? []), ...doc.posts.map((p) => ({ at: p.date, score: p.likes + p.comments + p.shares }))];
+    }
+  }
+  return out;
+}
