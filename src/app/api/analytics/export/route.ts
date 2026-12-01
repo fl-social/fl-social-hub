@@ -31,6 +31,7 @@ export async function GET(req: NextRequest) {
     cmp: sp.get("cmp") ?? undefined,
     cfrom: sp.get("cfrom") ?? undefined,
     cto: sp.get("cto") ?? undefined,
+    group: sp.get("group") ?? undefined,
   });
   const cmp = a.compare;
   const platformName = a.range.platform ? platformById(a.range.platform)?.name : "All platforms";

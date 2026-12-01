@@ -27,7 +27,7 @@ export const COMPARE_MODES = [
 ] as const;
 export type CompareMode = (typeof COMPARE_MODES)[number]["id"];
 
-export type AnalyticsQuery = { from?: string; to?: string; range?: string; platform?: string; cmp?: string; cfrom?: string; cto?: string };
+export type AnalyticsQuery = { from?: string; to?: string; range?: string; platform?: string; cmp?: string; cfrom?: string; cto?: string; group?: string };
 
 /** Turn URL params into concrete, inclusive date ranges (defaults: last 30 days vs the 30 days before). */
 export function resolveRange(q: AnalyticsQuery) {
@@ -69,6 +69,8 @@ export function resolveRange(q: AnalyticsQuery) {
   return {
     from, to, fromIso: iso(from), toIso: iso(to), days, platform,
     preset: q.from ? "custom" : (preset?.id ?? "30d"),
+    /** Profile group picked on the Analytics page (only used when the sidebar shows all groups). */
+    group: q.group && /^[\w-]{1,64}$/.test(q.group) ? q.group : "",
     label: fmtRange(from, to),
     compareMode: mode,
     compare,
@@ -185,13 +187,21 @@ export function computeAnalytics(allPosts: Post[], members: Member[], range: Ran
 }
 export type Analytics = ReturnType<typeof computeAnalytics>;
 
+/** Which groups this view covers: the sidebar's group, or (when it shows all) the group picked on the page. */
+async function viewScope(me: Member, group?: string) {
+  const scope = await groupScope(me);
+  const picked = scope.active === "all" && group ? scope.groups.find((g) => g.id === group) : undefined;
+  const ids = new Set(picked ? [picked.id] : scope.groups.filter((g) => scope.active === "all" || g.id === scope.active).map((g) => g.id));
+  const groupName = picked ? picked.name : scope.active === "all" ? "All groups" : scope.groups.find((g) => g.id === scope.active)?.name ?? "";
+  return { scope, ids, picked, groupName, inView: (x: { groupId?: string }) => scope.inScope(x) && (!picked || scope.groupOf(x).id === picked.id) };
+}
+
 /** Analytics for the signed-in member, scoped to the profile groups they can see. */
 export async function analyticsFor(me: Member, q: AnalyticsQuery) {
-  const scope = await groupScope(me);
+  const v = await viewScope(me, q.group);
   const [posts, members] = await Promise.all([listPosts(), listMembers()]);
   const range = resolveRange(q);
-  const groupName = scope.active === "all" ? "All groups" : scope.groups.find((g) => g.id === scope.active)?.name ?? "";
-  return { ...computeAnalytics(posts.filter(scope.inScope), members, range), groupName };
+  return { ...computeAnalytics(posts.filter(v.inView), members, range), groupName: v.groupName };
 }
 
 /** The URL params that reproduce a view (used by exports, the report and Zaza). */
@@ -200,6 +210,7 @@ export function rangeParams(r: Range): Record<string, string> {
     from: r.fromIso,
     to: r.toIso,
     ...(r.platform ? { platform: r.platform } : {}),
+    ...(r.group ? { group: r.group } : {}),
     ...(r.compareMode !== "prev" ? { cmp: r.compareMode } : {}),
     ...(r.compareMode === "custom" && r.compare ? { cfrom: r.compare.fromIso, cto: r.compare.toIso } : {}),
   };
@@ -232,9 +243,8 @@ export function analyticsBrief(a: Analytics & { groupName: string }) {
 export async function channelAnalytics(me: Member, q: AnalyticsQuery) {
   const { listConnections } = await import("./connections");
   const { listChannelData } = await import("./channel-sync");
-  const scope = await groupScope(me);
   const range = resolveRange(q);
-  const visible = new Set(scope.groups.filter((g) => scope.active === "all" || g.id === scope.active).map((g) => g.id));
+  const visible = (await viewScope(me, q.group)).ids;
   const conns = (await listConnections()).filter(
     (c) => (c.platform === "facebook" || c.platform === "instagram") && c.groups.some((g) => visible.has(g)) && (!range.platform || c.platform === range.platform),
   );

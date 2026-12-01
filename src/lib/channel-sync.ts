@@ -122,6 +122,7 @@ export async function syncChannel(c: Connection) {
 
 /** Refreshes accounts whose numbers are older than 6 hours (or never fetched). */
 export async function syncChannels(force = false) {
+  await (await import("./connections")).repairConnections().catch(() => undefined);
   for (const c of await listConnections()) {
     if (c.platform !== "facebook" && c.platform !== "instagram") continue;
     if (!force && c.statsAt && (c.statsDays ?? 0) >= FIRST_DAYS && Date.now() - Date.parse(c.statsAt) < EVERY_MS) continue;

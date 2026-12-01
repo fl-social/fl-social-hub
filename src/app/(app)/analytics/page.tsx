@@ -1,5 +1,7 @@
 import { Eye, Heart, Users, TrendingUp } from "lucide-react";
 import { requireMember } from "@/lib/session";
+import { groupScope } from "@/lib/groups";
+import Link from "next/link";
 import { analyticsFor, channelAnalytics, pctChange, rangeParams } from "@/lib/analytics";
 import { geminiConfigured } from "@/lib/gemini";
 import { PLATFORMS, platformById } from "@/lib/platforms";
@@ -27,11 +29,17 @@ function Delta({ now, was }: { now: number; was: number }) {
 export default async function AnalyticsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string; to?: string; range?: string; platform?: string; cmp?: string; cfrom?: string; cto?: string }>;
+  searchParams: Promise<{ from?: string; to?: string; range?: string; platform?: string; cmp?: string; cfrom?: string; cto?: string; group?: string }>;
 }) {
   const me = await requireMember();
   const q = await searchParams;
-  const [a, ch] = await Promise.all([analyticsFor(me, q), channelAnalytics(me, q)]);
+  const [a, ch, scope] = await Promise.all([analyticsFor(me, q), channelAnalytics(me, q), groupScope(me)]);
+  const showGroups = scope.active === "all" && scope.groups.length > 1;
+  const groupHref = (id?: string) => {
+    const p = new URLSearchParams(rangeParams(a.range));
+    if (id) p.set("group", id); else p.delete("group");
+    return `/analytics?${p}`;
+  };
   const fmtN = (n: number, signed = false) => `${signed && n > 0 ? "+" : ""}${n >= 10000 ? `${Math.round(n / 100) / 10}k` : n.toLocaleString("en-GB")}`;
   const { totals, range } = a;
   const platformName = range.platform ? platformById(range.platform)?.name : undefined;
@@ -74,6 +82,20 @@ export default async function AnalyticsPage({
         doodle="chart"
         subtitle={`${range.label}${c ? ` vs ${c.label}` : ""}${platformName ? ` · ${platformName}` : ""}${a.groupName !== "All groups" ? ` · ${a.groupName}` : ""}`}
       />
+
+      {showGroups && (
+        <nav aria-label="Profile group" className="mb-4 flex flex-wrap items-center gap-2">
+          <span className="mr-1 text-xs font-semibold uppercase tracking-wide text-muted">Profile group</span>
+          <Link href={groupHref()} aria-current={!a.range.group ? "page" : undefined}
+            className={`pill border py-1.5 transition ${!a.range.group ? "border-accent bg-accent text-accent-ink" : "border-line bg-surface hover:-translate-y-0.5"}`}>All groups</Link>
+          {scope.groups.map((g) => (
+            <Link key={g.id} href={groupHref(g.id)} aria-current={a.range.group === g.id ? "page" : undefined}
+              className={`pill border py-1.5 transition ${a.range.group === g.id ? "border-accent bg-accent text-accent-ink" : "border-line bg-surface hover:-translate-y-0.5"}`}>
+              <span className="h-2.5 w-2.5 rounded-full" style={{ background: g.color }} /> {g.name}
+            </Link>
+          ))}
+        </nav>
+      )}
 
       <AnalyticsFilters
         platforms={PLATFORMS.map((p) => ({ id: p.id, name: p.name }))}
@@ -183,7 +205,7 @@ export default async function AnalyticsPage({
         </section>
       </div>
 
-      <div className="mb-8 grid gap-6 lg:grid-cols-[1fr_1.15fr]">
+      <div className="mb-8 grid items-start gap-6 lg:grid-cols-[1.6fr_1fr]">
         <div className="space-y-6">
           <section className="card p-6 animate-rise">
             <h2 className="text-xl font-extrabold">Where posts are</h2>
@@ -229,13 +251,13 @@ export default async function AnalyticsPage({
             <ZazaAvatar size={44} />
             <div>
               <h2 className="text-lg font-extrabold leading-tight">Ask Zaza about these numbers</h2>
-              <p className="text-xs text-muted">She sees exactly what&apos;s on this page: {range.label}{c ? ` vs ${c.label}` : ""}{platformName ? `, ${platformName}` : ""}.</p>
+              <p className="text-xs text-muted">She sees exactly what&apos;s on this page: {range.label}{c ? ` vs ${c.label}` : ""}{platformName ? `, ${platformName}` : ""}{a.groupName !== "All groups" ? `, ${a.groupName}` : ""}.</p>
             </div>
           </div>
           <ZazaChat
             compact
             enabled={geminiConfigured()}
-            heightClass="h-[26rem]"
+            heightClass="h-[19rem]"
             storageKey="zaza-analytics"
             context={{ kind: "analytics", ...rangeParams(range) }}
             intro="Ask me what's working, what changed, or what to try next."

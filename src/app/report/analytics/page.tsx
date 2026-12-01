@@ -43,7 +43,7 @@ function SlideTitle({ kicker, title }: { kicker: string; title: string }) {
 export default async function AnalyticsReport({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string; to?: string; range?: string; platform?: string; cmp?: string; cfrom?: string; cto?: string }>;
+  searchParams: Promise<{ from?: string; to?: string; range?: string; platform?: string; cmp?: string; cfrom?: string; cto?: string; group?: string }>;
 }) {
   const me = await requireMember();
   const q = await searchParams;
