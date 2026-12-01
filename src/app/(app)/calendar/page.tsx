@@ -12,6 +12,10 @@ import { CalendarFilters } from "@/components/calendar-filters";
 import { CAL_KINDS } from "@/lib/calendar-kinds";
 import { PLAN_PLATFORMS } from "@/lib/platforms";
 import type { Campaign, PlanItem, Post } from "@/lib/types";
+import { listConnections } from "@/lib/connections";
+import { listChannelData, type ChannelPost } from "@/lib/channel-sync";
+import { platformById } from "@/lib/platforms";
+import { ExternalLink, Eye, Heart, MessageCircle, Repeat2, Users, X } from "lucide-react";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -36,6 +40,8 @@ type Entry = {
   campaign?: Campaign;
   groupColor?: string;
   groupName?: string;
+  /** Published directly on the platform (not through FL Social Hub): opens a preview. */
+  native?: boolean;
 };
 
 const postKind = (p: Post): Kind =>
@@ -44,10 +50,10 @@ const postKind = (p: Post): Kind =>
 export default async function CalendarPage({
   searchParams,
 }: {
-  searchParams: Promise<{ m?: string; show?: string; platform?: string; campaign?: string; mine?: string }>;
+  searchParams: Promise<{ m?: string; show?: string; platform?: string; campaign?: string; mine?: string; post?: string }>;
 }) {
   const me = await requireMember();
-  const { m, show, platform: fPlatform, campaign: fCampaign, mine } = await searchParams;
+  const { m, show, platform: fPlatform, campaign: fCampaign, mine, post: openPost } = await searchParams;
   // Filter views (see CalendarFilters): which kinds are visible, plus platform / campaign / "only mine".
   const shown = new Set(show === undefined ? CAL_KINDS.map((k) => k.id) : show === "none" ? [] : show.split(","));
   const onlyMine = mine === "1";
@@ -106,6 +112,34 @@ export default async function CalendarPage({
       groupColor: scope.groupOf(i).color, groupName: scope.groupOf(i).name,
     });
   }
+  // Posts the connected accounts published themselves (including ones posted natively on the platform).
+  const [conns, channel] = await Promise.all([listConnections(), listChannelData()]);
+  const appUrls = new Set(posts.flatMap((p) => p.targets.map((t) => t.postedUrl).filter(Boolean)));
+  const nativeById = new Map<string, ChannelPost & { platform: string; account: string; accountUrl?: string; groupColor?: string; groupName?: string }>();
+  if (shown.has("published") && !onlyMine && !fCampaign) {
+    for (const doc of channel.posts) {
+      const c = conns.find((x) => x.id === doc.conn);
+      if (!c || (fPlatform && c.platform !== fPlatform)) continue;
+      const gid = c.groups.find((g) => scope.inScope({ groupId: g }));
+      if (!gid) continue;
+      const g = scope.groups.find((x) => x.id === gid);
+      for (const cp of doc.posts) {
+        if (cp.permalink && appUrls.has(cp.permalink)) continue; // already shown as the FL Social Hub post
+        const id = `${c.id}|${cp.id}`;
+        nativeById.set(id, { ...cp, platform: c.platform, account: c.name, accountUrl: c.url, groupColor: g?.color, groupName: g?.name });
+        const d = new Date(cp.date);
+        push(key(d), {
+          id, href: `?${new URLSearchParams({ ...(m ? { m } : { m: ym(first) }), ...(show ? { show } : {}), ...(fPlatform ? { platform: fPlatform } : {}), post: id })}`,
+          title: (cp.caption.split("\n")[0] || (cp.type ? cp.type[0].toUpperCase() + cp.type.slice(1) : "Post")).slice(0, 80),
+          kind: "published", native: true, time: d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }),
+          platforms: [c.platform], groupColor: g?.color, groupName: g?.name,
+        });
+      }
+    }
+  }
+  const preview = openPost ? nativeById.get(openPost) : undefined;
+  const closeHref = `?${new URLSearchParams({ m: m ?? ym(first), ...(show ? { show } : {}), ...(fPlatform ? { platform: fPlatform } : {}) })}`;
+
   for (const list of byDay.values()) list.sort((a, b) => (a.time ?? "99").localeCompare(b.time ?? "99"));
 
   const unscheduled = posts.filter((p) => !p.scheduledAt && p.status !== "published");
@@ -134,7 +168,8 @@ export default async function CalendarPage({
     return (
       <Link
         href={e.href}
-        title={`${k.label}${e.campaign ? ` · ${e.campaign.name}` : ""}: ${e.title}`}
+        scroll={e.native ? false : undefined}
+        title={`${e.native ? `Published on ${platformById(e.platforms[0])?.name}` : k.label}${e.campaign ? ` · ${e.campaign.name}` : ""}: ${e.title}`}
         className={`relative block overflow-hidden rounded-xl px-2 py-1.5 text-xs transition hover:-translate-y-0.5 hover:shadow-soft ${k.cls}`}
         style={{ ...tint, ...(e.campaign && e.kind !== "plan" ? { boxShadow: `inset 4px 0 0 ${e.campaign.color}` } : {}) }}
       >
@@ -222,6 +257,52 @@ export default async function CalendarPage({
         ))}
         {!cells.some((d) => d && hasAnything(d)) && <li className="card p-6 text-center text-sm text-muted">Nothing planned or scheduled this month.</li>}
       </ul>
+
+      {preview && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4 animate-pop" role="dialog" aria-modal="true" aria-label="Post preview">
+          <Link href={closeHref} scroll={false} aria-label="Close" className="absolute inset-0 cursor-default" />
+          <div className="card relative max-h-[90dvh] w-full max-w-md overflow-y-auto p-0">
+            <div className="flex items-center gap-2 border-b border-line px-4 py-3">
+              <PlatformIcon id={preview.platform} size={18} />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm font-bold">{preview.account}</div>
+                <div className="text-xs text-muted">
+                  {new Date(preview.date).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                  {preview.type ? ` · ${preview.type}` : ""}{showGroups && preview.groupName ? ` · ${preview.groupName}` : ""}
+                </div>
+              </div>
+              <Link href={closeHref} scroll={false} aria-label="Close preview" className="grid h-8 w-8 place-items-center rounded-full hover:bg-surface-2"><X className="h-4 w-4" /></Link>
+            </div>
+            {preview.image && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={preview.image} alt="" referrerPolicy="no-referrer" className="max-h-96 w-full bg-surface-2 object-contain" />
+            )}
+            {preview.caption && <p className="whitespace-pre-wrap px-4 pt-3 text-sm">{preview.caption}{preview.caption.length >= 280 ? "…" : ""}</p>}
+            <dl className="grid grid-cols-3 gap-2 p-4 text-center">
+              {[
+                { l: "Likes", v: preview.likes, i: Heart },
+                { l: "Comments", v: preview.comments, i: MessageCircle },
+                { l: "Shares", v: preview.shares, i: Repeat2 },
+                ...(preview.views !== undefined ? [{ l: "Views", v: preview.views, i: Eye }] : []),
+                ...(preview.reach !== undefined ? [{ l: "Reached", v: preview.reach, i: Users }] : []),
+              ].map(({ l, v, i: Icon }) => (
+                <div key={l} className="rounded-2xl bg-surface-2 p-2">
+                  <Icon className="mx-auto h-4 w-4 text-accent" />
+                  <dd className="font-display text-lg font-extrabold tabular-nums">{v.toLocaleString("en-GB")}</dd>
+                  <dt className="text-[11px] text-muted">{l}</dt>
+                </div>
+              ))}
+            </dl>
+            {preview.permalink && (
+              <div className="px-4 pb-4">
+                <a href={preview.permalink} target="_blank" rel="noreferrer" className="btn-primary w-full justify-center">
+                  View post on {platformById(preview.platform)?.name} <ExternalLink className="h-4 w-4" />
+                </a>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {unscheduled.length > 0 && (
         <section className="mt-8">
