@@ -12,6 +12,8 @@ import { Burst, Empty, Flower, PlatformChip, PlatformIcon, Sparkle, StatusPill, 
 import { channelAnalytics } from "@/lib/analytics";
 import { listInbox } from "@/lib/inbox";
 import { WeekSummary } from "@/components/week-summary";
+import { HighlightCard } from "@/components/highlight-card";
+import { buildHighlights } from "@/lib/highlights";
 
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ denied?: string }> }) {
   const me = await requireMember();
@@ -23,6 +25,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     listPosts(), recentActivity(8), listMembers(), listEvents(),
     channelAnalytics(me, { from: weekFrom, to: iso(new Date()) }), listInbox(),
   ]);
+  const highlights = await buildHighlights(me);
   const groupName = scope.active === "all" ? "All groups" : scope.groups.find((g) => g.id === scope.active)?.name ?? "";
   const weekAgo = Date.now() - 7 * 86_400_000, twoWeeksAgo = Date.now() - 14 * 86_400_000;
   const inboxScoped = inboxAll.filter((m) => scope.inScope(m) && !m.sample);
@@ -87,6 +90,9 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <p className="relative mt-5 text-center text-sm font-medium">{PLATFORMS.length} channels, one team, one hub.</p>
         </div>
       </section>
+
+      {/* Highlight of the week: changes every day */}
+      <HighlightCard items={highlights.items} start={highlights.start} />
 
       {/* This week across the connected accounts */}
       <WeekSummary ch={week} groupName={groupName} inbox={inboxWeek} scheduled={upcoming.length} awaiting={posts.filter((p) => p.status === "pending_approval").length} />

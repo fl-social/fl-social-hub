@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight, Eye, Heart, Inbox, Send, UserPlus } from "lucide-react";
+import { Eye, Heart, Inbox, Send, UserPlus } from "lucide-react";
 import { pctChange, type ChannelAnalytics } from "@/lib/analytics";
 import { platformById } from "@/lib/platforms";
 import { PlatformIcon, Sparkle } from "./ui";
@@ -38,14 +38,13 @@ export function WeekSummary({ ch, groupName, inbox, scheduled, awaiting }: {
       wasEngagement: accs.every((a) => a.was?.engagement !== undefined) ? sum((a) => a.was?.engagement) : undefined,
     };
   }).sort((a, b) => (b.engagement ?? 0) - (a.engagement ?? 0));
-  const best = ch.topPosts[0];
 
   return (
-    <section className="relative mb-10 overflow-hidden rounded-[2rem] bg-lime px-5 py-6 text-lime-ink animate-rise sm:px-7">
+    <section className="relative mb-10 overflow-hidden rounded-[2rem] bg-lime px-5 py-5 text-lime-ink animate-rise sm:px-7">
       <Sparkle className="absolute right-6 top-6 h-6 w-6 animate-twinkle text-accent" />
       <div className="mb-5 flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h2 className="text-2xl font-extrabold">This week across your channels</h2>
+          <h2 className="text-xl font-extrabold">This week in numbers</h2>
           <p className="text-sm opacity-80">Last 7 days{groupName !== "All groups" ? ` · ${groupName}` : " · all profile groups"}, compared with the 7 days before.</p>
         </div>
         <div className="flex flex-wrap gap-2 text-xs font-semibold">
@@ -62,46 +61,25 @@ export function WeekSummary({ ch, groupName, inbox, scheduled, awaiting }: {
         <>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {tiles.map((t) => (
-              <Link key={t.label} href={t.href} className="group rounded-2xl bg-surface/70 p-4 text-ink transition hover:-translate-y-0.5 hover:bg-surface">
+              <Link key={t.label} href={t.href} className="group rounded-2xl bg-surface/70 p-3 text-ink transition hover:-translate-y-0.5 hover:bg-surface">
                 <t.icon className="mb-1 h-5 w-5 text-accent group-hover:animate-wiggle" />
-                <div className="font-display text-3xl font-extrabold tabular-nums">{t.now === undefined ? "—" : `${t.label === "New followers" && t.now > 0 ? "+" : ""}${fmt(t.now)}`}</div>
+                <div className="font-display text-2xl font-extrabold tabular-nums">{t.now === undefined ? "—" : `${t.label === "New followers" && t.now > 0 ? "+" : ""}${fmt(t.now)}`}</div>
                 <div className="text-xs font-semibold">{t.label}</div>
                 <div className="mt-0.5">{t.note ? <span className="text-[11px] font-semibold text-accent">{t.note}</span> : <Trend now={t.now} was={t.was} />}</div>
               </Link>
             ))}
           </div>
 
-          <div className="mt-4 grid gap-3 lg:grid-cols-[1.4fr_1fr]">
-            <ul className="space-y-1.5 rounded-2xl bg-surface/70 p-3 text-ink">
-              {platforms.map((p) => (
-                <li key={p.id} className="flex items-center gap-3 rounded-xl px-2 py-1.5 text-sm">
-                  <PlatformIcon id={p.id} size={18} />
-                  <span className="w-24 font-semibold">{platformById(p.id)?.name}</span>
-                  <span className="flex-1 text-xs text-muted">{p.posts} post{p.posts === 1 ? "" : "s"}{p.views !== undefined ? ` · ${fmt(p.views)} views` : ""}</span>
-                  <span className="text-right text-sm font-bold tabular-nums">{p.engagement === undefined ? "—" : fmt(p.engagement)} <Heart className="inline h-3.5 w-3.5 text-accent" /></span>
-                  <span className="w-20 text-right"><Trend now={p.engagement} was={p.wasEngagement} /></span>
-                </li>
-              ))}
-            </ul>
-
-            {best ? (
-              <a href={best.permalink ?? "/analytics"} target={best.permalink ? "_blank" : undefined} rel="noreferrer"
-                className="group flex gap-3 rounded-2xl bg-surface/70 p-3 text-ink transition hover:bg-surface">
-                {best.image ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={best.image} alt="" referrerPolicy="no-referrer" className="h-24 w-20 shrink-0 rounded-xl bg-surface-2 object-cover" />
-                ) : <span className="grid h-24 w-20 shrink-0 place-items-center rounded-xl bg-surface-2"><PlatformIcon id={best.platform} size={24} /></span>}
-                <span className="min-w-0 flex-1">
-                  <span className="text-[11px] font-semibold uppercase tracking-wide text-muted">Best post this week</span>
-                  <span className="mt-0.5 line-clamp-2 block text-sm font-semibold">{best.caption || "(no caption)"}</span>
-                  <span className="mt-1 flex items-center gap-1.5 text-xs text-muted"><PlatformIcon id={best.platform} size={12} /> {best.account} · {new Date(best.date).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}</span>
-                  <span className="mt-1 block text-sm font-bold"><Heart className="mr-1 inline h-3.5 w-3.5 text-accent" />{fmt(best.score)}{best.views ? <span className="font-normal text-muted"> · {fmt(best.views)} views</span> : null}</span>
-                </span>
-                <ArrowUpRight className="h-4 w-4 shrink-0 opacity-0 transition group-hover:opacity-100" />
-              </a>
-            ) : (
-              <div className="rounded-2xl bg-surface/70 p-4 text-sm text-muted">Nothing posted on the connected accounts in the last 7 days.</div>
-            )}
+          <div className="mt-3 flex flex-wrap gap-2">
+            {platforms.map((p) => (
+              <Link key={p.id} href={`/analytics?range=7d&platform=${p.id}`} className="flex items-center gap-2 rounded-full bg-surface/70 px-3 py-1.5 text-xs text-ink transition hover:bg-surface">
+                <PlatformIcon id={p.id} size={14} />
+                <span className="font-semibold">{platformById(p.id)?.name}</span>
+                <span className="text-muted">{p.posts} post{p.posts === 1 ? "" : "s"}{p.views !== undefined ? ` · ${fmt(p.views)} views` : ""}</span>
+                {p.engagement !== undefined && <span className="font-bold tabular-nums">{fmt(p.engagement)} <Heart className="inline h-3 w-3 text-accent" /></span>}
+                <Trend now={p.engagement} was={p.wasEngagement} />
+              </Link>
+            ))}
           </div>
         </>
       )}
