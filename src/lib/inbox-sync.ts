@@ -12,6 +12,8 @@ import type { InboxMessage } from "./types";
  * Each message gets a fixed id, and is only ever created once, so read/flag/assign state is never lost.
  */
 const FIRST_SYNC_DAYS = 14;
+const NAMES_SINCE = "2026-12-01T11:00:00Z";
+const GENERIC = /^(Facebook|Messenger|Instagram) user$/;
 const OVERLAP_MS = 60 * 60_000;
 
 type Found = Omit<InboxMessage, "id" | "read" | "flagged" | "groupId"> & { externalId: string };
@@ -108,7 +110,9 @@ export async function syncInbox() {
   const created: InboxMessage[] = [];
   for (const c of conns) {
     const started = Date.now();
-    const since = c.syncedAt ? Date.parse(c.syncedAt) - OVERLAP_MS : Date.now() - FIRST_SYNC_DAYS * 86400_000;
+    // A full 14-day look once more after names became available (NAMES_SINCE), so earlier messages get them too.
+    const full = !c.syncedAt || !c.fullSyncAt || c.fullSyncAt < NAMES_SINCE;
+    const since = full ? Date.now() - FIRST_SYNC_DAYS * 86400_000 : Date.parse(c.syncedAt!) - OVERLAP_MS;
     let syncError: string | undefined;
     try {
       const found = c.platform === "facebook" ? await facebookPage(c, since) : await instagram(c, since);
@@ -116,12 +120,17 @@ export async function syncInbox() {
         const { externalId, ...rest } = f;
         const msg: InboxMessage = { ...rest, id: docId(c, f.kind, externalId), groupId: c.groups[0], read: false, flagged: false };
         if (await store.create("inbox", msg.id, msg)) created.push(msg);
+        else if (!GENERIC.test(msg.author.name)) {
+          // Fill in a name Meta didn't share the first time (keeps read/flag/assign state).
+          const prev = await store.get<InboxMessage>("inbox", msg.id);
+          if (prev && GENERIC.test(prev.author.name)) await store.put("inbox", msg.id, { ...prev, author: msg.author });
+        }
       }
     } catch (e) {
       syncError = (e as Error).message.slice(0, 300);
       console.error(`[inbox-sync] ${c.id}`, syncError);
     }
-    await saveConnection({ ...c, syncedAt: syncError ? c.syncedAt : new Date(started).toISOString(), syncError });
+    await saveConnection({ ...c, syncedAt: syncError ? c.syncedAt : new Date(started).toISOString(), fullSyncAt: full && !syncError ? new Date(started).toISOString() : c.fullSyncAt, syncError });
   }
   if (created.length && (await getInboxSettings()).autoGroup) await classifyMessages(created).catch((e) => console.error("[inbox-sync] sort failed", e));
   return { added: created.length, checkedAt: nowIso() };

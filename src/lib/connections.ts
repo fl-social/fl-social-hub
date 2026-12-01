@@ -29,6 +29,7 @@ export interface Connection {
   via?: "facebook" | "instagram";
   /** Inbox: last successful check for new comments/messages, and the last problem doing so. */
   syncedAt?: string;
+  fullSyncAt?: string;
   syncError?: string;
   /** Analytics: last time its numbers were fetched, and the last problem doing so. */
   statsAt?: string;
