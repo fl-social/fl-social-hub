@@ -7,11 +7,13 @@ import { PLATFORMS } from "@/lib/platforms";
 import { ROLES } from "@/lib/types";
 import { PageHeader, PlatformIcon, fmtDate } from "@/components/ui";
 import { listGroups } from "@/lib/groups";
-import { inviteMember, removeMemberAction, updateMember } from "../../actions";
+import { inviteMember, removeMemberAction, resendInviteAction, updateMember } from "../../actions";
+import { mailerSettings } from "@/lib/mailer";
 
-export default async function TeamPage() {
+export default async function TeamPage({ searchParams }: { searchParams: Promise<{ invite?: string; to?: string }> }) {
   const me = await requireMember();
-  const [members, groups] = await Promise.all([listMembers(), listGroups()]);
+  const q = await searchParams;
+  const [members, groups, mailer] = await Promise.all([listMembers(), listGroups(), mailerSettings()]);
   const admin = can.manageTeam(me);
 
   return (
@@ -20,6 +22,14 @@ export default async function TeamPage() {
         title="Team" doodle="team"
         subtitle={admin ? "Invite people by email and choose what they can do." : "People with access to FL Social Hub."}
       />
+
+      {q.invite && q.to && (
+        <p role="status" className={`mb-4 rounded-2xl px-4 py-2.5 text-sm ${q.invite === "sent" ? "bg-ok-soft text-ok" : "bg-warn-soft text-warn"}`}>
+          {q.invite === "sent"
+            ? `Invitation emailed to ${q.to}.`
+            : `${q.to} can now sign in, but the invitation email couldn't be sent${mailer.refreshToken ? "" : " because no email sender is connected (Settings → Email notifications)"}. Let them know to sign in at ${process.env.APP_URL ?? "the FL Social Hub address"} with that Google account.`}
+        </p>
+      )}
 
       {admin && (
         <form action={inviteMember} className="card mb-6 grid gap-3 p-4 sm:grid-cols-[1fr_180px_auto] sm:items-end">
@@ -35,7 +45,8 @@ export default async function TeamPage() {
           </div>
           <button className="btn-primary">Invite</button>
           <p className="text-xs text-muted sm:col-span-3">
-            They sign in with Google using this exact email. Nothing is sent automatically, so let them know the link.
+            They get an invitation email{mailer.refreshToken ? ` from ${mailer.email}` : ""} and sign in with Google using this exact email.
+            {!mailer.refreshToken && " Connect an email sender in Settings so invitations can be emailed."}
           </p>
         </form>
       )}
@@ -106,10 +117,18 @@ export default async function TeamPage() {
                   </div>
                 </form>
                 {m.id !== me.id && (
-                  <form action={removeMemberAction} className="mt-2">
-                    <input type="hidden" name="id" value={m.id} />
-                    <button className="text-xs text-accent hover:underline">Remove {m.email}</button>
-                  </form>
+                  <div className="mt-2 flex flex-wrap gap-4">
+                    {!m.lastSeenAt && (
+                      <form action={resendInviteAction}>
+                        <input type="hidden" name="id" value={m.id} />
+                        <button className="text-xs font-semibold text-accent hover:underline">Resend invitation email</button>
+                      </form>
+                    )}
+                    <form action={removeMemberAction}>
+                      <input type="hidden" name="id" value={m.id} />
+                      <button className="text-xs text-accent hover:underline">Remove {m.email}</button>
+                    </form>
+                  </div>
                 )}
               </div>
             )}

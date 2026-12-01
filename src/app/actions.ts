@@ -3,6 +3,7 @@
 import { after } from "next/server";
 import { publishPost } from "@/lib/publisher";
 import { displayName } from "@/lib/member-name";
+import { sendMail } from "@/lib/mailer";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -50,7 +51,39 @@ export async function inviteMember(formData: FormData) {
   };
   await saveMember(m);
   await logActivity(me.id, "invited", email, role);
+  const sent = await sendInvite(m, me).catch(() => false);
   revalidatePath("/team");
+  redirect(`/team?invite=${sent ? "sent" : "unsent"}&to=${encodeURIComponent(email)}`);
+}
+
+const ROLE_WORDS: Record<string, string> = {
+  admin: "an admin (you can manage the team, settings and connections)",
+  publisher: "a publisher (you can approve and publish posts)",
+  creator: "a creator (you can plan and draft posts)",
+  viewer: "a viewer (you can see plans, posts and analytics)",
+};
+
+/** Email a new teammate their invitation (sent from the church's connected Gmail). */
+async function sendInvite(m: Member, by: Member) {
+  return sendMail(
+    m.email,
+    "You're invited to FL Social Hub",
+    `${displayName(by)} added you to FL Social Hub, First Love Church's social media workspace, as ${ROLE_WORDS[m.role] ?? m.role}.\n\n` +
+      `Sign in with your Google account ${m.email} to get started. You'll find the content calendar, the planner, the shared inbox and analytics for the church's channels.`,
+    "/login",
+    { button: "Sign in to FL Social Hub", footer: "You're getting this because someone on First Love Church's media team invited you. If you weren't expecting it, you can ignore this email." },
+  );
+}
+
+/** Team page: send the invitation email again. */
+export async function resendInviteAction(formData: FormData) {
+  const me = await requireMember();
+  if (!can.manageTeam(me)) throw new Error("Only admins can invite people.");
+  const m = await findMember(String(formData.get("id") ?? ""));
+  if (!m) throw new Error("That person isn't on the team.");
+  const sent = await sendInvite(m, me).catch(() => false);
+  await logActivity(me.id, "resent invitation to", m.email);
+  redirect(`/team?invite=${sent ? "sent" : "unsent"}&to=${encodeURIComponent(m.email)}`);
 }
 
 export async function updateMember(formData: FormData) {

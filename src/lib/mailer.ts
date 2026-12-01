@@ -73,7 +73,7 @@ const b64url = (s: string) => Buffer.from(s, "utf8").toString("base64").replace(
 const encodeHeader = (s: string) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s, "utf8").toString("base64")}?=`);
 
 /** Sends one branded notification email. Returns false (without throwing) when email isn't set up or fails. */
-export async function sendMail(to: string, subject: string, text: string, link?: string): Promise<boolean> {
+export async function sendMail(to: string, subject: string, text: string, link?: string, opts: { button?: string; footer?: string } = {}): Promise<boolean> {
   const token = await accessToken();
   if (!token) return false;
   const url = link ? `${appUrl()}${link}` : appUrl();
@@ -83,9 +83,9 @@ export async function sendMail(to: string, subject: string, text: string, link?:
   <div style="background:#ffffff;border:1px solid #e6ddf3;border-radius:20px;padding:22px">
     <div style="font-size:18px;font-weight:700;margin-bottom:8px">${esc(subject)}</div>
     <div style="font-size:14px;line-height:1.55;color:#4a4560;white-space:pre-line">${esc(text)}</div>
-    <a href="${esc(url)}" style="display:inline-block;margin-top:18px;background:#6c63ff;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:11px 18px;border-radius:999px">Open in FL Social Hub</a>
+    <a href="${esc(url)}" style="display:inline-block;margin-top:18px;background:#6c63ff;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:11px 18px;border-radius:999px">${esc(opts.button ?? "Open in FL Social Hub")}</a>
   </div>
-  <div style="font-size:11px;color:#6b6585;margin-top:14px">You're getting this because of your notification settings in FL Social Hub. Change them under My settings.</div>
+  <div style="font-size:11px;color:#6b6585;margin-top:14px">${esc(opts.footer ?? "You're getting this because of your notification settings in FL Social Hub. Change them under My settings.")}</div>
 </div></body></html>`;
   const raw = [
     `To: ${to}`,
