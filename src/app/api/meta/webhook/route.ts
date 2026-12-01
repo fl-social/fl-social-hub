@@ -13,9 +13,15 @@ export async function GET(req: NextRequest) {
 /** New comments and DMs, signed by Meta. */
 export async function POST(req: NextRequest) {
   const raw = await req.text();
-  if (!signatureOk(raw, req.headers.get("x-hub-signature-256"))) return NextResponse.json({ error: "Bad signature" }, { status: 401 });
+  if (!signatureOk(raw, req.headers.get("x-hub-signature-256"))) {
+    console.warn("[meta-webhook] rejected: bad signature");
+    return NextResponse.json({ error: "Bad signature" }, { status: 401 });
+  }
   try {
-    const added = await handleWebhook(JSON.parse(raw));
+    const body = JSON.parse(raw);
+    const added = await handleWebhook(body);
+    // Delivery summary only (no message text) so problems can be traced in the logs.
+    console.log(`[meta-webhook] ${body.object} entries=${body.entry?.length ?? 0} fields=${(body.entry ?? []).flatMap((e: { changes?: { field: string }[]; messaging?: unknown[] }) => [...(e.changes ?? []).map((c) => c.field), ...(e.messaging?.length ? ["messaging"] : [])]).join(",")} added=${added}`);
     return NextResponse.json({ ok: true, added });
   } catch (e) {
     console.error("[meta-webhook]", e);
