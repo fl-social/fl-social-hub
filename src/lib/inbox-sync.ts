@@ -27,12 +27,14 @@ type Msg = { id: string; message?: string; created_time?: string; from?: { id?: 
 
 async function facebookPage(c: Connection, since: number): Promise<Found[]> {
   const out: Found[] = [];
-  const posts = await graph<{ data: { id: string; message?: string; permalink_url?: string; comments?: { data: Comment[] } }[] }>(
+  const posts = await graph<{ data: { id: string; message?: string; permalink_url?: string; comments?: { summary?: { total_count?: number } } }[] }>(
     `${c.externalId}/published_posts`,
-    { access_token: c.token, limit: "15", fields: "id,message,permalink_url,comments.order(reverse_chronological).limit(50){id,message,created_time,from,permalink_url}" },
+    { access_token: c.token, limit: "20", fields: "id,message,permalink_url,comments.summary(true).limit(0)" },
   );
-  for (const p of posts.data ?? []) {
-    for (const cm of p.comments?.data ?? []) {
+  for (const p of (posts.data ?? []).filter((p) => (p.comments?.summary?.total_count ?? 1) > 0).slice(0, 12)) {
+    const comments = await graph<{ data: Comment[] }>(`${p.id}/comments`, { access_token: c.token, limit: "50", order: "reverse_chronological", fields: "id,message,created_time,from,permalink_url" })
+      .catch(() => ({ data: [] as Comment[] }));
+    for (const cm of comments.data ?? []) {
       if (!after(cm.created_time, since) || cm.from?.id === c.externalId || !cm.message) continue;
       out.push({
         externalId: cm.id, platform: "facebook", kind: "comment", author: { name: cm.from?.name ?? "Facebook user" }, text: cm.message,
@@ -60,13 +62,16 @@ async function instagram(c: Connection, since: number): Promise<Found[]> {
   const out: Found[] = [];
   const B = baseFor(c);
   const me = (c.handle ?? c.name).replace(/^@/, "").toLowerCase();
-  const media = await graph<{ data: { id: string; caption?: string; permalink?: string; comments?: { data: Comment[] } }[] }>(
+  // Posts first, then comments only for recent posts that have any (a busy account is too much in one request).
+  const media = await graph<{ data: { id: string; caption?: string; permalink?: string; timestamp?: string; comments_count?: number }[] }>(
     `${c.externalId}/media`,
-    { access_token: c.token, limit: "15", fields: "id,caption,permalink,comments.limit(50){id,text,timestamp,username,from}" },
+    { access_token: c.token, limit: "20", fields: "id,caption,permalink,timestamp,comments_count" },
     "GET", B,
   );
-  for (const p of media.data ?? []) {
-    for (const cm of p.comments?.data ?? []) {
+  for (const p of (media.data ?? []).filter((p) => (p.comments_count ?? 0) > 0).slice(0, 12)) {
+    const comments = await graph<{ data: Comment[] }>(`${p.id}/comments`, { access_token: c.token, limit: "50", fields: "id,text,timestamp,username,from" }, "GET", B)
+      .catch(() => ({ data: [] as Comment[] }));
+    for (const cm of comments.data ?? []) {
       const who = cm.username ?? cm.from?.username;
       if (!after(cm.timestamp, since) || who?.toLowerCase() === me || !cm.text) continue;
       out.push({
