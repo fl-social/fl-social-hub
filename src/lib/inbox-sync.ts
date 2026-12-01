@@ -194,8 +194,9 @@ export async function replyToMeta(m: InboxMessage, text: string) {
 /** Right after an account is connected: bring in its messages and numbers straight away. */
 export async function firstSync() {
   const { syncChannels } = await import("./channel-sync");
+  // Numbers first: they're quick, and the inbox check can take a while for busy accounts.
+  await syncChannels().catch((e) => console.error("[first-sync] stats", e));
   const { subscribeAccounts } = await import("./meta-webhooks");
   await subscribeAccounts().catch((e) => console.error("[first-sync] webhooks", e));
   await syncInbox().catch((e) => console.error("[first-sync] inbox", e));
-  await syncChannels().catch((e) => console.error("[first-sync] stats", e));
 }
