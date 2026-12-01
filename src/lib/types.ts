@@ -95,6 +95,8 @@ export interface PlatformTarget {
   /** Automated publish state (Phase 2). */
   state?: "pending" | "posted" | "failed";
   error?: string;
+  /** Set when FL Social Hub published it automatically (rather than someone marking it posted). */
+  auto?: boolean;
 }
 
 export interface Post {
@@ -279,4 +281,8 @@ export interface InboxMessage {
   sentiment?: Sentiment;
   /** Example data for trying the inbox locally. Never created in production. */
   sample?: boolean;
+  /** Where it came from on the platform, so a reply can be sent back (Telegram: chat and message ids). */
+  source?: { chatId: string; messageId: number };
+  /** Replies the team sent from FL Social Hub. */
+  replies?: { by: string; text: string; at: string }[];
 }

@@ -36,6 +36,13 @@ export class LocalStore implements Store {
     data[col] = { ...(data[col] ?? {}), [id]: value };
     save(data);
   }
+  async create<T extends object>(col: Collection, id: string, value: T) {
+    const data = load();
+    if (data[col]?.[id]) return false;
+    data[col] = { ...(data[col] ?? {}), [id]: value };
+    save(data);
+    return true;
+  }
   async remove(col: Collection, id: string) {
     const data = load();
     if (data[col]) delete data[col][id];

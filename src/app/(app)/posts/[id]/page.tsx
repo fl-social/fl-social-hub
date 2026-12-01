@@ -12,7 +12,8 @@ import { PLATFORM_SETTINGS } from "@/lib/platform-settings";
 import { Composer } from "@/components/composer";
 import { CopyButton } from "@/components/copy-button";
 import { MediaThumb } from "@/components/media-thumb";
-import { approvePostAction, deletePostAction, markPostedAction, requestChangesAction } from "../../../actions";
+import { approvePostAction, deletePostAction, markPostedAction, requestChangesAction, retryPublishAction } from "../../../actions";
+import { autoPublishes } from "@/lib/publisher";
 
 export default async function PostPage({
   params, searchParams,
@@ -107,7 +108,13 @@ export default async function PostPage({
                     </div>
                     {t.state === "posted" ? (
                       <span className="pill bg-ok-soft text-ok">
-                        Posted {t.postedAt && fmtDate(t.postedAt)} by {names.get(t.postedBy ?? "") ?? t.postedBy}
+                        {t.auto ? "Published automatically" : "Posted"} {t.postedAt && fmtDate(t.postedAt)}{t.auto ? "" : ` by ${names.get(t.postedBy ?? "") ?? t.postedBy}`}
+                      </span>
+                    ) : t.state === "failed" ? (
+                      <span className="pill bg-danger-soft text-danger">Couldn&apos;t publish</span>
+                    ) : autoPublishes(t.platform) ? (
+                      <span className="pill bg-lavender text-lavender-ink">
+                        {post.status === "approved" ? (post.publishMode === "now" ? "Publishing now" : `Publishes automatically${post.scheduledAt ? ` ${fmtDate(post.scheduledAt)}` : ""}`) : "Publishes automatically once approved"}
                       </span>
                     ) : (
                       <span className="pill bg-surface-2 text-muted">Not posted yet</span>
@@ -137,7 +144,19 @@ export default async function PostPage({
                   {t.postedUrl && (
                     <a href={t.postedUrl} target="_blank" rel="noreferrer" className="mb-2 block truncate text-sm text-accent hover:underline">{t.postedUrl}</a>
                   )}
-                  {t.state !== "posted" && can.publishTo(me, t.platform) && (
+                  {t.state === "failed" && (
+                    <div className="mb-3 rounded-2xl bg-danger-soft px-3 py-2 text-sm text-danger">
+                      {t.error}
+                      {can.publishTo(me, t.platform) && (post.status === "approved") && (
+                        <form action={retryPublishAction} className="mt-2">
+                          <input type="hidden" name="id" value={post.id} />
+                          <input type="hidden" name="platform" value={t.platform} />
+                          <button className="btn-primary py-1.5 text-xs">Try again</button>
+                        </form>
+                      )}
+                    </div>
+                  )}
+                  {t.state !== "posted" && can.publishTo(me, t.platform) && (!autoPublishes(t.platform) || t.state === "failed") && (
                     <div className="flex flex-wrap items-center gap-2">
                       {capLabel && <CopyButton text={text} label={`Copy ${capLabel.toLowerCase()}`} />}
                       <form action={markPostedAction} className="flex flex-1 flex-wrap gap-2">

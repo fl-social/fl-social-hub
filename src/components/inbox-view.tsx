@@ -2,9 +2,10 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCheck, ExternalLink, Flag, Layers, Mail, MailOpen, MessageCircle, Sparkles, UserRound } from "lucide-react";
+import { CheckCheck, ExternalLink, Send, Flag, Layers, Mail, MailOpen, MessageCircle, Sparkles, UserRound } from "lucide-react";
 import { PLATFORMS } from "@/lib/platforms";
 import { INBOX_CATEGORIES, SENTIMENTS, type InboxCategory, type InboxMessage, type Sentiment } from "@/lib/types";
+import { replyInboxAction } from "@/app/telegram-actions";
 import { assignMessageAction, loadSampleInboxAction, relabelAction, setAutoGroupAction, setReadAction, sortNowAction, toggleFlagAction } from "@/app/inbox-actions";
 import { Flower, PlatformIcon, Sparkle } from "./ui";
 import { Doodle } from "./doodles";
@@ -168,8 +169,11 @@ export function InboxView({
               </select>
             </label>
             {m.permalink && <a href={m.permalink} target="_blank" rel="noreferrer" className="pill py-1 text-accent hover:bg-accent-soft"><ExternalLink className="h-3.5 w-3.5" /> Open on {PLATFORMS.find((p) => p.id === m.platform)?.name}</a>}
-            <span className="ml-auto text-muted">{canReply ? "Replying from here arrives with the channel connections." : "Ask an admin for reply access."}</span>
+            {!(m.platform === "telegram" && m.source) && <span className="ml-auto text-muted">{canReply ? "Replying from here arrives with the channel connections." : "Ask an admin for reply access."}</span>}
           </div>
+        )}
+        {expanded && m.platform === "telegram" && m.source && (
+          <ReplyBox m={m} canReply={canReply} nameOf={name} />
         )}
       </li>
     );
@@ -317,6 +321,42 @@ export function InboxView({
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Reply through the Telegram bot; earlier replies from the team are shown above the box. */
+function ReplyBox({ m, canReply, nameOf }: { m: InboxMessage; canReply: boolean; nameOf: (id: string) => string | undefined }) {
+  const router = useRouter();
+  const [text, setText] = useState("");
+  const [error, setError] = useState<string>();
+  const [pending, start] = useTransition();
+  const send = () =>
+    start(async () => {
+      setError(undefined);
+      const r = await replyInboxAction(m.id, text);
+      if (r.error) setError(r.error);
+      else { setText(""); router.refresh(); }
+    });
+  return (
+    <div className="space-y-2 border-t border-line px-3 py-3">
+      {(m.replies ?? []).map((r, i) => (
+        <div key={i} className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-accent px-3 py-2 text-sm text-accent-ink">
+          <div className="whitespace-pre-wrap">{r.text}</div>
+          <div className="mt-0.5 text-[11px] opacity-75">{nameOf(r.by)} · {new Date(r.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</div>
+        </div>
+      ))}
+      {canReply ? (
+        <div className="flex items-end gap-2">
+          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} placeholder={`Reply to ${m.author.name} on Telegram`} className="input min-h-0 flex-1 resize-y text-sm"
+            onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && text.trim()) send(); }} />
+          <button type="button" onClick={send} disabled={pending || !text.trim()} className="btn-primary py-2 disabled:opacity-50"><Send className="h-4 w-4" /> {pending ? "Sending…" : "Send"}</button>
+        </div>
+      ) : (
+        <p className="text-xs text-muted">Ask an admin for reply access.</p>
+      )}
+      {error && <p role="alert" className="rounded-2xl bg-danger-soft px-3 py-2 text-xs text-danger">{error}</p>}
+      <p className="text-[11px] text-muted">Sent by the church&apos;s Telegram bot{m.kind === "comment" ? " as a reply in the discussion" : ""}.</p>
     </div>
   );
 }

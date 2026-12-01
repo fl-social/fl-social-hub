@@ -52,4 +52,13 @@ export class FirestoreStore implements Store {
   async remove(col: Collection, id: string) {
     await this.fs.collection(col).doc(id).delete();
   }
+  async create<T extends object>(col: Collection, id: string, data: T) {
+    try {
+      await this.fs.collection(col).doc(id).create(data);
+      return true;
+    } catch (e) {
+      if ((e as { code?: number }).code === 6) return false; // ALREADY_EXISTS
+      throw e;
+    }
+  }
 }

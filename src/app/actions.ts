@@ -1,5 +1,7 @@
 "use server";
 
+import { after } from "next/server";
+import { publishPost } from "@/lib/publisher";
 import { displayName } from "@/lib/member-name";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -191,6 +193,7 @@ export async function savePostAction(_prev: FormState, formData: FormData): Prom
     reviewNote: intent === "submit" ? undefined : existing?.reviewNote,
   };
   await savePost(post);
+  if (post.status === "approved") after(() => publishPost(post.id, { by: me.id }).then(() => undefined));
   // Ask the group's publishers to review when a post is sent for approval.
   if (post.status === "pending_approval" && existing?.status !== "pending_approval") {
     const when = post.publishMode === "now" ? "as soon as it's approved" : post.scheduledAt ? `on ${new Date(post.scheduledAt).toUTCString().slice(0, 22)} (UTC)` : "";
@@ -229,6 +232,7 @@ async function reviewPost(formData: FormData, decision: "approve" | "changes") {
   if (decision === "approve") {
     await savePost({ ...post, status: "approved", approvedBy: me.id, approvedAt: nowIso(), reviewNote: note, updatedAt: nowIso() });
     await logActivity(me.id, "approved", post.title);
+    after(() => publishPost(post.id, { by: me.id }).then(() => undefined));
     await notify("post_reviewed", [post.createdBy], {
       title: `Approved: ${post.title}`,
       body: `${displayName(me)} approved your post.${note ? `\n\nNote: ${note}` : ""}`,
@@ -263,6 +267,18 @@ export async function markPostedAction(formData: FormData) {
   const allDone = targets.filter((t) => platformById(t.platform)).every((t) => t.state === "posted");
   await savePost({ ...post, targets, status: allDone ? "published" : post.status, updatedAt: nowIso() });
   await logActivity(me.id, `marked posted on ${platformById(platform)?.name ?? platform}`, post.title);
+  revalidatePath("/", "layout");
+}
+
+/** Try a failed automatic publish again (after fixing the cause). */
+export async function retryPublishAction(formData: FormData) {
+  const me = await requireMember();
+  const post = await getPost(String(formData.get("id")));
+  if (!post) throw new Error("Post not found.");
+  const platform = String(formData.get("platform"));
+  if (!can.publishTo(me, platform)) throw new Error("You can't publish to this platform.");
+  await assertGroupAccess(me, post);
+  await publishPost(post.id, { retry: true, by: me.id });
   revalidatePath("/", "layout");
 }
 

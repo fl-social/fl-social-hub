@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSetting, listEvents, listMembers, listPlanItems, putSetting } from "@/lib/data";
 import { listGroups } from "@/lib/groups";
 import { notify } from "@/lib/notify";
+import { publishDue } from "@/lib/publisher";
 
 export const maxDuration = 60;
 
@@ -22,9 +23,10 @@ export async function GET(req: NextRequest) {
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const published = await publishDue().catch((e) => { console.error("[cron] publish failed", e); return 0; });
   const today = day(0);
   const last = await getSetting<{ date: string }>("cron-daily");
-  if (last?.date === today) return NextResponse.json({ skipped: "already ran today" });
+  if (last?.date === today) return NextResponse.json({ published, skipped: "already ran today" });
   await putSetting("cron-daily", { date: today });
 
   const [items, events, members, groups] = await Promise.all([listPlanItems(), listEvents(), listMembers(), listGroups()]);
@@ -54,5 +56,5 @@ export async function GET(req: NextRequest) {
     });
     ev++;
   }
-  return NextResponse.json({ ok: true, dueReminders: due, eventReminders: ev });
+  return NextResponse.json({ ok: true, published, dueReminders: due, eventReminders: ev });
 }

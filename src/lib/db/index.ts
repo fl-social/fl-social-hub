@@ -8,6 +8,8 @@ export interface Store {
   list<T>(col: Collection): Promise<T[]>;
   put<T extends object>(col: Collection, id: string, data: T): Promise<void>;
   remove(col: Collection, id: string): Promise<void>;
+  /** Create only if it doesn't exist yet (atomic). Returns false when it already existed. */
+  create<T extends object>(col: Collection, id: string, data: T): Promise<boolean>;
 }
 
 let store: Store | null = null;

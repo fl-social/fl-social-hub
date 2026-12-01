@@ -7,11 +7,16 @@ import { mailerSettings } from "@/lib/mailer";
 import { PLATFORMS } from "@/lib/platforms";
 import { PageHeader, PlatformIcon, fmtDate } from "@/components/ui";
 import { disconnectDriveAction } from "../../actions";
+import { linkTelegramChatAction } from "../../telegram-actions";
+import { telegramConfigured, telegramSettings } from "@/lib/telegram";
+import { listGroups } from "@/lib/groups";
+import { TelegramCheck } from "@/components/telegram-check";
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ drive?: string; mailer?: string }> }) {
   await requireCan((m) => can.manageSettings(m));
   const { drive: driveMsg, mailer: mailerMsg } = await searchParams;
-  const [drive, mailer] = await Promise.all([driveSettings(), mailerSettings()]);
+  const [drive, mailer, telegram, groups] = await Promise.all([driveSettings(), mailerSettings(), telegramSettings(), listGroups()]);
+  const tgOn = telegramConfigured();
 
   return (
     <>
@@ -81,9 +86,65 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </div>
       </section>
 
+      <section className="card mb-6 p-5">
+        <h2 className="flex items-center gap-2 font-semibold"><PlatformIcon id="telegram" size={18} /> Telegram</h2>
+        <p className="mt-1 text-sm text-muted">
+          The church&apos;s bot publishes approved posts to your channels and brings private messages and comments into the Inbox. Free, with no review.
+        </p>
+        {!tgOn ? (
+          <p className="mt-4 rounded-2xl bg-warn-soft px-4 py-2.5 text-sm text-warn">The bot token from @BotFather hasn&apos;t been added to the server yet.</p>
+        ) : (
+          <>
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              {telegram.botUsername ? (
+                <>
+                  <a href={`https://t.me/${telegram.botUsername}`} target="_blank" rel="noreferrer" className="pill bg-ok-soft text-ok">Connected: @{telegram.botUsername}</a>
+                  <span className="text-xs text-muted">checked {fmtDate(telegram.checkedAt)}</span>
+                </>
+              ) : (
+                <span className="pill bg-surface-2 text-muted">Not connected yet</span>
+              )}
+              <TelegramCheck label={telegram.botUsername ? "Check again" : "Connect the bot"} />
+            </div>
+            {telegram.botUsername && (
+              <>
+                <h3 className="mt-5 text-sm font-semibold">Channels and groups</h3>
+                {(telegram.chats ?? []).length === 0 ? (
+                  <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-muted">
+                    <li>In Telegram, open the channel, then Administrators → Add admin, and search for <strong className="text-ink">@{telegram.botUsername}</strong>.</li>
+                    <li>Leave &ldquo;Post messages&rdquo; switched on and save. The channel appears here by itself.</li>
+                    <li>For comments: do the same in the channel&apos;s discussion group.</li>
+                  </ol>
+                ) : (
+                  <ul className="mt-2 space-y-2">
+                    {(telegram.chats ?? []).map((c) => (
+                      <li key={c.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-line p-3 text-sm">
+                        <span className="min-w-0 flex-1">
+                          <span className="font-semibold">{c.title}</span>{" "}
+                          <span className="text-xs text-muted">{c.type === "channel" ? "Channel" : "Discussion group"}{c.username ? ` · @${c.username}` : ""}</span>
+                          {!c.canPost && <span className="mt-1 block text-xs text-danger">The bot isn&apos;t allowed to post here yet. Give it the &ldquo;Post messages&rdquo; admin right.</span>}
+                        </span>
+                        <form action={linkTelegramChatAction} className="flex items-center gap-2">
+                          <input type="hidden" name="chatId" value={c.id} />
+                          <select name="groupId" defaultValue={c.groupId ?? ""} className="input w-auto py-1 text-xs" aria-label={`Profile group for ${c.title}`}>
+                            <option value="">Any group (default)</option>
+                            {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                          </select>
+                          <button className="btn-ghost py-1 text-xs">Save</button>
+                        </form>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
+          </>
+        )}
+      </section>
+
       <section className="card p-5">
         <h2 className="font-semibold">Publishing connections</h2>
-        <p className="mt-1 text-sm text-muted">Automatic publishing, the shared inbox and analytics are the next phase.</p>
+        <p className="mt-1 text-sm text-muted">Telegram publishes automatically. The other channels come next; until then they stay on the &ldquo;Ready to post&rdquo; checklist.</p>
         <ul className="mt-4 grid gap-2 sm:grid-cols-2">
           {PLATFORMS.map((p) => (
             <li key={p.id} className="flex items-start justify-between gap-3 rounded-lg border border-line p-3">
@@ -94,7 +155,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 </div>
                 {p.note && <div className="mt-0.5 text-xs text-muted">{p.note}</div>}
               </div>
-              <span className="pill shrink-0 bg-lavender text-lavender-ink">Coming next</span>
+              {p.id === "telegram" && tgOn && telegram.chats?.some((c) => c.type === "channel") ? (
+                <span className="pill shrink-0 bg-ok-soft text-ok">Connected</span>
+              ) : (
+                <span className="pill shrink-0 bg-lavender text-lavender-ink">Coming next</span>
+              )}
             </li>
           ))}
         </ul>
