@@ -9,12 +9,28 @@ import { can } from "@/lib/permissions";
 import { listEvents, listMembers, listPosts, recentActivity } from "@/lib/data";
 import { PLATFORMS } from "@/lib/platforms";
 import { Burst, Empty, Flower, PlatformChip, PlatformIcon, Sparkle, StatusPill, fmtDate } from "@/components/ui";
+import { channelAnalytics } from "@/lib/analytics";
+import { listInbox } from "@/lib/inbox";
+import { WeekSummary } from "@/components/week-summary";
 
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ denied?: string }> }) {
   const me = await requireMember();
   const { denied } = await searchParams;
   const scope = await groupScope(me);
-  const [allPosts, activity, members, allEvents] = await Promise.all([listPosts(), recentActivity(8), listMembers(), listEvents()]);
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const weekFrom = iso(new Date(Date.now() - 6 * 86_400_000));
+  const [allPosts, activity, members, allEvents, week, inboxAll] = await Promise.all([
+    listPosts(), recentActivity(8), listMembers(), listEvents(),
+    channelAnalytics(me, { from: weekFrom, to: iso(new Date()) }), listInbox(),
+  ]);
+  const groupName = scope.active === "all" ? "All groups" : scope.groups.find((g) => g.id === scope.active)?.name ?? "";
+  const weekAgo = Date.now() - 7 * 86_400_000, twoWeeksAgo = Date.now() - 14 * 86_400_000;
+  const inboxScoped = inboxAll.filter((m) => scope.inScope(m) && !m.sample);
+  const inboxWeek = {
+    now: inboxScoped.filter((m) => Date.parse(m.receivedAt) >= weekAgo).length,
+    was: inboxScoped.filter((m) => { const t = Date.parse(m.receivedAt); return t >= twoWeeksAgo && t < weekAgo; }).length,
+    unread: inboxScoped.filter((m) => !m.read).length,
+  };
   const todayKey = new Date().toISOString().slice(0, 10);
   const nextEvent = allEvents.filter((e) => scope.inScope(e) && (e.endDate ?? e.date) >= todayKey)[0];
   const daysTo = nextEvent ? Math.round((Date.parse(nextEvent.date + "T00:00:00Z") - Date.parse(todayKey + "T00:00:00Z")) / 86_400_000) : 0;
@@ -25,11 +41,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
   const upcoming = posts.filter((p) => p.status !== "published" && p.scheduledAt && p.scheduledAt >= now).slice(0, 5);
   const mine = posts.filter((p) => p.createdBy === me.id && (p.status === "draft" || p.status === "changes_requested"));
-  const stats = [
-    { label: "Scheduled ahead", value: upcoming.length, href: "/calendar" },
-    { label: "Awaiting approval", value: posts.filter((p) => p.status === "pending_approval").length, href: "/approvals" },
-    { label: "Published", value: posts.filter((p) => p.status === "published").length, href: "/analytics" },
-  ];
   const actions = [
     { href: "/posts/new", title: "Create a post", text: "Write once, tailor per platform, send for approval.", icon: PenLine, cls: "bg-lavender text-lavender-ink", deco: <Burst className="absolute -bottom-4 -left-3 h-20 w-20 text-lime animate-spin-slow" />, show: can.createPost(me) },
     { href: "/inbox", title: "Inbox", text: "Comments and messages from every channel in one place.", icon: Inbox, cls: "bg-lime text-lime-ink", deco: <Flower className="absolute -right-4 -bottom-5 h-20 w-20 text-accent/80 animate-spin-slow" />, show: true },
@@ -77,19 +88,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </div>
       </section>
 
-      {/* Stats banner */}
-      <section className="squiggle relative mb-10 overflow-hidden rounded-[2rem] bg-lime px-6 py-7 text-lime-ink animate-rise">
-        <h2 className="mb-5 text-center text-2xl font-extrabold">Your week at a glance</h2>
-        <div className="grid grid-cols-3 gap-2 text-center">
-          {stats.map((s) => (
-            <Link key={s.label} href={s.href} className="group rounded-2xl py-2 transition hover:bg-white/25">
-              <Sparkle className="mx-auto mb-1 h-6 w-6 text-accent group-hover:animate-wiggle" />
-              <div className="font-display text-3xl font-extrabold tabular-nums sm:text-4xl">{s.value}</div>
-              <div className="text-xs font-semibold sm:text-sm">{s.label}</div>
-            </Link>
-          ))}
-        </div>
-      </section>
+      {/* This week across the connected accounts */}
+      <WeekSummary ch={week} groupName={groupName} inbox={inboxWeek} scheduled={upcoming.length} awaiting={posts.filter((p) => p.status === "pending_approval").length} />
 
       {/* Up next event */}
       <section className="mb-10">
