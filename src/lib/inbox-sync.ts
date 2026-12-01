@@ -27,6 +27,18 @@ const title = (s?: string) => (s ?? "").split("\n")[0].trim().slice(0, 80) || "a
 type Comment = { id: string; message?: string; text?: string; created_time?: string; timestamp?: string; from?: { id?: string; name?: string; username?: string }; username?: string; permalink_url?: string };
 type Msg = { id: string; message?: string; created_time?: string; from?: { id?: string; name?: string; username?: string } };
 
+/** Recent conversations, then each one's latest messages separately (busy inboxes are too big in one request). */
+async function recentMessages(path: string, token: string, platform: "messenger" | "instagram", base: string, since: number) {
+  const list = await graph<{ data: { id: string; updated_time?: string }[] }>(path, { access_token: token, platform, limit: "15", fields: "id,updated_time" }, "GET", base);
+  const out: Msg[] = [];
+  for (const cv of (list.data ?? []).filter((x) => !x.updated_time || Date.parse(x.updated_time) > since)) {
+    const msgs = await graph<{ data: Msg[] }>(`${cv.id}/messages`, { access_token: token, limit: "5", fields: "id,message,created_time,from" }, "GET", base)
+      .catch(() => ({ data: [] as Msg[] }));
+    out.push(...(msgs.data ?? []));
+  }
+  return out;
+}
+
 async function facebookPage(c: Connection, since: number, warn: (m: string) => void): Promise<Found[]> {
   const out: Found[] = [];
   const posts = await graph<{ data: { id: string; message?: string; permalink_url?: string; comments?: { summary?: { total_count?: number } } }[] }>(
@@ -45,17 +57,14 @@ async function facebookPage(c: Connection, since: number, warn: (m: string) => v
       });
     }
   }
-  const convos = await graph<{ data: { messages?: { data: Msg[] } }[] }>(`${c.externalId}/conversations`, {
-    access_token: c.token, platform: "messenger", limit: "10", fields: "updated_time,messages.limit(5){id,message,created_time,from}",
-  }).catch((e) => { warn(`Messenger: ${(e as Error).message}`); return { data: [] }; });
-  for (const cv of convos.data ?? []) {
-    for (const m of cv.messages?.data ?? []) {
-      if (!after(m.created_time, since) || m.from?.id === c.externalId || !m.message) continue;
-      out.push({
-        externalId: m.id, platform: "facebook", kind: "message", author: { name: m.from?.name ?? "Messenger user" }, text: m.message,
-        receivedAt: new Date(m.created_time!).toISOString(), ref: { conn: c.id, type: "fb_dm", id: m.id, to: m.from?.id },
-      });
-    }
+  const dms = await recentMessages(`${c.externalId}/conversations`, c.token, "messenger", GRAPH_BASE, since)
+    .catch((e) => { warn(`Messenger: ${(e as Error).message}`); return [] as Msg[]; });
+  for (const m of dms) {
+    if (!after(m.created_time, since) || m.from?.id === c.externalId || !m.message) continue;
+    out.push({
+      externalId: m.id, platform: "facebook", kind: "message", author: { name: m.from?.name ?? "Messenger user" }, text: m.message,
+      receivedAt: new Date(m.created_time!).toISOString(), ref: { conn: c.id, type: "fb_dm", id: m.id, to: m.from?.id },
+    });
   }
   return out;
 }
@@ -86,18 +95,15 @@ async function instagram(c: Connection, since: number, warn: (m: string) => void
   // DMs: through the linked Page (Facebook route) or the account itself (Instagram Login).
   const path = c.via === "instagram" ? "me/conversations" : `${c.parentId}/conversations`;
   if (c.via === "instagram" || c.parentId) {
-    const convos = await graph<{ data: { messages?: { data: Msg[] } }[] }>(path, {
-      access_token: c.token, platform: "instagram", limit: "10", fields: "updated_time,messages.limit(5){id,message,created_time,from}",
-    }, "GET", c.via === "instagram" ? IG_GRAPH : GRAPH_BASE).catch((e) => { warn(`Instagram DMs: ${(e as Error).message}`); return { data: [] }; });
-    for (const cv of convos.data ?? []) {
-      for (const m of cv.messages?.data ?? []) {
-        const who = m.from?.username;
-        if (!after(m.created_time, since) || m.from?.id === c.externalId || who?.toLowerCase() === me || !m.message) continue;
-        out.push({
-          externalId: m.id, platform: "instagram", kind: "message", author: { name: who ? `@${who}` : "Instagram user", handle: who ? `@${who}` : undefined }, text: m.message,
-          receivedAt: new Date(m.created_time!).toISOString(), ref: { conn: c.id, type: "ig_dm", id: m.id, to: m.from?.id },
-        });
-      }
+    const dms = await recentMessages(path, c.token, "instagram", c.via === "instagram" ? IG_GRAPH : GRAPH_BASE, since)
+      .catch((e) => { warn(`Instagram DMs: ${(e as Error).message}`); return [] as Msg[]; });
+    for (const m of dms) {
+      const who = m.from?.username;
+      if (!after(m.created_time, since) || m.from?.id === c.externalId || who?.toLowerCase() === me || !m.message) continue;
+      out.push({
+        externalId: m.id, platform: "instagram", kind: "message", author: { name: who ? `@${who}` : "Instagram user", handle: who ? `@${who}` : undefined }, text: m.message,
+        receivedAt: new Date(m.created_time!).toISOString(), ref: { conn: c.id, type: "ig_dm", id: m.id, to: m.from?.id },
+      });
     }
   }
   return out;
