@@ -4,6 +4,7 @@ import { getPost, listPosts, logActivity, savePost } from "./data";
 import { platformById } from "./platforms";
 import { channelFor, publishTelegram, telegramConfigured } from "./telegram";
 import { metaConfigured, publishFacebook, publishInstagram } from "./meta";
+import { igLoginConfigured } from "./instagram-login";
 import { listConnections } from "./connections";
 import { listGroups } from "./groups";
 import { notify } from "./notify";
@@ -13,7 +14,7 @@ import type { PlatformTarget, Post } from "./types";
 const AUTO: Record<string, { ready: () => boolean; send: typeof publishTelegram }> = {
   telegram: { ready: telegramConfigured, send: publishTelegram },
   facebook: { ready: metaConfigured, send: publishFacebook },
-  instagram: { ready: metaConfigured, send: publishInstagram },
+  instagram: { ready: () => metaConfigured() || igLoginConfigured(), send: publishInstagram },
 };
 
 /**
@@ -25,7 +26,7 @@ export async function autoPlatforms(groupId?: string): Promise<Set<string>> {
   const groups = await listGroups();
   const gid = groupId && groups.some((g) => g.id === groupId) ? groupId : groups.find((g) => g.isDefault)?.id;
   if (telegramConfigured() && (await channelFor({ groupId } as Post))) out.add("telegram");
-  if (metaConfigured()) for (const c of await listConnections()) if (gid && c.groups.includes(gid)) out.add(c.platform);
+  for (const c of await listConnections()) if (gid && c.groups.includes(gid) && AUTO[c.platform]?.ready()) out.add(c.platform);
   return out;
 }
 

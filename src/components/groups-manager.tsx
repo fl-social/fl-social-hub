@@ -15,11 +15,12 @@ import { PRESET_COLORS } from "./planner/shared";
 type Stats = Record<string, { posts: number; plans: number; members: number }>;
 type MetaChoice = { platform: "facebook" | "instagram"; externalId: string; name: string; handle?: string; url: string; picture?: string; parentId?: string };
 
-export function GroupsManager({ groups, stats, connections, metaReady, metaPick }: {
+export function GroupsManager({ groups, stats, connections, metaReady, igReady, metaPick }: {
   groups: ProfileGroup[];
   stats: Stats;
   connections: PublicConnection[];
   metaReady: boolean;
+  igReady: boolean;
   metaPick?: { group: string; accounts: MetaChoice[] };
 }) {
   const router = useRouter();
@@ -90,7 +91,7 @@ export function GroupsManager({ groups, stats, connections, metaReady, metaPick 
                 )}
               </div>
 
-              <Connections group={g} connections={connections.filter((c) => c.groups.includes(g.id))} metaReady={metaReady} onError={setError} />
+              <Connections group={g} connections={connections.filter((c) => c.groups.includes(g.id))} metaReady={metaReady} igReady={igReady} onError={setError} />
 
               {!g.isDefault && (
                 <button
@@ -229,7 +230,7 @@ function GroupDialog({ group, onClose, onSaved }: { group?: ProfileGroup; onClos
 }
 
 /** Accounts this group can publish to automatically, with Connect / Disconnect. */
-function Connections({ group, connections, metaReady, onError }: { group: ProfileGroup; connections: PublicConnection[]; metaReady: boolean; onError: (e?: string) => void }) {
+function Connections({ group, connections, metaReady, igReady, onError }: { group: ProfileGroup; connections: PublicConnection[]; metaReady: boolean; igReady: boolean; onError: (e?: string) => void }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const disconnect = (platform: string, name: string) => {
@@ -245,19 +246,27 @@ function Connections({ group, connections, metaReady, onError }: { group: Profil
             <span className="flex min-w-0 items-center gap-2">
               <PlatformIcon id={c.platform} size={15} />
               <span className="truncate font-medium">{c.name}</span>
+              {c.via === "instagram" && <span className="pill bg-surface-2 py-0 text-[10px] text-muted" title="Connected with Instagram Login, without a Facebook Page">Instagram only</span>}
               {c.error && <span className="pill bg-danger-soft py-0 text-danger" title={c.error}>needs reconnecting</span>}
             </span>
             <button disabled={pending} onClick={() => disconnect(c.platform, c.name)} className="shrink-0 text-xs font-semibold text-muted hover:text-danger">Disconnect</button>
           </li>
         ))}
       </ul>
-      {metaReady ? (
-        <a href={`/api/meta/connect?group=${group.id}`} className="mt-2 inline-flex items-center gap-2 rounded-full bg-[#1877F2] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:brightness-110">
-          <PlatformIcon id="facebook" size={14} /> {connections.some((c) => c.platform === "facebook" || c.platform === "instagram") ? "Change Facebook & Instagram" : "Connect Facebook & Instagram"}
-        </a>
-      ) : (
-        <p className="text-xs text-muted">Facebook &amp; Instagram connect here once the Meta app keys are added.</p>
-      )}
+      <div className="mt-2 flex flex-wrap gap-2">
+        {metaReady && (
+          <a href={`/api/meta/connect?group=${group.id}`} className="inline-flex items-center gap-2 rounded-full bg-[#1877F2] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:brightness-110">
+            <PlatformIcon id="facebook" size={14} mono /> {connections.some((c) => c.platform === "facebook" || (c.platform === "instagram" && c.via !== "instagram")) ? "Change Facebook & Instagram" : "Connect Facebook & Instagram"}
+          </a>
+        )}
+        {igReady && (
+          <a href={`/api/instagram/connect?group=${group.id}`} title="For an Instagram professional account without a Facebook Page"
+            className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#F58529] via-[#DD2A7B] to-[#8134AF] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:brightness-110">
+            <PlatformIcon id="instagram" size={14} mono /> {connections.some((c) => c.platform === "instagram" && c.via === "instagram") ? "Change Instagram" : "Connect Instagram only"}
+          </a>
+        )}
+        {!metaReady && !igReady && <p className="text-xs text-muted">Facebook &amp; Instagram connect here once the Meta app keys are added.</p>}
+      </div>
     </div>
   );
 }

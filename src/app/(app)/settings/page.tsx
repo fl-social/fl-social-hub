@@ -13,6 +13,7 @@ import { listGroups } from "@/lib/groups";
 import { TelegramCheckButton } from "@/components/telegram-check";
 import { listConnections, strip } from "@/lib/connections";
 import { metaConfigured } from "@/lib/meta";
+import { igLoginConfigured } from "@/lib/instagram-login";
 import { checkConnectionsAction } from "../../connection-actions";
 
 const AUTO_READY = ["facebook", "instagram"];
@@ -179,7 +180,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             const accounts = p.id === "telegram"
               ? (tgOn ? (telegram.chats ?? []).filter((c) => c.type === "channel").map((c) => ({ id: c.id, name: c.title, url: c.username ? `https://t.me/${c.username}` : undefined, groups: c.groupId ? [c.groupId] : [], error: c.canPost ? undefined : "The bot can't post here yet.", checkedAt: telegram.checkedAt })) : [])
               : connections.filter((c) => c.platform === p.id);
-            const live = p.id === "telegram" ? tgOn : AUTO_READY.includes(p.id) ? metaOn : false;
+            const live = p.id === "telegram" ? tgOn : p.id === "instagram" ? metaOn || igLoginConfigured() : AUTO_READY.includes(p.id) ? metaOn : false;
             const status = accounts.some((a) => a.error) ? { t: "Needs attention", c: "bg-danger-soft text-danger" }
               : accounts.length ? { t: "Publishing automatically", c: "bg-ok-soft text-ok" }
               : live ? { t: "Ready to connect", c: "bg-warn-soft text-warn" }

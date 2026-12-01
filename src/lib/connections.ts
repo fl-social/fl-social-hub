@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "./db";
-import { listGroups } from "./groups";
+import { getGroup, listGroups, saveGroup } from "./groups";
 
 /**
  * An account FL Social Hub can act on (publish, read messages, read stats), e.g. a Facebook Page or
@@ -25,6 +25,10 @@ export interface Connection {
   /** Last problem using it (e.g. the token was revoked). */
   error?: string;
   checkedAt?: string;
+  /** How it was connected: "facebook" (through a Page, default) or "instagram" (Instagram Login, no Page). */
+  via?: "facebook" | "instagram";
+  /** Instagram Login tokens last 60 days and are renewed automatically before this time. */
+  expiresAt?: string;
 }
 
 /** What the browser may see. */
@@ -42,4 +46,31 @@ export async function connectionFor(platform: string, groupId?: string) {
   const gid = groupId && groups.some((g) => g.id === groupId) ? groupId : groups.find((g) => g.isDefault)?.id;
   const all = (await listConnections()).filter((c) => c.platform === platform);
   return all.find((c) => gid && c.groups.includes(gid));
+}
+
+/** Keeps a group's account list in step with what's connected. */
+export async function syncGroupAccounts(groupId: string) {
+  const g = await getGroup(groupId);
+  if (!g) return;
+  const conns = (await listConnections()).filter((c) => c.groups.includes(groupId));
+  const accounts = g.accounts.map((a) => ({ ...a, connected: conns.some((c) => c.platform === a.platform) || (a.platform === "telegram" ? a.connected : false) }));
+  for (const c of conns) {
+    const i = accounts.findIndex((a) => a.platform === c.platform);
+    const entry = { platform: c.platform, handle: c.handle ?? c.name, url: c.url, connected: true };
+    if (i >= 0) accounts[i] = entry;
+    else accounts.push(entry);
+  }
+  await saveGroup({ ...g, accounts });
+}
+
+/** Makes `conn` the group's account on its platform, unlinking whatever the group used there before. */
+export async function linkToGroup(conn: Omit<Connection, "groups">, groupId: string) {
+  for (const c of (await listConnections()).filter((c) => c.platform === conn.platform && c.groups.includes(groupId) && c.id !== conn.id)) {
+    const groups = c.groups.filter((x) => x !== groupId);
+    if (groups.length) await saveConnection({ ...c, groups });
+    else await removeConnection(c.id);
+  }
+  const prev = await getConnection(conn.id);
+  await saveConnection({ ...conn, groups: [...new Set([...(prev?.groups ?? []), groupId])] });
+  await syncGroupAccounts(groupId);
 }

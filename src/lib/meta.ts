@@ -37,9 +37,13 @@ export class MetaError extends Error {
   constructor(public code: number | undefined, message: string) { super(message); }
 }
 
-async function graph<T>(path: string, params: Record<string, string | undefined> = {}, method: "GET" | "POST" = "GET"): Promise<T> {
+/** Instagram accounts connected with Instagram Login (no Facebook Page) use Instagram's own Graph host. */
+export const IG_GRAPH = `https://graph.instagram.com/${V}`;
+export const baseFor = (c: { via?: string }) => (c.via === "instagram" ? IG_GRAPH : GRAPH);
+
+export async function graph<T>(path: string, params: Record<string, string | undefined> = {}, method: "GET" | "POST" = "GET", base = GRAPH): Promise<T> {
   const body = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined) as [string, string][]);
-  const url = method === "GET" ? `${GRAPH}/${path}?${body}` : `${GRAPH}/${path}`;
+  const url = method === "GET" ? `${base}/${path}?${body}` : `${base}/${path}`;
   const res = await fetch(url, { method, ...(method === "POST" ? { body } : {}), signal: AbortSignal.timeout(50_000) });
   const data = (await res.json().catch(() => ({}))) as T & { error?: { message: string; code?: number; error_user_msg?: string } };
   if (!res.ok || data.error) throw new MetaError(data.error?.code, data.error?.error_user_msg || data.error?.message || `Meta ${res.status}`);
@@ -138,9 +142,9 @@ async function publishFacebookStory(page: Connection, media: MediaItem[]): Promi
 }
 
 /** Waits for Instagram to finish processing a video container. */
-async function ready(container: string, token: string, deadline: number) {
+async function ready(container: string, token: string, deadline: number, base = GRAPH) {
   for (;;) {
-    const s = await graph<{ status_code: string; status?: string }>(container, { access_token: token, fields: "status_code,status" });
+    const s = await graph<{ status_code: string; status?: string }>(container, { access_token: token, fields: "status_code,status" }, "GET", base);
     if (s.status_code === "FINISHED") return;
     if (s.status_code === "ERROR" || s.status_code === "EXPIRED") throw new Error(`Instagram couldn't process the media: ${s.status ?? s.status_code}`);
     if (Date.now() > deadline) throw new Error("Instagram is still processing the video. Press Try again in a minute.");
@@ -152,6 +156,7 @@ async function ready(container: string, token: string, deadline: number) {
 export async function publishInstagram(post: Post, target: PlatformTarget): Promise<{ url?: string }> {
   const ig = await account("instagram", post);
   const t = ig.token;
+  const B = baseFor(ig);
   const text = (target.caption ?? post.caption ?? "").trim();
   const format = String(target.options?.format ?? "post");
   const media = (await loadMedia(post)).filter((m) => kind(m) !== "other");
@@ -164,25 +169,25 @@ export async function publishInstagram(post: Post, target: PlatformTarget): Prom
       access_token: t,
       ...(kind(m) === "video" ? { media_type: format === "story" ? "STORIES" : extra.is_carousel_item ? "VIDEO" : "REELS", video_url: publicMediaUrl(m.id) } : { image_url: publicMediaUrl(m.id, { jpeg: true }), ...(format === "story" ? { media_type: "STORIES" } : {}) }),
       ...extra,
-    }, "POST");
+    }, "POST", B);
 
   let container: string;
   if (format === "story" || media.length === 1) {
     const m = media[0];
     container = (await item(m, format === "story" ? {} : { caption: text, ...(kind(m) === "video" ? { share_to_feed: target.options?.shareToFeed === false ? "false" : "true" } : {}) })).id;
-    if (kind(m) === "video") await ready(container, t, deadline);
+    if (kind(m) === "video") await ready(container, t, deadline, B);
   } else {
     const children: string[] = [];
     for (const m of media.slice(0, 10)) {
       const c = (await item(m, { is_carousel_item: "true" })).id;
-      if (kind(m) === "video") await ready(c, t, deadline);
+      if (kind(m) === "video") await ready(c, t, deadline, B);
       children.push(c);
     }
-    container = (await graph<{ id: string }>(`${ig.externalId}/media`, { access_token: t, media_type: "CAROUSEL", children: children.join(","), caption: text }, "POST")).id;
-    await ready(container, t, deadline);
+    container = (await graph<{ id: string }>(`${ig.externalId}/media`, { access_token: t, media_type: "CAROUSEL", children: children.join(","), caption: text }, "POST", B)).id;
+    await ready(container, t, deadline, B);
   }
-  const published = await graph<{ id: string }>(`${ig.externalId}/media_publish`, { access_token: t, creation_id: container }, "POST");
-  const info = await graph<{ permalink?: string }>(published.id, { access_token: t, fields: "permalink" }).catch(() => ({ permalink: undefined }));
+  const published = await graph<{ id: string }>(`${ig.externalId}/media_publish`, { access_token: t, creation_id: container }, "POST", B);
+  const info = await graph<{ permalink?: string }>(published.id, { access_token: t, fields: "permalink" }, "GET", B).catch(() => ({ permalink: undefined }));
   return { url: info.permalink };
 }
 
@@ -197,7 +202,7 @@ export async function checkMetaConnections() {
         const d = await graph<{ can_post?: boolean }>(c.externalId, { access_token: c.token, fields: "name,can_post" });
         if (d.can_post === false) error = "This Page doesn't allow the app to post.";
       } else {
-        await graph(`${c.externalId}/content_publishing_limit`, { access_token: c.token, fields: "quota_usage" });
+        await graph(`${c.externalId}/content_publishing_limit`, { access_token: c.token, fields: "quota_usage" }, "GET", baseFor(c));
       }
     } catch (e) {
       error = (e as Error).message;

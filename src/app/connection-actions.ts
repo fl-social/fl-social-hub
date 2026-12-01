@@ -5,28 +5,12 @@ import { requireMember } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { getSetting, logActivity, putSetting } from "@/lib/data";
 import { nowIso } from "@/lib/db";
-import { getGroup, saveGroup } from "@/lib/groups";
-import { getConnection, listConnections, removeConnection, saveConnection, type Connection } from "@/lib/connections";
+import { getGroup } from "@/lib/groups";
+import { getConnection, listConnections, removeConnection, saveConnection, syncGroupAccounts, type Connection } from "@/lib/connections";
 import { checkMetaConnections, type MetaAccount } from "@/lib/meta";
 import { redirect } from "next/navigation";
-import type { ProfileGroup } from "@/lib/types";
 
 type Pending = { group: string; accounts: MetaAccount[]; expires: number };
-
-/** Keeps the group card's account list in step with what's connected. */
-async function syncGroupAccounts(groupId: string) {
-  const g = await getGroup(groupId);
-  if (!g) return;
-  const conns = (await listConnections()).filter((c) => c.groups.includes(groupId));
-  const accounts = [...g.accounts.map((a) => ({ ...a, connected: conns.some((c) => c.platform === a.platform) || (a.platform === "telegram" ? a.connected : false) }))];
-  for (const c of conns) {
-    const i = accounts.findIndex((a) => a.platform === c.platform);
-    const entry = { platform: c.platform, handle: c.handle ?? c.name, url: c.url, connected: true };
-    if (i >= 0) accounts[i] = entry;
-    else accounts.push(entry);
-  }
-  await saveGroup({ ...g, accounts } as ProfileGroup);
-}
 
 /** After Facebook sign-in: link the chosen Page and Instagram account to the group. */
 export async function saveMetaPickAction(input: { facebook?: string; instagram?: string }): Promise<{ error?: string }> {
