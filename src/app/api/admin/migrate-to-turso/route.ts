@@ -1,0 +1,30 @@
+import { NextResponse } from "next/server";
+import { currentMember } from "@/lib/session";
+import { can } from "@/lib/permissions";
+import type { Collection } from "@/lib/db";
+
+export const maxDuration = 300;
+
+/** Collections copied to Turso ("metrics" held the old per-day stats and is no longer used). */
+const COLLECTIONS: Collection[] = ["members", "posts", "media", "activity", "settings", "campaigns", "planItems", "groups", "events", "notifications", "inbox", "connections", "channels"];
+
+/**
+ * Admin, one-off: copies every document from Firestore into Turso (overwriting same ids), then reports
+ * counts on both sides. Safe to run again. Firestore is left untouched as a backup.
+ */
+export async function GET() {
+  const m = await currentMember();
+  if (!can.manageSettings(m)) return NextResponse.json({ error: "Admins only" }, { status: 403 });
+  if (!process.env.TURSO_DATABASE_URL) return NextResponse.json({ error: "TURSO_DATABASE_URL isn't set" }, { status: 500 });
+  const { FirestoreStore } = await import("@/lib/db/firestore");
+  const { TursoStore } = await import("@/lib/db/turso");
+  const from = new FirestoreStore();
+  const to = new TursoStore();
+  const copied: Record<string, number> = {};
+  for (const col of COLLECTIONS) {
+    const docs = await from.listWithIds(col);
+    await to.putMany(docs.map((d) => ({ col, id: d.id, data: d.data })));
+    copied[col] = docs.length;
+  }
+  return NextResponse.json({ copied, inTurso: await to.count() });
+}

@@ -23,8 +23,11 @@ let store: Store | null = null;
  * same collection several times, and nearby page loads share the result. Firestore's free tier allows
  * 50,000 document reads a day, so this matters. Any write through this instance clears what it touches.
  */
+export const dataBackend = () => process.env.DATA_BACKEND ?? (process.env.K_SERVICE ? "firestore" : "local");
 /** The quota day: Firestore's free allowance resets at midnight Pacific time. */
 export const quotaDay = (d = new Date()) => d.toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
+/** Usage record key: per day on Firestore (daily allowance), per month on Turso (monthly allowance). */
+export const usageKey = (d = new Date()) => (dataBackend() === "turso" ? `usage-${d.toISOString().slice(0, 7)}` : `usage-${quotaDay(d)}`);
 
 class CachedStore implements Store {
   private counts = { reads: 0, writes: 0, deletes: 0 };
@@ -41,7 +44,7 @@ class CachedStore implements Store {
     this.counts = { reads: 0, writes: 0, deletes: 0 };
     this.lastFlush = Date.now();
     // The flush itself is one write.
-    await this.inner.increment("settings", `usage-${quotaDay()}`, { reads: c.reads, writes: c.writes + 1, deletes: c.deletes }).catch(() => undefined);
+    await this.inner.increment("settings", usageKey(), { reads: c.reads, writes: c.writes + 1, deletes: c.deletes }).catch(() => undefined);
   }
   private lists = new Map<Collection, { at: number; data: Promise<unknown[]> }>();
   private docs = new Map<string, { at: number; data: Promise<unknown> }>();
@@ -98,7 +101,10 @@ class CachedStore implements Store {
 export async function db(): Promise<Store> {
   if (store) return store;
   const backend = process.env.DATA_BACKEND ?? (process.env.K_SERVICE ? "firestore" : "local");
-  if (backend === "firestore") {
+  if (backend === "turso") {
+    const { TursoStore } = await import("./turso");
+    store = new CachedStore(new TursoStore());
+  } else if (backend === "firestore") {
     const { FirestoreStore } = await import("./firestore");
     store = new CachedStore(new FirestoreStore());
   } else {

@@ -19,7 +19,7 @@ import { youtubeConfigured } from "@/lib/youtube";
 import { pinterestConfigured } from "@/lib/pinterest";
 import { checkConnectionsAction } from "../../connection-actions";
 import { UsageMeter } from "@/components/usage-meter";
-import { quotaDay } from "@/lib/db";
+import { dataBackend, usageKey } from "@/lib/db";
 import { getSetting } from "@/lib/data";
 
 const AUTO_READY = ["facebook", "instagram"];
@@ -29,8 +29,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const { drive: driveMsg, mailer: mailerMsg, telegram: tgMsg, checked } = await searchParams;
   const [drive, mailer, telegram, groups, conns] = await Promise.all([driveSettings(), mailerSettings(), telegramSettings(), listGroups(), listConnections()]);
   const [usageToday, usageYesterday] = await Promise.all([
-    getSetting<{ reads?: number; writes?: number; deletes?: number }>(`usage-${quotaDay()}`),
-    getSetting<{ reads?: number; writes?: number; deletes?: number }>(`usage-${quotaDay(new Date(Date.now() - 86_400_000))}`),
+    getSetting<{ reads?: number; writes?: number; deletes?: number }>(usageKey()),
+    getSetting<{ reads?: number; writes?: number; deletes?: number }>(usageKey(new Date(Date.now() - (dataBackend() === "turso" ? 31 : 1) * 86_400_000))),
   ]);
   const tgOn = telegramConfigured();
   const metaOn = metaConfigured();
@@ -47,7 +47,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </p>
       )}
 
-      <UsageMeter today={usageToday ?? {}} yesterday={usageYesterday ?? {}} />
+      <UsageMeter today={usageToday ?? {}} yesterday={usageYesterday ?? {}} monthly={dataBackend() === "turso"} />
 
       <Link href="/groups" className="group mb-6 flex items-center justify-between gap-4 glass rounded-3xl bg-lavender p-5 text-lavender-ink transition hover:-translate-y-1">
         <span className="flex items-center gap-4">

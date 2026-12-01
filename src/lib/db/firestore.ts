@@ -56,6 +56,11 @@ export class FirestoreStore implements Store {
     const { FieldValue } = await import("@google-cloud/firestore");
     await this.fs.collection(col).doc(id).set(Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, FieldValue.increment(v)])), { merge: true });
   }
+  /** Every document with its id (for copying data elsewhere). */
+  async listWithIds(col: Collection) {
+    const snap = await this.fs.collection(col).get();
+    return snap.docs.map((d) => ({ id: d.id, data: d.data() }));
+  }
   async query<T>(col: Collection, q: { where?: [string, string]; newest?: { field: string; limit: number } }) {
     let ref: FirebaseFirestore.Query = this.fs.collection(col);
     if (q.where) ref = ref.where(q.where[0], "==", q.where[1]);
