@@ -122,6 +122,7 @@ async function instagram(c: Connection, since: number, warn: (m: string) => void
 
 /** Checks every connected account once. Returns how many new messages arrived. */
 export async function syncInbox() {
+  await (await import("./connections")).repairConnections().catch(() => undefined);
   const conns = (await listConnections()).filter((c) => c.platform === "facebook" || c.platform === "instagram");
   const store = await db();
   const created: InboxMessage[] = [];

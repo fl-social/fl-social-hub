@@ -83,3 +83,20 @@ export async function linkToGroup(conn: Omit<Connection, "groups">, groupId: str
   await saveConnection({ ...conn, groups: [...new Set([...(prev?.groups ?? []), groupId])] });
   await syncGroupAccounts(groupId);
 }
+
+/**
+ * Repairs Instagram accounts that were switched to the Facebook route but still say "Instagram Login"
+ * (Facebook tokens start with "EAA", Instagram Login tokens with "IG").
+ */
+export async function repairConnections() {
+  const { graph } = await import("./meta");
+  for (const c of await listConnections()) {
+    if (c.platform !== "instagram" || c.via !== "instagram" || !c.token.startsWith("EAA")) continue;
+    try {
+      const page = await graph<{ id: string }>("me", { access_token: c.token, fields: "id" });
+      await saveConnection({ ...c, via: undefined, expiresAt: undefined, parentId: page.id, error: undefined, syncError: undefined, statsError: undefined });
+    } catch (e) {
+      await saveConnection({ ...c, error: `Reconnect this account: ${(e as Error).message}` });
+    }
+  }
+}

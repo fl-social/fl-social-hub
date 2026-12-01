@@ -43,7 +43,8 @@ export async function saveMetaPickAction(input: { facebook?: string; instagram?:
   // Fresh tokens also refresh other groups using the same accounts.
   for (const a of pending.accounts) {
     const prev = await getConnection(`${a.platform}:${a.externalId}`);
-    if (prev && prev.token !== a.token) await saveConnection({ ...prev, token: a.token, error: undefined });
+    // An account first connected with Instagram Login switches to the Facebook route with this token.
+    if (prev && prev.token !== a.token) await saveConnection({ ...prev, token: a.token, error: undefined, ...(prev.via === "instagram" ? { via: undefined, expiresAt: undefined, parentId: a.parentId } : {}) });
   }
   await putSetting(`meta-pending-${me.id}`, { expires: 0 });
   await syncGroupAccounts(groupId);
