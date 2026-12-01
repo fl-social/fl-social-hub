@@ -252,15 +252,15 @@ export async function channelAnalytics(me: Member, q: AnalyticsQuery) {
   const inWin = (d: string, from: Date, to: Date) => d >= iso(from) && d <= iso(to);
   const inWinIso = (d: string, from: Date, to: Date) => { const t = Date.parse(d); return t >= from.getTime() && t < to.getTime() + DAY; };
 
-  const measureAccount = (connId: string, from: Date, to: Date) => {
+  const measureAccount = (connId: string, from: Date, to: Date, strict = false) => {
     const ds = days.filter((d) => d.conn === connId).sort((a, b) => a.date.localeCompare(b.date));
     const win = ds.filter((d) => inWin(d.date, from, to));
     const stored = posts.find((p) => p.conn === connId)?.posts ?? [];
     // Only report a number when the stored data actually covers this window (otherwise comparisons mislead).
     const daysInWin = Math.round((to.getTime() - from.getTime()) / DAY) + 1;
-    const reachCovered = win.filter((d) => d.reach !== undefined).length >= Math.ceil(daysInWin * 0.8);
+    const reachCovered = !strict || win.filter((d) => d.reach !== undefined).length >= Math.ceil(daysInWin * 0.8);
     const oldestPost = stored.reduce((m, p) => (p.date < m ? p.date : m), "9999");
-    const postsCovered = stored.length < 50 || Date.parse(oldestPost) <= from.getTime();
+    const postsCovered = !strict || stored.length < 50 || Date.parse(oldestPost) <= from.getTime();
     const withF = ds.filter((d) => d.followers !== undefined && d.date <= iso(to));
     const end = withF.at(-1)?.followers;
     const startSnap = ds.filter((d) => d.followers !== undefined && d.date >= iso(from) && d.date <= iso(to))[0];
@@ -279,7 +279,7 @@ export async function channelAnalytics(me: Member, q: AnalyticsQuery) {
 
   const accounts = conns.map((c) => {
     const now = measureAccount(c.id, range.from, range.to);
-    const was = range.compare ? measureAccount(c.id, range.compare.from, range.compare.to) : null;
+    const was = range.compare ? measureAccount(c.id, range.compare.from, range.compare.to, true) : null;
     return { id: c.id, platform: c.platform, name: c.name, url: c.url, statsAt: c.statsAt, statsError: c.statsError, now, was };
   });
   // A comparison total only counts when every account with a number now also has one for the earlier period.
