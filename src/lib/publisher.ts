@@ -2,16 +2,32 @@ import "server-only";
 import { db, nowIso } from "./db";
 import { getPost, listPosts, logActivity, savePost } from "./data";
 import { platformById } from "./platforms";
-import { publishTelegram, telegramConfigured } from "./telegram";
+import { channelFor, publishTelegram, telegramConfigured } from "./telegram";
+import { metaConfigured, publishFacebook, publishInstagram } from "./meta";
+import { listConnections } from "./connections";
+import { listGroups } from "./groups";
 import { notify } from "./notify";
 import type { PlatformTarget, Post } from "./types";
 
 /** Platforms FL Social Hub can publish to by itself. The rest stay on the "Ready to post" checklist. */
 const AUTO: Record<string, { ready: () => boolean; send: typeof publishTelegram }> = {
   telegram: { ready: telegramConfigured, send: publishTelegram },
+  facebook: { ready: metaConfigured, send: publishFacebook },
+  instagram: { ready: metaConfigured, send: publishInstagram },
 };
 
-export const autoPublishes = (platform: string) => !!AUTO[platform]?.ready();
+/**
+ * Platforms that publish by themselves for a profile group: the app is set up for the platform
+ * and the group has an account connected there. Everything else stays on the manual checklist.
+ */
+export async function autoPlatforms(groupId?: string): Promise<Set<string>> {
+  const out = new Set<string>();
+  const groups = await listGroups();
+  const gid = groupId && groups.some((g) => g.id === groupId) ? groupId : groups.find((g) => g.isDefault)?.id;
+  if (telegramConfigured() && (await channelFor({ groupId } as Post))) out.add("telegram");
+  if (metaConfigured()) for (const c of await listConnections()) if (gid && c.groups.includes(gid)) out.add(c.platform);
+  return out;
+}
 
 const isDue = (p: Post, now = Date.now()) =>
   p.status === "approved" && (p.publishMode === "now" || (!!p.scheduledAt && Date.parse(p.scheduledAt) <= now));
@@ -24,9 +40,10 @@ export async function publishPost(postId: string, opts: { retry?: boolean; by?: 
   let post = await getPost(postId);
   if (!post || !isDue(post)) return 0;
   let sent = 0;
+  const auto_ = await autoPlatforms(post.groupId);
   for (const t of post.targets) {
     const auto = AUTO[t.platform];
-    if (!auto?.ready() || t.state === "posted" || (t.state === "failed" && !opts.retry)) continue;
+    if (!auto?.ready() || !auto_.has(t.platform) || t.state === "posted" || (t.state === "failed" && !opts.retry)) continue;
     const attempt = opts.retry ? `-r${Date.now()}` : "";
     if (!(await (await db()).create("settings", `publish-${post.id}-${t.platform}${attempt}`, { at: nowIso() }))) continue;
     let update: Partial<PlatformTarget>;

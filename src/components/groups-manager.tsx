@@ -6,13 +6,22 @@ import { ExternalLink, Pencil, Plus, Star, Trash2, X } from "lucide-react";
 import { PLAN_PLATFORMS, PLANNING_ONLY } from "@/lib/platforms";
 import type { ProfileGroup } from "@/lib/types";
 import { deleteGroupAction, saveGroupAction, setDefaultGroupAction } from "@/app/group-actions";
+import { disconnectAccountAction, saveMetaPickAction } from "@/app/connection-actions";
+import type { PublicConnection } from "@/lib/connections";
 import { PlatformIcon } from "./ui";
 import { Doodle } from "./doodles";
 import { PRESET_COLORS } from "./planner/shared";
 
 type Stats = Record<string, { posts: number; plans: number; members: number }>;
+type MetaChoice = { platform: "facebook" | "instagram"; externalId: string; name: string; handle?: string; url: string; picture?: string; parentId?: string };
 
-export function GroupsManager({ groups, stats }: { groups: ProfileGroup[]; stats: Stats }) {
+export function GroupsManager({ groups, stats, connections, metaReady, metaPick }: {
+  groups: ProfileGroup[];
+  stats: Stats;
+  connections: PublicConnection[];
+  metaReady: boolean;
+  metaPick?: { group: string; accounts: MetaChoice[] };
+}) {
   const router = useRouter();
   const [editing, setEditing] = useState<ProfileGroup | "new" | null>(null);
   const [error, setError] = useState<string>();
@@ -81,6 +90,8 @@ export function GroupsManager({ groups, stats }: { groups: ProfileGroup[]; stats
                 )}
               </div>
 
+              <Connections group={g} connections={connections.filter((c) => c.groups.includes(g.id))} metaReady={metaReady} onError={setError} />
+
               {!g.isDefault && (
                 <button
                   onClick={() => start(async () => { const r = await setDefaultGroupAction(g.id); if (r.error) setError(r.error); router.refresh(); })}
@@ -101,6 +112,15 @@ export function GroupsManager({ groups, stats }: { groups: ProfileGroup[]; stats
           </span>
         </button>
       </div>
+
+      {metaPick && (
+        <MetaPicker
+          group={groups.find((g) => g.id === metaPick.group)}
+          accounts={metaPick.accounts}
+          current={connections.filter((c) => c.groups.includes(metaPick.group))}
+          onDone={() => router.replace("/groups")}
+        />
+      )}
 
       {editing && (
         <GroupDialog
@@ -202,6 +222,93 @@ function GroupDialog({ group, onClose, onSaved }: { group?: ProfileGroup; onClos
             )}
           </div>
           {group && !group.isDefault && <p className="text-xs text-muted">Deleting a group moves its posts and plans to the main group.</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Accounts this group can publish to automatically, with Connect / Disconnect. */
+function Connections({ group, connections, metaReady, onError }: { group: ProfileGroup; connections: PublicConnection[]; metaReady: boolean; onError: (e?: string) => void }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const disconnect = (platform: string, name: string) => {
+    if (!confirm(`Stop publishing to ${name} from ${group.name}?`)) return;
+    start(async () => { const r = await disconnectAccountAction(group.id, platform); onError(r.error); router.refresh(); });
+  };
+  return (
+    <div className="mt-4">
+      <div className="label">Automatic publishing</div>
+      <ul className="space-y-1.5">
+        {connections.map((c) => (
+          <li key={c.id} className="flex items-center justify-between gap-2 rounded-xl border border-line px-3 py-1.5 text-sm">
+            <span className="flex min-w-0 items-center gap-2">
+              <PlatformIcon id={c.platform} size={15} />
+              <span className="truncate font-medium">{c.name}</span>
+              {c.error && <span className="pill bg-danger-soft py-0 text-danger" title={c.error}>needs reconnecting</span>}
+            </span>
+            <button disabled={pending} onClick={() => disconnect(c.platform, c.name)} className="shrink-0 text-xs font-semibold text-muted hover:text-danger">Disconnect</button>
+          </li>
+        ))}
+      </ul>
+      {metaReady ? (
+        <a href={`/api/meta/connect?group=${group.id}`} className="mt-2 inline-flex items-center gap-2 rounded-full bg-[#1877F2] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:brightness-110">
+          <PlatformIcon id="facebook" size={14} /> {connections.some((c) => c.platform === "facebook" || c.platform === "instagram") ? "Change Facebook & Instagram" : "Connect Facebook & Instagram"}
+        </a>
+      ) : (
+        <p className="text-xs text-muted">Facebook &amp; Instagram connect here once the Meta app keys are added.</p>
+      )}
+    </div>
+  );
+}
+
+/** After Facebook sign-in: choose this group's Page and Instagram account. */
+function MetaPicker({ group, accounts, current, onDone }: { group?: ProfileGroup; accounts: MetaChoice[]; current: PublicConnection[]; onDone: () => void }) {
+  const curr = (p: string) => current.find((c) => c.platform === p)?.externalId;
+  const [fb, setFb] = useState(curr("facebook") ?? accounts.find((a) => a.platform === "facebook")?.externalId ?? "");
+  const [ig, setIg] = useState(curr("instagram") ?? accounts.find((a) => a.platform === "instagram" && a.parentId === fb)?.externalId ?? "");
+  const [error, setError] = useState<string>();
+  const [pending, start] = useTransition();
+  const save = () => start(async () => {
+    const r = await saveMetaPickAction({ facebook: fb || undefined, instagram: ig || undefined });
+    if (r.error) setError(r.error);
+    else onDone();
+  });
+  const List = ({ platform, value, set, title }: { platform: "facebook" | "instagram"; value: string; set: (v: string) => void; title: string }) => {
+    const list = accounts.filter((a) => a.platform === platform);
+    return (
+      <fieldset className="space-y-1.5">
+        <legend className="label flex items-center gap-2"><PlatformIcon id={platform} size={15} /> {title}</legend>
+        {list.length === 0 && <p className="text-sm text-muted">{platform === "instagram" ? "None of the shared Pages has an Instagram professional account linked." : "No Pages were shared."}</p>}
+        {list.map((a) => (
+          <label key={a.externalId} className={`flex cursor-pointer items-center gap-3 rounded-2xl border p-2.5 text-sm transition ${value === a.externalId ? "border-accent bg-accent-soft" : "border-line hover:bg-surface-2"}`}>
+            <input type="radio" name={platform} checked={value === a.externalId} onChange={() => set(a.externalId)} className="accent-[var(--color-accent)]" />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {a.picture ? <img src={a.picture} alt="" className="h-8 w-8 rounded-full object-cover" /> : <span className="h-8 w-8 rounded-full bg-surface-2" />}
+            <span className="min-w-0 flex-1 truncate font-medium">{a.name}</span>
+          </label>
+        ))}
+        {list.length > 0 && (
+          <label className="flex cursor-pointer items-center gap-3 px-2.5 py-1 text-sm text-muted">
+            <input type="radio" name={platform} checked={!value} onChange={() => set("")} /> Don&apos;t use {platform === "facebook" ? "Facebook" : "Instagram"} for this group
+          </label>
+        )}
+      </fieldset>
+    );
+  };
+  return (
+    <div role="dialog" aria-modal="true" aria-label="Choose accounts" className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4 animate-pop">
+      <div className="card max-h-[90dvh] w-full max-w-lg overflow-y-auto p-6">
+        <h2 className="font-display text-2xl font-extrabold">Which accounts are {group?.name ?? "this group"}&apos;s?</h2>
+        <p className="mt-1 text-sm text-muted">Posts in this group will publish to the accounts you pick. One account can be used by several groups.</p>
+        <div className="mt-5 space-y-5">
+          <List platform="facebook" value={fb} set={setFb} title="Facebook Page" />
+          <List platform="instagram" value={ig} set={setIg} title="Instagram account" />
+        </div>
+        {error && <p role="alert" className="mt-4 rounded-2xl bg-danger-soft px-4 py-2.5 text-sm text-danger">{error}</p>}
+        <div className="mt-6 flex justify-end gap-2">
+          <button onClick={onDone} className="btn-ghost">Cancel</button>
+          <button onClick={save} disabled={pending} className="btn-primary disabled:opacity-60">{pending ? "Saving…" : "Save"}</button>
         </div>
       </div>
     </div>

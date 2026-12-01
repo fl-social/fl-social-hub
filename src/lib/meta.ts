@@ -1,0 +1,169 @@
+import "server-only";
+import { appUrl } from "./drive";
+import { getMedia } from "./data";
+import { connectionFor, type Connection } from "./connections";
+import { publicMediaUrl } from "./public-media";
+import type { MediaItem, Post, PlatformTarget } from "./types";
+
+/**
+ * Facebook Pages + Instagram professional accounts through the Meta Graph API (free).
+ * One Facebook sign-in returns every Page the person manages and the Instagram account linked to each.
+ * Needs META_APP_ID and META_APP_SECRET (the "First Love Socials Connector" app).
+ */
+const V = process.env.META_GRAPH_VERSION ?? "v23.0";
+const GRAPH = `https://graph.facebook.com/${V}`;
+
+export const metaConfigured = () => !!(process.env.META_APP_ID && process.env.META_APP_SECRET);
+export const metaRedirectUri = () => `${appUrl()}/api/meta/callback`;
+
+const SCOPES = (
+  process.env.META_SCOPES ??
+  "pages_show_list,pages_read_engagement,pages_manage_posts,business_management,instagram_basic,instagram_content_publish"
+).split(",");
+
+export function metaAuthUrl(state: string) {
+  const u = new URL(`https://www.facebook.com/${V}/dialog/oauth`);
+  u.searchParams.set("client_id", process.env.META_APP_ID!);
+  u.searchParams.set("redirect_uri", metaRedirectUri());
+  u.searchParams.set("state", state);
+  // Business-type apps using "Facebook Login for Business" pass a configuration id instead of scopes.
+  if (process.env.META_CONFIG_ID) u.searchParams.set("config_id", process.env.META_CONFIG_ID);
+  else u.searchParams.set("scope", SCOPES.join(","));
+  u.searchParams.set("response_type", "code");
+  return u.toString();
+}
+
+export class MetaError extends Error {
+  constructor(public code: number | undefined, message: string) { super(message); }
+}
+
+async function graph<T>(path: string, params: Record<string, string | undefined> = {}, method: "GET" | "POST" = "GET"): Promise<T> {
+  const body = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined) as [string, string][]);
+  const url = method === "GET" ? `${GRAPH}/${path}?${body}` : `${GRAPH}/${path}`;
+  const res = await fetch(url, { method, ...(method === "POST" ? { body } : {}), signal: AbortSignal.timeout(50_000) });
+  const data = (await res.json().catch(() => ({}))) as T & { error?: { message: string; code?: number; error_user_msg?: string } };
+  if (!res.ok || data.error) throw new MetaError(data.error?.code, data.error?.error_user_msg || data.error?.message || `Meta ${res.status}`);
+  return data;
+}
+
+export interface MetaAccount {
+  platform: "facebook" | "instagram";
+  externalId: string;
+  name: string;
+  handle?: string;
+  url: string;
+  picture?: string;
+  token: string;
+  parentId?: string;
+}
+
+/** Code -> long-lived user token -> every Page (with a never-expiring Page token) and its Instagram account. */
+export async function metaAccountsFromCode(code: string): Promise<MetaAccount[]> {
+  const short = await graph<{ access_token: string }>("oauth/access_token", {
+    client_id: process.env.META_APP_ID, client_secret: process.env.META_APP_SECRET, redirect_uri: metaRedirectUri(), code,
+  });
+  const long = await graph<{ access_token: string }>("oauth/access_token", {
+    grant_type: "fb_exchange_token", client_id: process.env.META_APP_ID, client_secret: process.env.META_APP_SECRET, fb_exchange_token: short.access_token,
+  });
+  const pages = await graph<{ data: { id: string; name: string; access_token: string; link?: string; picture?: { data?: { url?: string } }; instagram_business_account?: { id: string; username?: string; profile_picture_url?: string } }[] }>(
+    "me/accounts",
+    { access_token: long.access_token, limit: "100", fields: "id,name,access_token,link,picture{url},instagram_business_account{id,username,profile_picture_url}" },
+  );
+  const out: MetaAccount[] = [];
+  for (const p of pages.data) {
+    out.push({ platform: "facebook", externalId: p.id, name: p.name, url: p.link ?? `https://facebook.com/${p.id}`, picture: p.picture?.data?.url, token: p.access_token });
+    const ig = p.instagram_business_account;
+    if (ig) out.push({
+      platform: "instagram", externalId: ig.id, name: ig.username ? `@${ig.username}` : `${p.name} (Instagram)`, handle: ig.username ? `@${ig.username}` : undefined,
+      url: ig.username ? `https://instagram.com/${ig.username}` : "https://instagram.com", picture: ig.profile_picture_url, token: p.access_token, parentId: p.id,
+    });
+  }
+  return out;
+}
+
+const kind = (m: MediaItem) => (m.mimeType.startsWith("video/") ? "video" : m.mimeType.startsWith("image/") ? "image" : "other");
+const loadMedia = async (post: Post) => (await Promise.all(post.mediaIds.map(getMedia))).filter((m): m is MediaItem => !!m);
+
+async function account(platform: string, post: Post): Promise<Connection> {
+  const c = await connectionFor(platform, post.groupId);
+  if (!c) throw new Error(`This profile group has no ${platform === "facebook" ? "Facebook Page" : "Instagram account"} connected. Connect one in Profile groups.`);
+  return c;
+}
+
+/** Facebook Page: text, photo(s) or a video. */
+export async function publishFacebook(post: Post, target: PlatformTarget): Promise<{ url?: string }> {
+  const page = await account("facebook", post);
+  const text = (target.caption ?? post.caption ?? "").trim();
+  const media = await loadMedia(post);
+  const t = page.token;
+  const video = media.find((m) => kind(m) === "video");
+  if (target.options?.format === "story") throw new Error("Facebook Stories can't be published automatically yet. Post this one by hand.");
+  if (video) {
+    if (media.length > 1) throw new Error("Facebook takes one video per post. Remove the other media or post it by hand.");
+    const r = await graph<{ id: string }>(`${page.externalId}/videos`, { access_token: t, file_url: publicMediaUrl(video.id), description: text }, "POST");
+    return { url: `https://www.facebook.com/${page.externalId}/videos/${r.id}` };
+  }
+  const photos = media.filter((m) => kind(m) === "image");
+  if (photos.length === 1) {
+    const r = await graph<{ id: string; post_id?: string }>(`${page.externalId}/photos`, { access_token: t, url: publicMediaUrl(photos[0].id), caption: text }, "POST");
+    return { url: `https://www.facebook.com/${r.post_id ?? r.id}` };
+  }
+  const attached: string[] = [];
+  for (const p of photos.slice(0, 30)) {
+    const r = await graph<{ id: string }>(`${page.externalId}/photos`, { access_token: t, url: publicMediaUrl(p.id), published: "false" }, "POST");
+    attached.push(r.id);
+  }
+  if (!text && !attached.length) throw new Error("There's nothing to post: add a caption or media.");
+  const params: Record<string, string> = { access_token: t, message: text };
+  attached.forEach((id, i) => (params[`attached_media[${i}]`] = JSON.stringify({ media_fbid: id })));
+  const r = await graph<{ id: string }>(`${page.externalId}/feed`, params, "POST");
+  return { url: `https://www.facebook.com/${r.id}` };
+}
+
+/** Waits for Instagram to finish processing a video container. */
+async function ready(container: string, token: string, deadline: number) {
+  for (;;) {
+    const s = await graph<{ status_code: string; status?: string }>(container, { access_token: token, fields: "status_code,status" });
+    if (s.status_code === "FINISHED") return;
+    if (s.status_code === "ERROR" || s.status_code === "EXPIRED") throw new Error(`Instagram couldn't process the media: ${s.status ?? s.status_code}`);
+    if (Date.now() > deadline) throw new Error("Instagram is still processing the video. Press Try again in a minute.");
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+}
+
+/** Instagram: single photo, Reel, carousel (2–10) or Story. Instagram needs media; JPEG photos only. */
+export async function publishInstagram(post: Post, target: PlatformTarget): Promise<{ url?: string }> {
+  const ig = await account("instagram", post);
+  const t = ig.token;
+  const text = (target.caption ?? post.caption ?? "").trim();
+  const format = String(target.options?.format ?? "post");
+  const media = (await loadMedia(post)).filter((m) => kind(m) !== "other");
+  if (!media.length) throw new Error("Instagram needs a photo or video.");
+  for (const m of media) if (kind(m) === "image" && !/jpe?g$/i.test(m.mimeType)) throw new Error(`Instagram only accepts JPEG photos; "${m.name}" is ${m.mimeType.split("/")[1].toUpperCase()}. Export it as JPG and attach that instead.`);
+  const deadline = Date.now() + 45_000;
+  const item = (m: MediaItem, extra: Record<string, string | undefined> = {}) =>
+    graph<{ id: string }>(`${ig.externalId}/media`, {
+      access_token: t,
+      ...(kind(m) === "video" ? { media_type: format === "story" ? "STORIES" : extra.is_carousel_item ? "VIDEO" : "REELS", video_url: publicMediaUrl(m.id) } : { image_url: publicMediaUrl(m.id), ...(format === "story" ? { media_type: "STORIES" } : {}) }),
+      ...extra,
+    }, "POST");
+
+  let container: string;
+  if (format === "story" || media.length === 1) {
+    const m = media[0];
+    container = (await item(m, format === "story" ? {} : { caption: text, ...(kind(m) === "video" ? { share_to_feed: target.options?.shareToFeed === false ? "false" : "true" } : {}) })).id;
+    if (kind(m) === "video") await ready(container, t, deadline);
+  } else {
+    const children: string[] = [];
+    for (const m of media.slice(0, 10)) {
+      const c = (await item(m, { is_carousel_item: "true" })).id;
+      if (kind(m) === "video") await ready(c, t, deadline);
+      children.push(c);
+    }
+    container = (await graph<{ id: string }>(`${ig.externalId}/media`, { access_token: t, media_type: "CAROUSEL", children: children.join(","), caption: text }, "POST")).id;
+    await ready(container, t, deadline);
+  }
+  const published = await graph<{ id: string }>(`${ig.externalId}/media_publish`, { access_token: t, creation_id: container }, "POST");
+  const info = await graph<{ permalink?: string }>(published.id, { access_token: t, fields: "permalink" }).catch(() => ({ permalink: undefined }));
+  return { url: info.permalink };
+}

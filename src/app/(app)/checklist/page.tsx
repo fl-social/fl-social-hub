@@ -1,4 +1,4 @@
-import { autoPublishes } from "@/lib/publisher";
+import { autoPlatforms } from "@/lib/publisher";
 import Link from "next/link";
 import { groupScope } from "@/lib/groups";
 import { ArrowUpRight } from "lucide-react";
@@ -12,9 +12,11 @@ export default async function ChecklistPage() {
   const me = await requireCan((m) => can.approve(m));
   const scope = await groupScope(me);
   const posts = (await listPosts()).filter((p) => p.status === "approved" && scope.inScope(p));
+  const autoByGroup = new Map<string, Set<string>>();
+  for (const p of posts) if (!autoByGroup.has(p.groupId ?? "")) autoByGroup.set(p.groupId ?? "", await autoPlatforms(p.groupId));
   const rows = posts.flatMap((p) =>
     p.targets
-      .filter((t) => platformById(t.platform) && t.state !== "posted" && (!autoPublishes(t.platform) || t.state === "failed") && can.publishTo(me, t.platform))
+      .filter((t) => platformById(t.platform) && t.state !== "posted" && (!autoByGroup.get(p.groupId ?? "")!.has(t.platform) || t.state === "failed") && can.publishTo(me, t.platform))
       .map((t) => ({ post: p, target: t, platform: platformById(t.platform)! })),
   );
   const now = new Date().toISOString();

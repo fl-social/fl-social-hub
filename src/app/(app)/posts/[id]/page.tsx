@@ -13,7 +13,7 @@ import { Composer } from "@/components/composer";
 import { CopyButton } from "@/components/copy-button";
 import { MediaThumb } from "@/components/media-thumb";
 import { approvePostAction, deletePostAction, markPostedAction, requestChangesAction, retryPublishAction } from "../../../actions";
-import { autoPublishes } from "@/lib/publisher";
+import { autoPlatforms } from "@/lib/publisher";
 
 export default async function PostPage({
   params, searchParams,
@@ -25,7 +25,7 @@ export default async function PostPage({
   const groupCheck = await groupScope(me);
   if (!groupCheck.groups.some((g) => g.id === groupCheck.groupOf(post).id)) notFound();
   const { saved } = await searchParams;
-  const [media, members, scope] = await Promise.all([listMedia(), listMembers(), groupScope(me)]);
+  const [media, members, scope, auto] = await Promise.all([listMedia(), listMembers(), groupScope(me), autoPlatforms(post.groupId)]);
   const names = new Map(members.map((m) => [m.id, displayName(m)]));
   const editable = can.editPost(me, post) && post.status !== "published";
   const postMedia = post.mediaIds.map((id) => media.find((m) => m.id === id)).filter(Boolean);
@@ -112,7 +112,7 @@ export default async function PostPage({
                       </span>
                     ) : t.state === "failed" ? (
                       <span className="pill bg-danger-soft text-danger">Couldn&apos;t publish</span>
-                    ) : autoPublishes(t.platform) ? (
+                    ) : auto.has(t.platform) ? (
                       <span className="pill bg-lavender text-lavender-ink">
                         {post.status === "approved" ? (post.publishMode === "now" ? "Publishing now" : `Publishes automatically${post.scheduledAt ? ` ${fmtDate(post.scheduledAt)}` : ""}`) : "Publishes automatically once approved"}
                       </span>
@@ -156,7 +156,7 @@ export default async function PostPage({
                       )}
                     </div>
                   )}
-                  {t.state !== "posted" && can.publishTo(me, t.platform) && (!autoPublishes(t.platform) || t.state === "failed") && (
+                  {t.state !== "posted" && can.publishTo(me, t.platform) && (!auto.has(t.platform) || t.state === "failed") && (
                     <div className="flex flex-wrap items-center gap-2">
                       {capLabel && <CopyButton text={text} label={`Copy ${capLabel.toLowerCase()}`} />}
                       <form action={markPostedAction} className="flex flex-1 flex-wrap gap-2">

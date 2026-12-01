@@ -4,9 +4,18 @@ import { listMembers, listPlanItems, listPosts } from "@/lib/data";
 import { listGroups } from "@/lib/groups";
 import { PageHeader } from "@/components/ui";
 import { GroupsManager } from "@/components/groups-manager";
+import { listConnections, strip } from "@/lib/connections";
+import { getSetting } from "@/lib/data";
+import { metaConfigured, type MetaAccount } from "@/lib/meta";
 
-export default async function GroupsPage() {
-  await requireCan((m) => can.manageSettings(m));
+export default async function GroupsPage({ searchParams }: { searchParams: Promise<{ pick?: string; group?: string; meta?: string }> }) {
+  const me = await requireCan((m) => can.manageSettings(m));
+  const q = await searchParams;
+  const pending = q.pick === "meta" ? await getSetting<{ group: string; accounts: MetaAccount[]; expires: number }>(`meta-pending-${me.id}`) : null;
+  const pick = pending && pending.expires > Date.now()
+    ? { group: pending.group, accounts: pending.accounts.map((a) => { const o: Partial<MetaAccount> = { ...a }; delete o.token; return o as Omit<MetaAccount, "token">; }) }
+    : undefined;
+  const connections = (await listConnections()).map(strip);
   const [groups, posts, plans, members] = await Promise.all([listGroups(), listPosts(), listPlanItems(), listMembers()]);
   const fallback = groups.find((g) => g.isDefault)!.id;
   const known = new Set(groups.map((g) => g.id));
@@ -24,7 +33,8 @@ export default async function GroupsPage() {
         doodle="team"
         subtitle="Each group is a ministry or brand with its own channels, such as Meeting God or First Love Conversations. Switch between them from the sidebar."
       />
-      <GroupsManager groups={groups} stats={stats} />
+      {q.meta && <p role="alert" className="mb-4 rounded-2xl bg-danger-soft px-4 py-2.5 text-sm text-danger">Facebook: {q.meta}</p>}
+      <GroupsManager groups={groups} stats={stats} connections={connections} metaReady={metaConfigured()} metaPick={pick} />
     </>
   );
 }
