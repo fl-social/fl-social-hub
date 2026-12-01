@@ -392,7 +392,7 @@ function ReplyBox({ m, canReply, nameOf }: { m: InboxMessage; canReply: boolean;
       ))}
       {canReply ? (
         <div className="flex items-end gap-2">
-          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} placeholder={`Reply to ${m.author.name} on ${m.platform === "telegram" ? "Telegram" : m.platform === "facebook" ? "Facebook" : "Instagram"}`} className="input min-h-0 flex-1 resize-y text-sm"
+          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} placeholder={`Reply to ${m.author.name} on ${m.platform === "telegram" ? "Telegram" : m.platform === "facebook" ? "Facebook" : m.platform === "youtube" ? "YouTube" : "Instagram"}`} className="input min-h-0 flex-1 resize-y text-sm"
             onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && text.trim()) send(); }} />
           <button type="button" onClick={send} disabled={pending || !text.trim()} className="btn-primary py-2 disabled:opacity-50"><Send className="h-4 w-4" /> {pending ? "Sending…" : "Send"}</button>
         </div>
@@ -401,7 +401,7 @@ function ReplyBox({ m, canReply, nameOf }: { m: InboxMessage; canReply: boolean;
       )}
       {error && <p role="alert" className="rounded-2xl bg-danger-soft px-3 py-2 text-xs text-danger">{error}</p>}
       <p className="text-[11px] text-muted">
-        {m.platform === "telegram" ? `Sent by the church's Telegram bot${m.kind === "comment" ? " as a reply in the discussion" : ""}.` : `Sent from the connected ${m.platform === "facebook" ? "Facebook Page" : "Instagram account"}${m.kind === "comment" ? " as a reply to the comment" : ""}.`}
+        {m.platform === "telegram" ? `Sent by the church's Telegram bot${m.kind === "comment" ? " as a reply in the discussion" : ""}.` : `Sent from the connected ${m.platform === "facebook" ? "Facebook Page" : m.platform === "youtube" ? "YouTube channel" : "Instagram account"}${m.kind === "comment" ? " as a reply to the comment" : ""}.`}
       </p>
     </div>
   );

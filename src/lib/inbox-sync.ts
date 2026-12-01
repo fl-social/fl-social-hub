@@ -137,10 +137,23 @@ export async function storeFound(c: Connection, found: Found[]) {
   return created;
 }
 
+async function youtube(c: Connection, since: number): Promise<Found[]> {
+  const { youtubeComments } = await import("./youtube");
+  const { listChannelData } = await import("./channel-sync");
+  const titles = new Map(((await listChannelData()).posts.find((p) => p.conn === c.id)?.posts ?? []).map((p) => [p.id, p.caption.split("\n")[0]]));
+  return (await youtubeComments(c, 100))
+    .filter((cm) => after(cm.publishedAt, since) && cm.authorChannel !== c.externalId && cm.text)
+    .map((cm) => ({
+      externalId: cm.id, platform: "youtube", kind: "comment" as const, author: { name: cm.author }, text: cm.text,
+      receivedAt: new Date(cm.publishedAt).toISOString(), postTitle: title(titles.get(cm.videoId)),
+      permalink: `https://www.youtube.com/watch?v=${cm.videoId}&lc=${cm.id}`, ref: { conn: c.id, type: "yt_comment" as const, id: cm.id },
+    }));
+}
+
 /** Checks every connected account once. Returns how many new messages arrived. */
 export async function syncInbox() {
   await (await import("./connections")).repairConnections().catch(() => undefined);
-  const conns = (await listConnections()).filter((c) => c.platform === "facebook" || c.platform === "instagram");
+  const conns = (await listConnections()).filter((c) => ["facebook", "instagram", "youtube"].includes(c.platform));
   const created: InboxMessage[] = [];
   for (const c of conns) {
     const started = Date.now();
@@ -151,7 +164,7 @@ export async function syncInbox() {
     let ok = false;
     try {
       const warn = (m: string) => { syncError = m.slice(0, 300); console.error(`[inbox-sync] ${c.id}`, m); };
-      const found = c.platform === "facebook" ? await facebookPage(c, since, warn) : await instagram(c, since, warn);
+      const found = c.platform === "facebook" ? await facebookPage(c, since, warn) : c.platform === "youtube" ? await youtube(c, since) : await instagram(c, since, warn);
       created.push(...(await storeFound(c, found)));
       ok = true;
     } catch (e) {
@@ -180,6 +193,7 @@ export async function replyToMeta(m: InboxMessage, text: string) {
   const { getConnection } = await import("./connections");
   const c = await getConnection(r.conn);
   if (!c) throw new Error("That account isn't connected any more. Reconnect it in Profile groups.");
+  if (r.type === "yt_comment") return (await import("./youtube")).replyYouTube(c, r.id, text);
   const t = c.token;
   if (r.type === "fb_comment") return graph(`${r.id}/comments`, { access_token: t, message: text }, "POST");
   if (r.type === "ig_comment") return graph(`${r.id}/replies`, { access_token: t, message: text }, "POST", baseFor(c));

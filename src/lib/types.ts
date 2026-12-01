@@ -284,7 +284,7 @@ export interface InboxMessage {
   /** Where it came from on the platform, so a reply can be sent back (Telegram: chat and message ids). */
   source?: { chatId: string; messageId: number };
   /** Facebook/Instagram: what to reply to (connection id, item type, platform id, and the person for DMs). */
-  ref?: { conn: string; type: "fb_comment" | "ig_comment" | "fb_dm" | "ig_dm"; id: string; to?: string };
+  ref?: { conn: string; type: "fb_comment" | "ig_comment" | "fb_dm" | "ig_dm" | "yt_comment"; id: string; to?: string };
   /** Replies the team sent from FL Social Hub. */
   replies?: { by: string; text: string; at: string }[];
 }

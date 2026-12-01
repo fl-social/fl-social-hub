@@ -128,7 +128,7 @@ export async function replyInboxAction(id: string, text: string): Promise<{ erro
     const msg = (e as Error).message;
     if (/blocked/i.test(msg)) return { error: "This person has blocked the account, so the reply can't be delivered." };
     if (/outside of allowed window|24.?hour|messaging window/i.test(msg)) return { error: "Meta only allows replies to a DM within 7 days of the person's last message. Reply in the app instead." };
-    return { error: `${m.platform === "telegram" ? "Telegram" : "Meta"} said: ${msg}` };
+    return { error: `${m.platform === "telegram" ? "Telegram" : m.platform === "youtube" ? "YouTube" : "Meta"} said: ${msg}` };
   }
   await saveInboxMessage({ ...m, read: true, readBy: m.readBy ?? me.id, replies: [...(m.replies ?? []), { by: me.id, text: body, at: nowIso() }] });
   await logActivity(me.id, `replied on ${m.platform} to`, m.author.name);

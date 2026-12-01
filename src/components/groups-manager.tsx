@@ -15,13 +15,14 @@ import { PRESET_COLORS } from "./planner/shared";
 type Stats = Record<string, { posts: number; plans: number; members: number }>;
 type MetaChoice = { platform: "facebook" | "instagram"; externalId: string; name: string; handle?: string; url: string; picture?: string; parentId?: string };
 
-export function GroupsManager({ groups, stats, connections, metaReady, igReady, ttReady, metaPick }: {
+export function GroupsManager({ groups, stats, connections, metaReady, igReady, ttReady, ytReady, metaPick }: {
   groups: ProfileGroup[];
   stats: Stats;
   connections: PublicConnection[];
   metaReady: boolean;
   igReady: boolean;
   ttReady: boolean;
+  ytReady: boolean;
   metaPick?: { group: string; accounts: MetaChoice[] };
 }) {
   const router = useRouter();
@@ -92,7 +93,7 @@ export function GroupsManager({ groups, stats, connections, metaReady, igReady, 
                 )}
               </div>
 
-              <Connections group={g} connections={connections.filter((c) => c.groups.includes(g.id))} metaReady={metaReady} igReady={igReady} ttReady={ttReady} onError={setError} />
+              <Connections group={g} connections={connections.filter((c) => c.groups.includes(g.id))} metaReady={metaReady} igReady={igReady} ttReady={ttReady} ytReady={ytReady} onError={setError} />
 
               {!g.isDefault && (
                 <button
@@ -231,7 +232,7 @@ function GroupDialog({ group, onClose, onSaved }: { group?: ProfileGroup; onClos
 }
 
 /** Accounts this group can publish to automatically, with Connect / Disconnect. */
-function Connections({ group, connections, metaReady, igReady, ttReady, onError }: { group: ProfileGroup; connections: PublicConnection[]; metaReady: boolean; igReady: boolean; ttReady: boolean; onError: (e?: string) => void }) {
+function Connections({ group, connections, metaReady, igReady, ttReady, ytReady, onError }: { group: ProfileGroup; connections: PublicConnection[]; metaReady: boolean; igReady: boolean; ttReady: boolean; ytReady: boolean; onError: (e?: string) => void }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const disconnect = (platform: string, name: string) => {
@@ -264,6 +265,11 @@ function Connections({ group, connections, metaReady, igReady, ttReady, onError 
           <a href={`/api/instagram/connect?group=${group.id}`} title="For an Instagram professional account without a Facebook Page"
             className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#F58529] via-[#DD2A7B] to-[#8134AF] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:brightness-110">
             <PlatformIcon id="instagram" size={14} mono /> {connections.some((c) => c.platform === "instagram" && c.via === "instagram") ? "Change Instagram" : "Connect Instagram only"}
+          </a>
+        )}
+        {ytReady && (
+          <a href={`/api/youtube/connect?group=${group.id}`} className="inline-flex items-center gap-2 rounded-full bg-[#FF0000] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:brightness-110">
+            <PlatformIcon id="youtube" size={14} mono /> {connections.some((c) => c.platform === "youtube") ? "Change YouTube" : "Connect YouTube"}
           </a>
         )}
         {ttReady && (

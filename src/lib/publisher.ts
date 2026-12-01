@@ -6,6 +6,7 @@ import { channelFor, publishTelegram, telegramConfigured } from "./telegram";
 import { metaConfigured, publishFacebook, publishInstagram } from "./meta";
 import { igLoginConfigured } from "./instagram-login";
 import { publishTikTok, tiktokConfigured } from "./tiktok";
+import { publishYouTube, youtubeConfigured } from "./youtube";
 import { listConnections } from "./connections";
 import { listGroups } from "./groups";
 import { notify } from "./notify";
@@ -17,6 +18,7 @@ const AUTO: Record<string, { ready: () => boolean; send: typeof publishTelegram 
   facebook: { ready: metaConfigured, send: publishFacebook },
   instagram: { ready: () => metaConfigured() || igLoginConfigured(), send: publishInstagram },
   tiktok: { ready: tiktokConfigured, send: publishTikTok },
+  youtube: { ready: youtubeConfigured, send: publishYouTube },
 };
 
 /**
