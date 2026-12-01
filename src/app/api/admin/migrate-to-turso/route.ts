@@ -12,10 +12,19 @@ const COLLECTIONS: Collection[] = ["members", "posts", "media", "activity", "set
  * Admin, one-off: copies every document from Firestore into Turso (overwriting same ids), then reports
  * counts on both sides. Safe to run again. Firestore is left untouched as a backup.
  */
-export async function GET() {
+export async function GET(req: Request) {
   const m = await currentMember();
   if (!can.manageSettings(m)) return NextResponse.json({ error: "Admins only" }, { status: 403 });
   if (!process.env.TURSO_DATABASE_URL) return NextResponse.json({ error: "TURSO_DATABASE_URL isn't set" }, { status: 500 });
+  // ?test=1: only check that Turso can be reached (reads nothing from Firestore).
+  if (new URL(req.url).searchParams.get("test")) {
+    const { TursoStore } = await import("@/lib/db/turso");
+    try {
+      return NextResponse.json({ ok: true, inTurso: await new TursoStore().count() });
+    } catch (e) {
+      return NextResponse.json({ ok: false, error: (e as Error).message }, { status: 500 });
+    }
+  }
   const { FirestoreStore } = await import("@/lib/db/firestore");
   const { TursoStore } = await import("@/lib/db/turso");
   const from = new FirestoreStore();
