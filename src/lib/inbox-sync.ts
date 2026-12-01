@@ -13,6 +13,8 @@ import type { InboxMessage } from "./types";
  */
 const FIRST_SYNC_DAYS = 14;
 const NAMES_SINCE = "2026-12-01T11:00:00Z";
+/** Notes Facebook adds to a chat by itself (e.g. "Facebook created this chat because … commented"). */
+const SYSTEM_NOTE = /created this chat because|won.t see this until you|a créé cette discussion|ne verra pas ceci tant que/i;
 const GENERIC = /^(Facebook|Messenger|Instagram) user$/;
 const OVERLAP_MS = 60 * 60_000;
 
@@ -127,6 +129,7 @@ export async function syncInbox() {
       for (const f of found) {
         const { externalId, ...rest } = f;
         const msg: InboxMessage = { ...rest, id: docId(c, f.kind, externalId), groupId: c.groups[0], read: false, flagged: false };
+        if (SYSTEM_NOTE.test(msg.text)) { await store.remove("inbox", msg.id); continue; }
         if (await store.create("inbox", msg.id, msg)) created.push(msg);
         else if (!GENERIC.test(msg.author.name)) {
           // Fill in a name Meta didn't share the first time (keeps read/flag/assign state).
