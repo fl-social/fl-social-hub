@@ -33,6 +33,9 @@ export interface Connection {
   syncError?: string;
   /** Analytics: last time its numbers were fetched, and the last problem doing so. */
   statsAt?: string;
+  /** Webhooks: when this account was subscribed to send events, and the last problem doing so. */
+  hooksAt?: string;
+  hooksError?: string;
   /** How many days of history have been fetched. */
   statsDays?: number;
   statsError?: string;

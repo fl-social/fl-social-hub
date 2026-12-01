@@ -18,7 +18,7 @@ const SYSTEM_NOTE = /created this chat because|won.t see this until you|a créé
 const GENERIC = /^(Facebook|Messenger|Instagram) user$/;
 const OVERLAP_MS = 60 * 60_000;
 
-type Found = Omit<InboxMessage, "id" | "read" | "flagged" | "groupId"> & { externalId: string };
+export type Found = Omit<InboxMessage, "id" | "read" | "flagged" | "groupId"> & { externalId: string };
 
 const docId = (c: Connection, kind: string, externalId: string) =>
   `${c.platform}-${createHash("sha1").update(`${c.id}|${kind}|${externalId}`).digest("hex").slice(0, 24)}`;
@@ -120,11 +120,27 @@ async function instagram(c: Connection, since: number, warn: (m: string) => void
   return out;
 }
 
+/** Saves found messages once each (fixed ids); fills in names Meta shares later; drops Facebook's own chat notes. */
+export async function storeFound(c: Connection, found: Found[]) {
+  const store = await db();
+  const created: InboxMessage[] = [];
+  for (const f of found) {
+    const { externalId, ...rest } = f;
+    const msg: InboxMessage = { ...rest, id: docId(c, f.kind, externalId), groupId: c.groups[0], read: false, flagged: false };
+    if (SYSTEM_NOTE.test(msg.text)) { await store.remove("inbox", msg.id); continue; }
+    if (await store.create("inbox", msg.id, msg)) created.push(msg);
+    else if (!GENERIC.test(msg.author.name)) {
+      const prev = await store.get<InboxMessage>("inbox", msg.id);
+      if (prev && GENERIC.test(prev.author.name)) await store.put("inbox", msg.id, { ...prev, author: msg.author });
+    }
+  }
+  return created;
+}
+
 /** Checks every connected account once. Returns how many new messages arrived. */
 export async function syncInbox() {
   await (await import("./connections")).repairConnections().catch(() => undefined);
   const conns = (await listConnections()).filter((c) => c.platform === "facebook" || c.platform === "instagram");
-  const store = await db();
   const created: InboxMessage[] = [];
   for (const c of conns) {
     const started = Date.now();
@@ -136,17 +152,7 @@ export async function syncInbox() {
     try {
       const warn = (m: string) => { syncError = m.slice(0, 300); console.error(`[inbox-sync] ${c.id}`, m); };
       const found = c.platform === "facebook" ? await facebookPage(c, since, warn) : await instagram(c, since, warn);
-      for (const f of found) {
-        const { externalId, ...rest } = f;
-        const msg: InboxMessage = { ...rest, id: docId(c, f.kind, externalId), groupId: c.groups[0], read: false, flagged: false };
-        if (SYSTEM_NOTE.test(msg.text)) { await store.remove("inbox", msg.id); continue; }
-        if (await store.create("inbox", msg.id, msg)) created.push(msg);
-        else if (!GENERIC.test(msg.author.name)) {
-          // Fill in a name Meta didn't share the first time (keeps read/flag/assign state).
-          const prev = await store.get<InboxMessage>("inbox", msg.id);
-          if (prev && GENERIC.test(prev.author.name)) await store.put("inbox", msg.id, { ...prev, author: msg.author });
-        }
-      }
+      created.push(...(await storeFound(c, found)));
       ok = true;
     } catch (e) {
       syncError = (e as Error).message.slice(0, 300);
@@ -188,6 +194,8 @@ export async function replyToMeta(m: InboxMessage, text: string) {
 /** Right after an account is connected: bring in its messages and numbers straight away. */
 export async function firstSync() {
   const { syncChannels } = await import("./channel-sync");
+  const { subscribeAccounts } = await import("./meta-webhooks");
+  await subscribeAccounts().catch((e) => console.error("[first-sync] webhooks", e));
   await syncInbox().catch((e) => console.error("[first-sync] inbox", e));
   await syncChannels().catch((e) => console.error("[first-sync] stats", e));
 }

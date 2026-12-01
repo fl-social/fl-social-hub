@@ -28,6 +28,7 @@ export async function GET(req: NextRequest) {
   }
   const published = await publishDue().catch((e) => { console.error("[cron] publish failed", e); return 0; });
   const renewed = await refreshInstagramTokens().catch((e) => { console.error("[cron] instagram refresh failed", e); return 0; });
+  await (await import("@/lib/meta-webhooks")).subscribeAccounts().catch((e) => console.error("[cron] webhook subscribe failed", e));
   await syncInbox().catch((e) => console.error("[cron] inbox sync failed", e));
   await syncChannels(true).catch((e) => console.error("[cron] channel sync failed", e));
   const today = day(0);
