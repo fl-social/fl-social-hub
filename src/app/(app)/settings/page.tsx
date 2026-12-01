@@ -7,14 +7,14 @@ import { mailerSettings } from "@/lib/mailer";
 import { PLATFORMS } from "@/lib/platforms";
 import { PageHeader, PlatformIcon, fmtDate } from "@/components/ui";
 import { disconnectDriveAction } from "../../actions";
-import { linkTelegramChatAction } from "../../telegram-actions";
+import { checkTelegramAction, linkTelegramChatAction } from "../../telegram-actions";
 import { telegramConfigured, telegramSettings } from "@/lib/telegram";
 import { listGroups } from "@/lib/groups";
-import { TelegramCheck } from "@/components/telegram-check";
+import { TelegramCheckButton } from "@/components/telegram-check";
 
-export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ drive?: string; mailer?: string }> }) {
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ drive?: string; mailer?: string; telegram?: string }> }) {
   await requireCan((m) => can.manageSettings(m));
-  const { drive: driveMsg, mailer: mailerMsg } = await searchParams;
+  const { drive: driveMsg, mailer: mailerMsg, telegram: tgMsg } = await searchParams;
   const [drive, mailer, telegram, groups] = await Promise.all([driveSettings(), mailerSettings(), telegramSettings(), listGroups()]);
   const tgOn = telegramConfigured();
 
@@ -86,8 +86,13 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </div>
       </section>
 
-      <section className="card mb-6 p-5">
+      <section id="telegram" className="card mb-6 scroll-mt-6 p-5">
         <h2 className="flex items-center gap-2 font-semibold"><PlatformIcon id="telegram" size={18} /> Telegram</h2>
+        {tgMsg && (
+          <p className={`mt-3 rounded-2xl px-4 py-2.5 text-sm ${tgMsg === "connected" ? "bg-ok-soft text-ok" : "bg-danger-soft text-danger"}`}>
+            {tgMsg === "connected" ? "Telegram bot connected." : tgMsg}
+          </p>
+        )}
         <p className="mt-1 text-sm text-muted">
           The church&apos;s bot publishes approved posts to your channels and brings private messages and comments into the Inbox. Free, with no review.
         </p>
@@ -104,7 +109,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               ) : (
                 <span className="pill bg-surface-2 text-muted">Not connected yet</span>
               )}
-              <TelegramCheck label={telegram.botUsername ? "Check again" : "Connect the bot"} />
+              <form action={checkTelegramAction}><TelegramCheckButton label={telegram.botUsername ? "Check again" : "Connect the bot"} /></form>
             </div>
             {telegram.botUsername && (
               <>

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { requireMember } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { logActivity } from "@/lib/data";
@@ -8,17 +9,19 @@ import { nowIso } from "@/lib/db";
 import { connectTelegram, saveTelegramSettings, telegramSettings, tg } from "@/lib/telegram";
 import { getInboxMessage, saveInboxMessage } from "@/lib/inbox";
 
-export async function checkTelegramAction(): Promise<{ error?: string }> {
+export async function checkTelegramAction() {
   const me = await requireMember();
-  if (!can.manageSettings(me)) return { error: "Admins only." };
+  if (!can.manageSettings(me)) throw new Error("Admins only.");
+  let msg = "connected";
   try {
     const s = await connectTelegram();
     await logActivity(me.id, "connected Telegram", `@${s.botUsername}`);
   } catch (e) {
-    return { error: (e as Error).message };
+    console.error("[telegram] connect failed", e);
+    msg = (e as Error).message;
   }
   revalidatePath("/settings");
-  return {};
+  redirect(`/settings?telegram=${encodeURIComponent(msg)}#telegram`);
 }
 
 export async function linkTelegramChatAction(formData: FormData) {
