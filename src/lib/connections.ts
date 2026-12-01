@@ -42,11 +42,14 @@ export interface Connection {
   statsError?: string;
   /** Instagram Login tokens last 60 days and are renewed automatically before this time. */
   expiresAt?: string;
+  /** TikTok: long-lived refresh token (access tokens last 24 hours). */
+  refreshToken?: string;
+  refreshExpiresAt?: string;
 }
 
 /** What the browser may see. */
-export type PublicConnection = Omit<Connection, "token">;
-export const strip = (c: Connection): PublicConnection => { const out: Partial<Connection> = { ...c }; delete out.token; return out as PublicConnection; };
+export type PublicConnection = Omit<Connection, "token" | "refreshToken">;
+export const strip = (c: Connection): PublicConnection => { const out: Partial<Connection> = { ...c }; delete out.token; delete out.refreshToken; return out as PublicConnection; };
 
 export const listConnections = async () => (await db()).list<Connection>("connections");
 export const getConnection = async (id: string) => (await db()).get<Connection>("connections", id);

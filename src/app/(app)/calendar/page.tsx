@@ -423,7 +423,9 @@ export default async function CalendarPage({
               </div>
               <Link href={closeHref} scroll={false} aria-label="Close preview" className="grid h-8 w-8 place-items-center rounded-full hover:bg-surface-2"><X className="h-4 w-4" /></Link>
             </div>
-            {preview.video ? (
+            {preview.embed ? (
+              <iframe src={preview.embed} title="TikTok video" allow="encrypted-media; fullscreen" className="h-[60dvh] w-full bg-black" />
+            ) : preview.video ? (
               <video src={preview.video} poster={preview.image} controls playsInline preload="metadata" className="max-h-[60dvh] w-full bg-black object-contain" />
             ) : (preview.images?.length ?? 0) > 1 ? (
               <div className="flex snap-x snap-mandatory gap-1 overflow-x-auto bg-surface-2" aria-label={`${preview.images!.length} photos`}>

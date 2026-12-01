@@ -190,7 +190,7 @@ export default async function AnalyticsPage({
                   </li>
                 ))}
               </ul>
-              <p className="mt-4 text-xs text-muted">YouTube, TikTok, Pinterest and Telegram numbers appear once those accounts are connected.</p>
+              <p className="mt-4 text-xs text-muted">Other platforms appear here once their accounts are connected.</p>
             </section>
           </div>
 

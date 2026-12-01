@@ -32,6 +32,8 @@ export interface ChannelPost {
   image?: string;
   /** All pictures of an album or carousel (first one is `image`). */
   images?: string[];
+  /** Embeddable player (TikTok). */
+  embed?: string;
   /** Playable video link for video posts and reels (Meta's CDN; refreshed with each sync). */
   video?: string;
   /** e.g. photo, video, reel, carousel */
@@ -40,6 +42,8 @@ export interface ChannelPost {
 export interface ChannelPosts { id: string; conn: string; platform: string; posts: ChannelPost[]; updatedAt: string }
 
 const FIRST_DAYS = 60;
+/** Platforms whose numbers are fetched. */
+export const SYNCED = ["facebook", "instagram", "tiktok"];
 /** Bump when the stored data gains fields, so every account refetches once (2 = post images, 3 = videos). */
 const STATS_VERSION = 4;
 const EVERY_MS = 6 * 3600_000;
@@ -116,13 +120,28 @@ async function syncInstagram(c: Connection, sinceDays: number) {
   return { followers: info.followers_count, reach, posts: list };
 }
 
+async function syncTikTokAccount(c: Connection) {
+  const { tiktokUser, tiktokVideos } = await import("./tiktok");
+  const user = await tiktokUser(c);
+  const videos = await tiktokVideos(c, 40);
+  return {
+    followers: user.follower_count,
+    reach: new Map<string, number>(),
+    posts: videos.map((v): ChannelPost => ({
+      id: v.id, caption: (v.title || v.video_description || "").slice(0, 280), permalink: v.share_url, date: new Date(v.create_time * 1000).toISOString(),
+      likes: v.like_count ?? 0, comments: v.comment_count ?? 0, shares: v.share_count ?? 0, views: v.view_count,
+      image: v.cover_image_url, embed: v.embed_link, type: "video",
+    })),
+  };
+}
+
 /** Fetches one account's numbers now. */
 export async function syncChannel(c: Connection) {
   const store = await db();
   // Full history until an account has it (also when FIRST_DAYS grows); afterwards just the last few days.
   const sinceDays = c.statsAt && (c.statsDays ?? 0) >= FIRST_DAYS ? 3 : FIRST_DAYS;
   try {
-    const r = c.platform === "facebook" ? await syncFacebook(c, sinceDays) : await syncInstagram(c, sinceDays);
+    const r = c.platform === "facebook" ? await syncFacebook(c, sinceDays) : c.platform === "tiktok" ? await syncTikTokAccount(c) : await syncInstagram(c, sinceDays);
     const today = day(new Date());
     const dates = new Set([...r.reach.keys(), today]);
     for (const d of dates) {
@@ -146,7 +165,7 @@ export async function syncChannel(c: Connection) {
 export async function syncChannels(force = false) {
   await (await import("./connections")).repairConnections().catch(() => undefined);
   for (const c of await listConnections()) {
-    if (c.platform !== "facebook" && c.platform !== "instagram") continue;
+    if (!SYNCED.includes(c.platform)) continue;
     if (!force && c.statsAt && (c.statsDays ?? 0) >= FIRST_DAYS && (c.statsVersion ?? 1) >= STATS_VERSION && Date.now() - Date.parse(c.statsAt) < EVERY_MS) continue;
     await syncChannel(c);
   }

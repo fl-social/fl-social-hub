@@ -8,8 +8,9 @@ import { listConnections, strip } from "@/lib/connections";
 import { getSetting } from "@/lib/data";
 import { metaConfigured, type MetaAccount } from "@/lib/meta";
 import { igLoginConfigured } from "@/lib/instagram-login";
+import { tiktokConfigured } from "@/lib/tiktok";
 
-export default async function GroupsPage({ searchParams }: { searchParams: Promise<{ pick?: string; group?: string; meta?: string; ig?: string }> }) {
+export default async function GroupsPage({ searchParams }: { searchParams: Promise<{ pick?: string; group?: string; meta?: string; ig?: string; tt?: string }> }) {
   const me = await requireCan((m) => can.manageSettings(m));
   const q = await searchParams;
   const pending = q.pick === "meta" ? await getSetting<{ group: string; accounts: MetaAccount[]; expires: number }>(`meta-pending-${me.id}`) : null;
@@ -36,12 +37,17 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
         subtitle="Each group is a ministry or brand with its own channels, such as Meeting God or First Love Conversations. Switch between them from the sidebar."
       />
       {q.meta && <p role="alert" className="mb-4 rounded-2xl bg-danger-soft px-4 py-2.5 text-sm text-danger">Facebook: {q.meta}</p>}
+      {q.tt && (
+        <p role={q.tt === "connected" ? "status" : "alert"} className={`mb-4 rounded-2xl px-4 py-2.5 text-sm ${q.tt === "connected" ? "bg-ok-soft text-ok" : "bg-danger-soft text-danger"}`}>
+          {q.tt === "connected" ? "TikTok connected. Its videos and numbers appear in a few minutes." : `TikTok: ${q.tt}`}
+        </p>
+      )}
       {q.ig && (
         <p role={q.ig === "connected" ? "status" : "alert"} className={`mb-4 rounded-2xl px-4 py-2.5 text-sm ${q.ig === "connected" ? "bg-ok-soft text-ok" : "bg-danger-soft text-danger"}`}>
           {q.ig === "connected" ? "Instagram connected." : `Instagram: ${q.ig}`}
         </p>
       )}
-      <GroupsManager groups={groups} stats={stats} connections={connections} metaReady={metaConfigured()} igReady={igLoginConfigured()} metaPick={pick} />
+      <GroupsManager groups={groups} stats={stats} connections={connections} metaReady={metaConfigured()} igReady={igLoginConfigured()} ttReady={tiktokConfigured()} metaPick={pick} />
     </>
   );
 }

@@ -5,6 +5,7 @@ import { platformById } from "./platforms";
 import { channelFor, publishTelegram, telegramConfigured } from "./telegram";
 import { metaConfigured, publishFacebook, publishInstagram } from "./meta";
 import { igLoginConfigured } from "./instagram-login";
+import { publishTikTok, tiktokConfigured } from "./tiktok";
 import { listConnections } from "./connections";
 import { listGroups } from "./groups";
 import { notify } from "./notify";
@@ -15,6 +16,7 @@ const AUTO: Record<string, { ready: () => boolean; send: typeof publishTelegram 
   telegram: { ready: telegramConfigured, send: publishTelegram },
   facebook: { ready: metaConfigured, send: publishFacebook },
   instagram: { ready: () => metaConfigured() || igLoginConfigured(), send: publishInstagram },
+  tiktok: { ready: tiktokConfigured, send: publishTikTok },
 };
 
 /**
