@@ -105,18 +105,23 @@ body {
 
   /* Solid colour cards become frosted glass in dark mode (no effect in light mode). */
   .glass {
-    background: rgb(255 255 255 / .055) !important;
-    border: 1px solid rgb(255 255 255 / .09);
+    /* --tint is each card's daytime colour; the glass keeps a see-through wash of it. */
+    background: color-mix(in srgb, var(--tint, #ffffff) 16%, transparent) !important;
+    border: 1px solid color-mix(in srgb, var(--tint, #ffffff) 28%, transparent);
     backdrop-filter: blur(18px) saturate(140%);
     -webkit-backdrop-filter: blur(18px) saturate(140%);
     box-shadow: inset 0 1px 0 rgb(255 255 255 / .06), var(--shadow);
     color: var(--ink) !important;
   }
-  /* Keep a faint hint of each card's colour. */
-  .glass.bg-lime { background: rgb(212 232 66 / .08) !important; }
-  .glass.bg-accent { background: rgb(157 151 255 / .1) !important; }
+  /* Daytime colours of the card styles. */
+  .glass.bg-lavender { --tint: #c9a6f2; }
+  .glass.bg-lime { --tint: #ddf24c; }
+  .glass.bg-accent { --tint: #6c63ff; }
+  .glass.bg-surface { --tint: #ffffff; }
   .glass :where(.text-lime-ink, .text-accent-ink, .text-lavender-ink, .text-\[\#1e1b2e\]) { color: var(--ink) !important; }
-  .glass :where([class*="bg-white/"], .bg-surface\/70) { background-color: rgb(255 255 255 / .07) !important; }
+  .glass :where([class*="bg-white/"], .bg-surface\/70) { background-color: color-mix(in srgb, var(--tint, #ffffff) 12%, rgb(255 255 255 / .04)) !important; }
+  /* Pastel tints are light; a touch stronger so they read on dark. */
+  .glass[style*="--tint"] { background: color-mix(in srgb, var(--tint) 20%, transparent) !important; }
 }
 
 h1, h2, h3, .font-display { font-family: var(--font-display), var(--font-body), sans-serif; letter-spacing: -0.02em; }
