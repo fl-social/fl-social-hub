@@ -55,8 +55,8 @@ export async function notify(
 }
 
 export async function notificationsFor(memberId: string, limit = 30) {
-  const all = await (await db()).list<AppNotification>("notifications");
-  return all.filter((n) => n.memberId === memberId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit);
+  const all = await (await db()).query<AppNotification>("notifications", { where: ["memberId", memberId] });
+  return all.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit);
 }
 
 export async function markNotificationsRead(memberId: string, ids?: string[]) {

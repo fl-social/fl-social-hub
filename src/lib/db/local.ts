@@ -36,6 +36,12 @@ export class LocalStore implements Store {
     data[col] = { ...(data[col] ?? {}), [id]: value };
     save(data);
   }
+  async query<T>(col: Collection, q: { where?: [string, string]; newest?: { field: string; limit: number } }) {
+    let all = Object.values(load()[col] ?? {}) as Record<string, unknown>[];
+    if (q.where) all = all.filter((x) => x[q.where![0]] === q.where![1]);
+    else if (q.newest) all = all.sort((a, b) => String(b[q.newest!.field]).localeCompare(String(a[q.newest!.field]))).slice(0, q.newest.limit);
+    return all as T[];
+  }
   async create<T extends object>(col: Collection, id: string, value: T) {
     const data = load();
     if (data[col]?.[id]) return false;

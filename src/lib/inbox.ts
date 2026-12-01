@@ -3,8 +3,10 @@ import { db, newId, nowIso } from "./db";
 import { geminiConfigured, geminiGenerate } from "./gemini";
 import { INBOX_CATEGORIES, SENTIMENTS, type InboxMessage } from "./types";
 
+/** The newest Inbox items (older ones stay stored but aren't loaded, to save daily database reads). */
+export const INBOX_WINDOW = 400;
 export async function listInbox() {
-  const all = await (await db()).list<InboxMessage>("inbox");
+  const all = await (await db()).query<InboxMessage>("inbox", { newest: { field: "receivedAt", limit: INBOX_WINDOW } });
   return all.sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
 }
 

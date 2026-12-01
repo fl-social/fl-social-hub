@@ -121,7 +121,7 @@ export async function logActivity(actor: string, action: string, target?: string
 }
 
 export async function recentActivity(limit = 20) {
-  const list = await (await db()).list<ActivityEntry>("activity");
+  const list = await (await db()).query<ActivityEntry>("activity", { newest: { field: "at", limit } });
   return list.sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
 }
 

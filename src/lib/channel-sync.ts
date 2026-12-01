@@ -39,13 +39,15 @@ export interface ChannelPost {
   /** e.g. photo, video, reel, carousel */
   type?: string;
 }
+/** One account's daily numbers, keyed by date (YYYY-MM-DD). */
+export interface ChannelSeries { id: string; conn: string; platform: string; days: Record<string, { followers?: number; reach?: number }> }
 export interface ChannelPosts { id: string; conn: string; platform: string; posts: ChannelPost[]; updatedAt: string }
 
 const FIRST_DAYS = 60;
 /** Platforms whose numbers are fetched. */
 export const SYNCED = ["facebook", "instagram", "tiktok", "youtube", "pinterest"];
-/** Bump when the stored data gains fields, so every account refetches once (2 = post images, 3 = videos). */
-const STATS_VERSION = 4;
+/** Bump when the stored data gains fields, so every account refetches once (2 = post images, 3 = videos, 4 = albums, 5 = one record per account). */
+const STATS_VERSION = 5;
 const EVERY_MS = 6 * 3600_000;
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const quiet = <T,>(p: Promise<T>) => p.catch(() => undefined);
@@ -175,19 +177,19 @@ export async function syncChannel(c: Connection) {
   const sinceDays = c.statsAt && (c.statsDays ?? 0) >= FIRST_DAYS ? 3 : FIRST_DAYS;
   try {
     const r = c.platform === "facebook" ? await syncFacebook(c, sinceDays) : c.platform === "tiktok" ? await syncTikTokAccount(c) : c.platform === "youtube" ? await syncYouTubeAccount(c) : c.platform === "pinterest" ? await syncPinterestAccount(c) : await syncInstagram(c, sinceDays);
+    // One record per account holds its whole daily history (cheap to read on the free tier).
     const today = day(new Date());
-    const dates = new Set([...r.reach.keys(), today]);
-    for (const d of dates) {
-      const id = `${c.id}|${d}`.replace(/[/:]/g, "_");
-      const prev = await store.get<ChannelDay>("metrics", id);
-      await store.put("metrics", id, {
-        ...(prev ?? {}), id, conn: c.id, platform: c.platform, date: d,
-        reach: r.reach.get(d) ?? prev?.reach,
-        followers: d === today ? r.followers : prev?.followers,
-      } satisfies ChannelDay);
+    const sid = `days_${c.id}`.replace(/[/:]/g, "_");
+    const prev = await store.get<ChannelSeries>("channels", sid);
+    const days = { ...(prev?.days ?? {}) };
+    for (const d of new Set([...r.reach.keys(), today])) {
+      days[d] = { ...(days[d] ?? {}), ...(r.reach.has(d) ? { reach: r.reach.get(d) } : {}), ...(d === today && r.followers !== undefined ? { followers: r.followers } : {}) };
     }
+    // Keep about 400 days.
+    for (const d of Object.keys(days).sort().slice(0, -400)) delete days[d];
+    await store.put("channels", sid, { id: sid, conn: c.id, platform: c.platform, days } satisfies ChannelSeries);
     const pid = `posts_${c.id}`.replace(/[/:]/g, "_");
-    await store.put("metrics", pid, { id: pid, conn: c.id, platform: c.platform, posts: r.posts, updatedAt: new Date().toISOString() } satisfies ChannelPosts);
+    await store.put("channels", pid, { id: pid, conn: c.id, platform: c.platform, posts: r.posts, updatedAt: new Date().toISOString() } satisfies ChannelPosts);
     await saveConnection({ ...((await getConnection(c.id)) ?? c), statsAt: new Date().toISOString(), statsDays: Math.max(c.statsDays ?? 0, sinceDays), statsVersion: STATS_VERSION, statsError: undefined });
   } catch (e) {
     await saveConnection({ ...((await getConnection(c.id)) ?? c), statsError: (e as Error).message.slice(0, 300) });
@@ -206,15 +208,17 @@ export async function syncChannels(force = false) {
 
 let last = 0;
 export async function syncChannelsSoon() {
-  if (Date.now() - last < 10 * 60_000) return;
+  if (Date.now() - last < 30 * 60_000) return;
   last = Date.now();
   await syncChannels().catch((e) => console.error("[channel-sync]", e));
 }
 
 export async function listChannelData() {
-  const all = await (await db()).list<ChannelDay | ChannelPosts>("metrics");
+  const all = await (await db()).list<ChannelSeries | ChannelPosts>("channels");
   return {
-    days: all.filter((x): x is ChannelDay => "date" in x),
+    days: all.filter((x): x is ChannelSeries => "days" in x).flatMap((s) =>
+      Object.entries(s.days).map(([date, v]): ChannelDay => ({ id: `${s.conn}|${date}`, conn: s.conn, platform: s.platform, date, ...v })),
+    ),
     posts: all.filter((x): x is ChannelPosts => "posts" in x),
   };
 }

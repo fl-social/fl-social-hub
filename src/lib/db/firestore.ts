@@ -52,6 +52,13 @@ export class FirestoreStore implements Store {
   async remove(col: Collection, id: string) {
     await this.fs.collection(col).doc(id).delete();
   }
+  async query<T>(col: Collection, q: { where?: [string, string]; newest?: { field: string; limit: number } }) {
+    let ref: FirebaseFirestore.Query = this.fs.collection(col);
+    if (q.where) ref = ref.where(q.where[0], "==", q.where[1]);
+    else if (q.newest) ref = ref.orderBy(q.newest.field, "desc").limit(q.newest.limit);
+    const snap = await ref.get();
+    return snap.docs.map((d) => d.data() as T);
+  }
   async create<T extends object>(col: Collection, id: string, data: T) {
     try {
       await this.fs.collection(col).doc(id).create(data);

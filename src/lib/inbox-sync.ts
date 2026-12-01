@@ -182,7 +182,7 @@ export async function syncInbox() {
 let lastSync = 0;
 /** Called on page loads: checks for new messages at most every 5 minutes per server instance. */
 export async function syncInboxSoon() {
-  if (Date.now() - lastSync < 5 * 60_000) return;
+  if (Date.now() - lastSync < 10 * 60_000) return;
   lastSync = Date.now();
   await syncInbox().catch((e) => console.error("[inbox-sync] failed", e));
 }
