@@ -27,7 +27,7 @@ const title = (s?: string) => (s ?? "").split("\n")[0].trim().slice(0, 80) || "a
 type Comment = { id: string; message?: string; text?: string; created_time?: string; timestamp?: string; from?: { id?: string; name?: string; username?: string }; username?: string; permalink_url?: string };
 type Msg = { id: string; message?: string; created_time?: string; from?: { id?: string; name?: string; username?: string } };
 
-async function facebookPage(c: Connection, since: number): Promise<Found[]> {
+async function facebookPage(c: Connection, since: number, warn: (m: string) => void): Promise<Found[]> {
   const out: Found[] = [];
   const posts = await graph<{ data: { id: string; message?: string; permalink_url?: string; comments?: { summary?: { total_count?: number } } }[] }>(
     `${c.externalId}/published_posts`,
@@ -46,8 +46,8 @@ async function facebookPage(c: Connection, since: number): Promise<Found[]> {
     }
   }
   const convos = await graph<{ data: { messages?: { data: Msg[] } }[] }>(`${c.externalId}/conversations`, {
-    access_token: c.token, platform: "messenger", limit: "20", fields: "updated_time,messages.limit(10){id,message,created_time,from}",
-  });
+    access_token: c.token, platform: "messenger", limit: "10", fields: "updated_time,messages.limit(5){id,message,created_time,from}",
+  }).catch((e) => { warn(`Messenger: ${(e as Error).message}`); return { data: [] }; });
   for (const cv of convos.data ?? []) {
     for (const m of cv.messages?.data ?? []) {
       if (!after(m.created_time, since) || m.from?.id === c.externalId || !m.message) continue;
@@ -60,7 +60,7 @@ async function facebookPage(c: Connection, since: number): Promise<Found[]> {
   return out;
 }
 
-async function instagram(c: Connection, since: number): Promise<Found[]> {
+async function instagram(c: Connection, since: number, warn: (m: string) => void): Promise<Found[]> {
   const out: Found[] = [];
   const B = baseFor(c);
   const me = (c.handle ?? c.name).replace(/^@/, "").toLowerCase();
@@ -87,8 +87,8 @@ async function instagram(c: Connection, since: number): Promise<Found[]> {
   const path = c.via === "instagram" ? "me/conversations" : `${c.parentId}/conversations`;
   if (c.via === "instagram" || c.parentId) {
     const convos = await graph<{ data: { messages?: { data: Msg[] } }[] }>(path, {
-      access_token: c.token, platform: "instagram", limit: "20", fields: "updated_time,messages.limit(10){id,message,created_time,from}",
-    }, "GET", c.via === "instagram" ? IG_GRAPH : GRAPH_BASE);
+      access_token: c.token, platform: "instagram", limit: "10", fields: "updated_time,messages.limit(5){id,message,created_time,from}",
+    }, "GET", c.via === "instagram" ? IG_GRAPH : GRAPH_BASE).catch((e) => { warn(`Instagram DMs: ${(e as Error).message}`); return { data: [] }; });
     for (const cv of convos.data ?? []) {
       for (const m of cv.messages?.data ?? []) {
         const who = m.from?.username;
@@ -114,8 +114,10 @@ export async function syncInbox() {
     const full = !c.syncedAt || !c.fullSyncAt || c.fullSyncAt < NAMES_SINCE;
     const since = full ? Date.now() - FIRST_SYNC_DAYS * 86400_000 : Date.parse(c.syncedAt!) - OVERLAP_MS;
     let syncError: string | undefined;
+    let ok = false;
     try {
-      const found = c.platform === "facebook" ? await facebookPage(c, since) : await instagram(c, since);
+      const warn = (m: string) => { syncError = m.slice(0, 300); console.error(`[inbox-sync] ${c.id}`, m); };
+      const found = c.platform === "facebook" ? await facebookPage(c, since, warn) : await instagram(c, since, warn);
       for (const f of found) {
         const { externalId, ...rest } = f;
         const msg: InboxMessage = { ...rest, id: docId(c, f.kind, externalId), groupId: c.groups[0], read: false, flagged: false };
@@ -126,11 +128,13 @@ export async function syncInbox() {
           if (prev && GENERIC.test(prev.author.name)) await store.put("inbox", msg.id, { ...prev, author: msg.author });
         }
       }
+      ok = true;
     } catch (e) {
       syncError = (e as Error).message.slice(0, 300);
       console.error(`[inbox-sync] ${c.id}`, syncError);
     }
-    await saveConnection({ ...c, syncedAt: syncError ? c.syncedAt : new Date(started).toISOString(), fullSyncAt: full && !syncError ? new Date(started).toISOString() : c.fullSyncAt, syncError });
+    // A DM-only problem (warning) still counts as a successful check for comments.
+    await saveConnection({ ...c, syncedAt: ok ? new Date(started).toISOString() : c.syncedAt, fullSyncAt: full && ok ? new Date(started).toISOString() : c.fullSyncAt, syncError });
   }
   if (created.length && (await getInboxSettings()).autoGroup) await classifyMessages(created).catch((e) => console.error("[inbox-sync] sort failed", e));
   return { added: created.length, checkedAt: nowIso() };
