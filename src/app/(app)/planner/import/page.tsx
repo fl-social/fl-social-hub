@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { requireCan } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { listCampaigns, listMembers } from "@/lib/data";
@@ -15,7 +14,7 @@ export default async function MinutesImportPage() {
         title="Plan from minutes"
         doodle="memo"
         subtitle="Upload or paste meeting minutes. The planner suggests dated content placeholders for you to review before anything is added."
-        action={<Link href="/planner" className="btn-ghost">← Back to planner</Link>}
+        back={{ href: "/planner", label: "Planner" }}
       />
       <MinutesImport campaigns={campaigns} members={members} aiEnabled={aiConfigured()} />
     </>

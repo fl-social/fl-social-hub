@@ -23,7 +23,7 @@ export default async function MySettingsPage() {
 
   return (
     <div className="mx-auto max-w-4xl">
-      <PageHeader title="My settings" doodle="gear" subtitle="Your profile, and how FL Social Hub keeps you in the loop." />
+      <PageHeader back={{ href: "/", label: "Home" }} title="My settings" doodle="gear" subtitle="Your profile, and how FL Social Hub keeps you in the loop." />
       <ProfileForm
         initial={{ firstName: me.firstName ?? gFirst, lastName: me.lastName ?? gRest.join(" "), nickname: me.nickname, team: me.team, photo: me.photo }}
         googleImage={me.image}

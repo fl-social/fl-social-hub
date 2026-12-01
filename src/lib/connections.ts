@@ -24,6 +24,7 @@ export interface Connection {
   connectedAt: string;
   /** Last problem using it (e.g. the token was revoked). */
   error?: string;
+  checkedAt?: string;
 }
 
 /** What the browser may see. */

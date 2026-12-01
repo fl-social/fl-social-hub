@@ -29,6 +29,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
   return (
     <>
       <PageHeader
+        back={{ href: "/settings", label: "Settings" }}
         title="Profile groups"
         doodle="team"
         subtitle="Each group is a ministry or brand with its own channels, such as Meeting God or First Love Conversations. Switch between them from the sidebar."

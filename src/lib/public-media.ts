@@ -7,17 +7,19 @@ import { appUrl } from "./drive";
  * Facebook videos). The link is signed and expires, so nothing becomes permanently public.
  */
 const key = () => process.env.AUTH_SECRET ?? "fl-social-hub";
-const sign = (id: string, exp: number) => createHmac("sha256", key()).update(`${id}.${exp}`).digest("base64url");
+const sign = (id: string, exp: number, f = "") => createHmac("sha256", key()).update(`${id}.${exp}${f ? `.${f}` : ""}`).digest("base64url");
 
-export function publicMediaUrl(id: string, ttlSeconds = 6 * 3600) {
-  const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
-  return `${appUrl()}/api/m/${id}?e=${exp}&s=${sign(id, exp)}`;
+/** jpeg: serve images converted to JPEG (Instagram only accepts JPEG). */
+export function publicMediaUrl(id: string, opts: { jpeg?: boolean; ttlSeconds?: number } = {}) {
+  const exp = Math.floor(Date.now() / 1000) + (opts.ttlSeconds ?? 6 * 3600);
+  const f = opts.jpeg ? "jpg" : "";
+  return `${appUrl()}/api/m/${id}?e=${exp}${f ? `&f=${f}` : ""}&s=${sign(id, exp, f)}`;
 }
 
-export function checkPublicMedia(id: string, e: string | null, s: string | null) {
+export function checkPublicMedia(id: string, e: string | null, s: string | null, f: string | null = null) {
   const exp = Number(e);
   if (!s || !Number.isFinite(exp) || exp < Date.now() / 1000) return false;
-  const want = Buffer.from(sign(id, exp));
+  const want = Buffer.from(sign(id, exp, f ?? ""));
   const got = Buffer.from(s);
   return want.length === got.length && timingSafeEqual(want, got);
 }

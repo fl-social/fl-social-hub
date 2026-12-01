@@ -11,12 +11,21 @@ import { checkTelegramAction, linkTelegramChatAction } from "../../telegram-acti
 import { telegramConfigured, telegramSettings } from "@/lib/telegram";
 import { listGroups } from "@/lib/groups";
 import { TelegramCheckButton } from "@/components/telegram-check";
+import { listConnections, strip } from "@/lib/connections";
+import { metaConfigured } from "@/lib/meta";
+import { checkConnectionsAction } from "../../connection-actions";
 
-export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ drive?: string; mailer?: string; telegram?: string }> }) {
+const AUTO_READY = ["facebook", "instagram"];
+
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ drive?: string; mailer?: string; telegram?: string; checked?: string }> }) {
   await requireCan((m) => can.manageSettings(m));
-  const { drive: driveMsg, mailer: mailerMsg, telegram: tgMsg } = await searchParams;
-  const [drive, mailer, telegram, groups] = await Promise.all([driveSettings(), mailerSettings(), telegramSettings(), listGroups()]);
+  const { drive: driveMsg, mailer: mailerMsg, telegram: tgMsg, checked } = await searchParams;
+  const [drive, mailer, telegram, groups, conns] = await Promise.all([driveSettings(), mailerSettings(), telegramSettings(), listGroups(), listConnections()]);
   const tgOn = telegramConfigured();
+  const metaOn = metaConfigured();
+  const connections = conns.map(strip);
+  const groupName = new Map(groups.map((g) => [g.id, g.name]));
+  const defaultGroupName = groups.find((g) => g.isDefault)?.name ?? "main group";
 
   return (
     <>
@@ -147,26 +156,70 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         )}
       </section>
 
-      <section className="card p-5">
-        <h2 className="font-semibold">Publishing connections</h2>
-        <p className="mt-1 text-sm text-muted">Telegram publishes automatically. The other channels come next; until then they stay on the &ldquo;Ready to post&rdquo; checklist.</p>
-        <ul className="mt-4 grid gap-2 sm:grid-cols-2">
-          {PLATFORMS.map((p) => (
-            <li key={p.id} className="flex items-start justify-between gap-3 rounded-lg border border-line p-3">
-              <div>
-                <div className="flex items-center gap-2 text-sm font-semibold">
-                  <PlatformIcon id={p.id} size={18} />
-                  {p.name}
+      <section id="connections" className="card scroll-mt-6 p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="font-semibold">Publishing connections</h2>
+            <p className="mt-1 max-w-2xl text-sm text-muted">
+              Every account FL Social Hub can publish to, and the profile groups using it. Connect accounts on each group in{" "}
+              <Link href="/groups" className="font-semibold text-accent hover:underline">Profile groups</Link>. Platforms without a connection stay on the &ldquo;Ready to post&rdquo; checklist.
+            </p>
+          </div>
+          {connections.some((c) => c.platform === "facebook" || c.platform === "instagram") && (
+            <form action={checkConnectionsAction}><TelegramCheckButton label="Check connections" /></form>
+          )}
+        </div>
+        {checked && (
+          <p className={`mt-3 rounded-2xl px-4 py-2.5 text-sm ${checked === "ok" ? "bg-ok-soft text-ok" : "bg-danger-soft text-danger"}`}>
+            {checked === "ok" ? "All connected accounts are working." : `${parseInt(checked)} account${parseInt(checked) === 1 ? " needs" : "s need"} attention. See below.`}
+          </p>
+        )}
+        <ul className="mt-4 grid gap-3 lg:grid-cols-2">
+          {PLATFORMS.map((p) => {
+            const accounts = p.id === "telegram"
+              ? (tgOn ? (telegram.chats ?? []).filter((c) => c.type === "channel").map((c) => ({ id: c.id, name: c.title, url: c.username ? `https://t.me/${c.username}` : undefined, groups: c.groupId ? [c.groupId] : [], error: c.canPost ? undefined : "The bot can't post here yet.", checkedAt: telegram.checkedAt })) : [])
+              : connections.filter((c) => c.platform === p.id);
+            const live = p.id === "telegram" ? tgOn : AUTO_READY.includes(p.id) ? metaOn : false;
+            const status = accounts.some((a) => a.error) ? { t: "Needs attention", c: "bg-danger-soft text-danger" }
+              : accounts.length ? { t: "Publishing automatically", c: "bg-ok-soft text-ok" }
+              : live ? { t: "Ready to connect", c: "bg-warn-soft text-warn" }
+              : { t: "Manual for now", c: "bg-surface-2 text-muted" };
+            return (
+              <li key={p.id} className="rounded-2xl border border-line p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2 text-sm font-semibold"><PlatformIcon id={p.id} size={18} /> {p.name}</div>
+                    {p.note && <div className="mt-0.5 text-xs text-muted">{p.note}</div>}
+                  </div>
+                  <span className={`pill shrink-0 ${status.c}`}>{status.t}</span>
                 </div>
-                {p.note && <div className="mt-0.5 text-xs text-muted">{p.note}</div>}
-              </div>
-              {p.id === "telegram" && tgOn && telegram.chats?.some((c) => c.type === "channel") ? (
-                <span className="pill shrink-0 bg-ok-soft text-ok">Connected</span>
-              ) : (
-                <span className="pill shrink-0 bg-lavender text-lavender-ink">Coming next</span>
-              )}
-            </li>
-          ))}
+                {accounts.length > 0 ? (
+                  <ul className="mt-3 space-y-1.5">
+                    {accounts.map((a) => {
+                      const used = a.groups.map((id) => groupName.get(id)).filter(Boolean);
+                      return (
+                        <li key={a.id} className="rounded-xl bg-surface-2 px-3 py-2 text-sm">
+                          <div className="flex items-center justify-between gap-2">
+                            {a.url ? <a href={a.url} target="_blank" rel="noreferrer" className="truncate font-medium hover:text-accent">{a.name}</a> : <span className="truncate font-medium">{a.name}</span>}
+                            {a.checkedAt && <span className="shrink-0 text-[11px] text-muted">checked {fmtDate(a.checkedAt)}</span>}
+                          </div>
+                          <div className="mt-0.5 text-xs text-muted">{used.length ? `Used by ${used.join(", ")}` : p.id === "telegram" ? `Used by ${defaultGroupName} (default)` : "Not used by any group"}</div>
+                          {a.error && <div className="mt-1 text-xs text-danger">{a.error} {p.id !== "telegram" && <Link href="/groups" className="font-semibold underline">Reconnect</Link>}</div>}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p className="mt-3 text-xs text-muted">
+                    {p.id === "telegram"
+                      ? tgOn ? "The bot is connected. Make it an admin of your channel and the channel appears here." : "Add the bot token to connect."
+                      : live ? <>No account yet. <Link href="/groups" className="font-semibold text-accent hover:underline">Connect one on a profile group</Link>.</>
+                      : "Automatic publishing isn't built for this platform yet. Posts appear on the \u201cReady to post\u201d checklist."}
+                  </p>
+                )}
+              </li>
+            );
+          })}
         </ul>
       </section>
     </>

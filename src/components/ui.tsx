@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { anyPlatformById, platformById } from "@/lib/platforms";
 import { Doodle, type DoodleName } from "./doodles";
 import type { PostStatus } from "@/lib/types";
@@ -79,10 +80,16 @@ export function StatusPill({ status }: { status: PostStatus }) {
 
 /* ---------- layout ---------- */
 
-export function PageHeader({ title, subtitle, action, doodle }: { title: string; subtitle?: string; action?: React.ReactNode; doodle?: DoodleName }) {
+/** back: the parent page for sub-pages, shown as "← Back to …" above the title. */
+export function PageHeader({ title, subtitle, action, doodle, back }: { title: string; subtitle?: string; action?: React.ReactNode; doodle?: DoodleName; back?: { href: string; label: string } }) {
   return (
     <div className="mb-8 flex flex-wrap items-end justify-between gap-4 animate-rise">
       <div>
+        {back && (
+          <Link href={back.href} className="group mb-3 inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-3 py-1 text-xs font-semibold text-muted transition hover:bg-accent-soft hover:text-accent">
+            <span aria-hidden className="transition group-hover:-translate-x-0.5">←</span> Back to {back.label}
+          </Link>
+        )}
         <h1 className="flex items-center gap-3 text-3xl font-bold sm:text-4xl">
           {title}
           {doodle && <Doodle name={doodle} size={40} className="animate-float" />}

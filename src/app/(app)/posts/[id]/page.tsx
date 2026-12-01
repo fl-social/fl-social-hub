@@ -1,5 +1,4 @@
 import { displayName } from "@/lib/member-name";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireMember } from "@/lib/session";
 import { can } from "@/lib/permissions";
@@ -33,6 +32,7 @@ export default async function PostPage({
   return (
     <>
       <PageHeader
+        back={{ href: "/calendar", label: "Calendar" }}
         title={post.title}
         subtitle={`By ${names.get(post.createdBy) ?? post.createdBy} · ${fmtDate(post.scheduledAt)}`}
         action={<StatusPill status={post.status} />}
@@ -190,7 +190,6 @@ export default async function PostPage({
           </div>
         )
       )}
-      <p className="mt-8 text-sm"><Link href="/calendar" className="text-accent hover:underline">← Back to calendar</Link></p>
     </>
   );
 }

@@ -11,7 +11,7 @@ export default async function NewPostPage() {
   const [media, scope] = await Promise.all([listMedia(), groupScope(me)]);
   return (
     <>
-      <PageHeader title="New post" subtitle="Write once, tailor per platform, then send for approval." />
+      <PageHeader back={{ href: "/calendar", label: "Calendar" }} title="New post" subtitle="Write once, tailor per platform, then send for approval." />
       <Composer media={media} canApprove={can.approve(me)} canUpload={can.uploadMedia(me)} groups={scope.groups.map((g) => ({ id: g.id, name: g.name, color: g.color }))} defaultGroupId={newItemGroup(scope)} zazaEnabled={geminiConfigured()} />
     </>
   );

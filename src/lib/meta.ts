@@ -156,12 +156,13 @@ export async function publishInstagram(post: Post, target: PlatformTarget): Prom
   const format = String(target.options?.format ?? "post");
   const media = (await loadMedia(post)).filter((m) => kind(m) !== "other");
   if (!media.length) throw new Error("Instagram needs a photo or video.");
-  for (const m of media) if (kind(m) === "image" && !/jpe?g$/i.test(m.mimeType)) throw new Error(`Instagram only accepts JPEG photos; "${m.name}" is ${m.mimeType.split("/")[1].toUpperCase()}. Export it as JPG and attach that instead.`);
+  // Instagram's API only takes JPEG: other image types are converted on the fly (see /api/m).
+  for (const m of media) if (kind(m) === "image" && /heic|heif|svg|tiff/i.test(m.mimeType)) throw new Error(`Instagram can't take "${m.name}" (${m.mimeType.split("/")[1].toUpperCase()}). Use a JPG or PNG instead.`);
   const deadline = Date.now() + 45_000;
   const item = (m: MediaItem, extra: Record<string, string | undefined> = {}) =>
     graph<{ id: string }>(`${ig.externalId}/media`, {
       access_token: t,
-      ...(kind(m) === "video" ? { media_type: format === "story" ? "STORIES" : extra.is_carousel_item ? "VIDEO" : "REELS", video_url: publicMediaUrl(m.id) } : { image_url: publicMediaUrl(m.id), ...(format === "story" ? { media_type: "STORIES" } : {}) }),
+      ...(kind(m) === "video" ? { media_type: format === "story" ? "STORIES" : extra.is_carousel_item ? "VIDEO" : "REELS", video_url: publicMediaUrl(m.id) } : { image_url: publicMediaUrl(m.id, { jpeg: true }), ...(format === "story" ? { media_type: "STORIES" } : {}) }),
       ...extra,
     }, "POST");
 
@@ -183,4 +184,27 @@ export async function publishInstagram(post: Post, target: PlatformTarget): Prom
   const published = await graph<{ id: string }>(`${ig.externalId}/media_publish`, { access_token: t, creation_id: container }, "POST");
   const info = await graph<{ permalink?: string }>(published.id, { access_token: t, fields: "permalink" }).catch(() => ({ permalink: undefined }));
   return { url: info.permalink };
+}
+
+/** Read-only health check of every Meta connection; records (or clears) each account's error. */
+export async function checkMetaConnections() {
+  const { listConnections, saveConnection } = await import("./connections");
+  const out: { id: string; ok: boolean; error?: string }[] = [];
+  for (const c of (await listConnections()).filter((c) => c.platform === "facebook" || c.platform === "instagram")) {
+    let error: string | undefined;
+    try {
+      if (c.platform === "facebook") {
+        const d = await graph<{ can_post?: boolean }>(c.externalId, { access_token: c.token, fields: "name,can_post" });
+        if (d.can_post === false) error = "This Page doesn't allow the app to post.";
+      } else {
+        await graph(`${c.externalId}/content_publishing_limit`, { access_token: c.token, fields: "quota_usage" });
+      }
+    } catch (e) {
+      error = (e as Error).message;
+    }
+    if (error !== c.error) await saveConnection({ ...c, error, checkedAt: new Date().toISOString() });
+    else await saveConnection({ ...c, checkedAt: new Date().toISOString() });
+    out.push({ id: c.id, ok: !error, error });
+  }
+  return out;
 }

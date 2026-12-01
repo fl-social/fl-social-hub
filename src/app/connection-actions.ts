@@ -7,7 +7,8 @@ import { getSetting, logActivity, putSetting } from "@/lib/data";
 import { nowIso } from "@/lib/db";
 import { getGroup, saveGroup } from "@/lib/groups";
 import { getConnection, listConnections, removeConnection, saveConnection, type Connection } from "@/lib/connections";
-import type { MetaAccount } from "@/lib/meta";
+import { checkMetaConnections, type MetaAccount } from "@/lib/meta";
+import { redirect } from "next/navigation";
 import type { ProfileGroup } from "@/lib/types";
 
 type Pending = { group: string; accounts: MetaAccount[]; expires: number };
@@ -77,4 +78,14 @@ export async function disconnectAccountAction(groupId: string, platform: string)
   await logActivity(me.id, `disconnected ${platform} for`, (await getGroup(groupId))?.name);
   revalidatePath("/", "layout");
   return {};
+}
+
+/** Settings: re-check every connected account (reads only). */
+export async function checkConnectionsAction() {
+  const me = await requireMember();
+  if (!can.manageSettings(me)) throw new Error("Admins only.");
+  const r = await checkMetaConnections();
+  const bad = r.filter((x) => !x.ok).length;
+  revalidatePath("/", "layout");
+  redirect(`/settings?checked=${bad ? `${bad}-problem` : "ok"}#connections`);
 }
