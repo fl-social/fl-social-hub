@@ -31,13 +31,13 @@ export default async function MySettingsPage() {
         teams={teams}
       />
       <section className="mb-8 grid gap-3 sm:grid-cols-3">
-        <div className="rounded-3xl bg-lavender p-4 text-lavender-ink">
+        <div className="glass rounded-3xl bg-lavender p-4 text-lavender-ink">
           <div className="text-xs font-semibold uppercase tracking-wide opacity-80">You</div>
           <div className="truncate font-display text-lg font-bold">{displayName(me)}</div>
           {me.team && <div className="truncate text-sm font-semibold opacity-90">{me.team} team</div>}
           <div className="truncate text-sm opacity-90">{me.email}</div>
         </div>
-        <div className="rounded-3xl bg-lime p-4 text-lime-ink">
+        <div className="glass rounded-3xl bg-lime p-4 text-lime-ink">
           <div className="text-xs font-semibold uppercase tracking-wide opacity-80">Role</div>
           <div className="font-display text-lg font-bold">{ROLES.find((r) => r.id === me.role)?.label}</div>
           <div className="text-sm opacity-90">{ROLES.find((r) => r.id === me.role)?.description}</div>

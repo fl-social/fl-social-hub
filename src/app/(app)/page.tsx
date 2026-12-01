@@ -72,7 +72,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           </div>
         </div>
 
-        <div className="relative min-h-56 overflow-hidden rounded-[2rem] bg-lavender p-6 text-lavender-ink animate-pop">
+        <div className="relative min-h-56 overflow-hidden rounded-[2rem] bg-lavender p-6 text-lavender-ink glass animate-pop">
           <Flower className="absolute -right-10 -top-10 h-44 w-44 text-surface/60 animate-spin-slow" />
           <Sparkle className="absolute left-6 top-6 h-6 w-6 text-accent animate-twinkle" />
           <div className="relative mx-auto mt-4 grid w-fit grid-cols-3 gap-3">
@@ -141,7 +141,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <h2 className="mb-4 text-2xl font-extrabold">Jump in</h2>
         <div className="stagger grid gap-4 sm:grid-cols-3">
           {actions.map((a) => (
-            <Link key={a.href} href={a.href} className={`group relative min-h-44 overflow-hidden rounded-3xl p-5 transition duration-300 hover:-translate-y-1.5 hover:rotate-[-1deg] ${a.cls}`}>
+            <Link key={a.href} href={a.href} className={`group relative min-h-44 overflow-hidden rounded-3xl p-5 transition duration-300 hover:-translate-y-1.5 hover:rotate-[-1deg] glass ${a.cls}`}>
               {a.deco}
               <div className="relative flex items-start justify-between gap-3">
                 <div className="flex items-center gap-2 font-display text-xl font-bold"><a.icon className="h-5 w-5" /> {a.title}</div>

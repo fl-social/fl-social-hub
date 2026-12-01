@@ -17,7 +17,7 @@ export function HighlightCard({ items, start }: { items: Highlight[]; start: num
 
   return (
     <section aria-roledescription="carousel" aria-label="Highlight of the week" className="relative mb-6">
-      <div key={h.kind + i} className={`relative overflow-hidden rounded-[2rem] ${h.tone} ${ink} shadow-soft animate-pop`}>
+      <div key={h.kind + i} className={`glass relative overflow-hidden rounded-[2rem] ${h.tone} ${ink} shadow-soft animate-pop`}>
         {/* playful decoration */}
         <span aria-hidden className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-white/40" />
         <span aria-hidden className="pointer-events-none absolute -bottom-20 left-1/3 h-48 w-48 rounded-full bg-white/25" />

@@ -44,7 +44,7 @@ export function WeekSummary({ ch, groupName, inbox, scheduled, awaiting }: {
   const platforms = platformWeek(ch);
 
   return (
-    <section className="relative mb-10 overflow-hidden rounded-[2rem] bg-lime px-5 py-5 text-lime-ink animate-rise sm:px-7">
+    <section className="relative mb-10 overflow-hidden rounded-[2rem] bg-lime px-5 py-5 text-lime-ink glass animate-rise sm:px-7">
       <Sparkle className="absolute right-6 top-6 h-6 w-6 animate-twinkle text-accent" />
       <div className="mb-5 flex flex-wrap items-end justify-between gap-2">
         <div>

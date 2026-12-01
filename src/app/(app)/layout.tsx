@@ -91,7 +91,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           ))}
         </nav>
 
-        <div className="relative mx-4 mt-2 mb-4 hidden shrink-0 overflow-hidden rounded-3xl bg-lavender p-4 text-lavender-ink md:block md:group-data-[collapsed=true]/sb:mx-3 md:group-data-[collapsed=true]/sb:p-2">
+        <div className="relative mx-4 mt-2 mb-4 hidden shrink-0 overflow-hidden rounded-3xl bg-lavender p-4 text-lavender-ink glass md:block md:group-data-[collapsed=true]/sb:mx-3 md:group-data-[collapsed=true]/sb:p-2">
           <Sparkle className="absolute right-3 top-3 h-4 w-4 animate-twinkle text-accent md:group-data-[collapsed=true]/sb:hidden" />
           <div className="flex items-center gap-3 md:group-data-[collapsed=true]/sb:justify-center" title={displayName(me)}>
             <MemberAvatar member={me} size={40} />

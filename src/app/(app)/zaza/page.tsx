@@ -9,7 +9,7 @@ export default async function ZazaPage({ searchParams }: { searchParams: Promise
   const { q } = await searchParams;
   return (
     <div className="mx-auto max-w-4xl">
-      <div className="relative mb-6 flex items-center gap-4 overflow-hidden rounded-[2rem] bg-lavender p-5 text-lavender-ink animate-rise">
+      <div className="relative mb-6 flex items-center gap-4 overflow-hidden rounded-[2rem] bg-lavender p-5 text-lavender-ink glass animate-rise">
         <Flower className="absolute -right-6 -bottom-8 h-32 w-32 text-surface/60 animate-spin-slow" />
         <ZazaAvatar size={72} className="relative animate-float" />
         <div className="relative">

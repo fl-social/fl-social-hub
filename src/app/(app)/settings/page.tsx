@@ -40,7 +40,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </p>
       )}
 
-      <Link href="/groups" className="group mb-6 flex items-center justify-between gap-4 rounded-3xl bg-lavender p-5 text-lavender-ink transition hover:-translate-y-1">
+      <Link href="/groups" className="group mb-6 flex items-center justify-between gap-4 glass rounded-3xl bg-lavender p-5 text-lavender-ink transition hover:-translate-y-1">
         <span className="flex items-center gap-4">
           <Doodle name="team" size={48} tone="lime" className="group-hover:animate-wiggle" />
           <span>

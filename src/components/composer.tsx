@@ -246,7 +246,7 @@ export function Composer({
             </div>
           </div>
           {zazaOpen && (
-            <div className="mb-3 rounded-3xl bg-lavender p-3 text-lavender-ink animate-pop">
+            <div className="glass mb-3 rounded-3xl bg-lavender p-3 text-lavender-ink animate-pop">
               <div className="flex items-start gap-2">
                 <ZazaAvatar size={36} />
                 <div className="flex-1 space-y-2">

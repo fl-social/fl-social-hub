@@ -264,7 +264,7 @@ export function InboxView({
           </div>
         </div>
 
-        <div className="rounded-3xl bg-lavender p-4 text-lavender-ink">
+        <div className="glass rounded-3xl bg-lavender p-4 text-lavender-ink">
           <div className="flex items-start gap-3">
             <Sparkles className="mt-0.5 h-5 w-5 shrink-0" />
             <div className="min-w-0 flex-1">

@@ -134,7 +134,7 @@ export default async function AnalyticsPage({
           {ch.syncing > 0 && <p className="mb-4 rounded-2xl bg-warn-soft px-4 py-2.5 text-sm text-warn">First sync running for {ch.syncing} account{ch.syncing === 1 ? "" : "s"}; numbers appear in a few minutes.</p>}
           <section className="stagger mb-8 grid grid-cols-2 gap-4 lg:grid-cols-5">
             {headline.map((h) => (
-              <div key={h.label} className={`relative overflow-hidden rounded-3xl p-5 transition duration-300 hover:-translate-y-1 ${h.cls}`}>
+              <div key={h.label} className={`glass relative overflow-hidden rounded-3xl p-5 transition duration-300 hover:-translate-y-1 ${h.cls}`}>
                 <Sparkle className="absolute right-4 top-4 h-4 w-4 animate-twinkle opacity-80" />
                 <div className="font-display text-4xl font-extrabold tabular-nums">{h.t.now === undefined ? "—" : fmtN(h.t.now)}</div>
                 <div className="mt-1 text-sm font-semibold opacity-90">{h.label}</div>
