@@ -29,10 +29,12 @@ export async function GET(req: Request) {
   const { TursoStore } = await import("@/lib/db/turso");
   const from = new FirestoreStore();
   const to = new TursoStore();
+  // ?catchup=1: only add records Turso doesn't have yet (never overwrites newer data after the switch).
+  const onlyMissing = !!new URL(req.url).searchParams.get("catchup");
   const copied: Record<string, number> = {};
   for (const col of COLLECTIONS) {
     const docs = await from.listWithIds(col);
-    await to.putMany(docs.map((d) => ({ col, id: d.id, data: d.data })));
+    await to.putMany(docs.map((d) => ({ col, id: d.id, data: d.data })), onlyMissing);
     copied[col] = docs.length;
   }
   return NextResponse.json({ copied, inTurso: await to.count() });

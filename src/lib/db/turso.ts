@@ -80,12 +80,14 @@ export class TursoStore implements Store {
   }
 
   /** Writes many documents at once (used when copying data in). */
-  async putMany(docs: { col: Collection; id: string; data: object }[]) {
+  async putMany(docs: { col: Collection; id: string; data: object }[], onlyMissing = false) {
     await this.ready;
     for (let i = 0; i < docs.length; i += 200) {
       await this.client.batch(
         docs.slice(i, i + 200).map((d) => ({
-          sql: "INSERT INTO docs (col, id, data) VALUES (?, ?, ?) ON CONFLICT (col, id) DO UPDATE SET data = excluded.data",
+          sql: onlyMissing
+            ? "INSERT OR IGNORE INTO docs (col, id, data) VALUES (?, ?, ?)"
+            : "INSERT INTO docs (col, id, data) VALUES (?, ?, ?) ON CONFLICT (col, id) DO UPDATE SET data = excluded.data",
           args: [d.col, d.id, JSON.stringify(d.data)],
         })),
         "write",
