@@ -287,6 +287,29 @@ export async function channelAnalytics(me: Member, q: AnalyticsQuery) {
     w === "was" && accounts.some((a) => a.now[k] !== undefined && a.was?.[k] === undefined)
       ? undefined
       : sum(accounts.map((a) => (w === "now" ? a.now[k] : a.was?.[k])));
+  // What was actually posted on the connected accounts: per day/week and per platform.
+  const unit = range.days > 35 ? ("week" as const) : ("day" as const);
+  const nowPosts = accounts.flatMap((a) => a.now.posts.map((p) => ({ ...p, platform: a.platform })));
+  const rhythm: { start: string; label: string; total: number; byPlatform: Record<string, number> }[] = [];
+  const cursor = new Date(range.from);
+  if (unit === "week") cursor.setDate(cursor.getDate() - ((cursor.getDay() + 6) % 7));
+  while (cursor.getTime() < range.to.getTime() + DAY) {
+    const s = cursor.getTime();
+    const e = s + (unit === "week" ? 7 : 1) * DAY;
+    const inB = nowPosts.filter((p) => { const t = Date.parse(p.date); return t >= s && t < e; });
+    const byPlatform: Record<string, number> = {};
+    for (const p of inB) byPlatform[p.platform] = (byPlatform[p.platform] ?? 0) + 1;
+    rhythm.push({ start: new Date(s).toISOString(), label: new Date(s).toLocaleDateString("en-GB", { day: "numeric", month: "short" }), total: inB.length, byPlatform });
+    cursor.setDate(cursor.getDate() + (unit === "week" ? 7 : 1));
+  }
+  const platforms = [...new Set(accounts.map((a) => a.platform))];
+  const postedBy = platforms.map((id) => {
+    const accs = accounts.filter((a) => a.platform === id);
+    const wasCovered = !!range.compare && accs.every((a) => a.was?.engagement !== undefined);
+    return { id, now: accs.reduce((n, a) => n + a.now.posts.length, 0), was: wasCovered ? accs.reduce((n, a) => n + (a.was?.posts.length ?? 0), 0) : undefined };
+  });
+  const posted = { now: postedBy.reduce((n, p) => n + p.now, 0), was: postedBy.every((p) => p.was !== undefined) && postedBy.length ? postedBy.reduce((n, p) => n + (p.was ?? 0), 0) : undefined };
+
   const topPosts = accounts
     .flatMap((a) => a.now.posts.map((p) => ({ ...p, platform: a.platform, account: a.name, score: p.likes + p.comments + p.shares })))
     .sort((a, b) => b.score - a.score)
@@ -298,6 +321,9 @@ export async function channelAnalytics(me: Member, q: AnalyticsQuery) {
     accounts: accounts.map(({ now, was, ...a }) => ({ ...a, now: { ...now, posts: now.posts.length }, was: was ? { ...was, posts: was.posts.length } : null })),
     totals: (["followers", "followerGrowth", "reach", "views", "engagement"] as const).map((k) => ({ key: k, now: totals(k, "now"), was: range.compare ? totals(k, "was") : undefined })),
     topPosts,
+    rhythm: { unit, buckets: rhythm },
+    postedBy,
+    posted,
   };
 }
 export type ChannelAnalytics = Awaited<ReturnType<typeof channelAnalytics>>;
