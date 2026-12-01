@@ -21,7 +21,7 @@ export interface Highlight {
   href?: string;
   external?: boolean;
   cta?: string;
-  /** Background gradient for the card. */
+  /** Solid pastel background for the card. */
   tone: string;
 }
 
@@ -55,7 +55,7 @@ export async function buildHighlights(me: Member, trend: { id: string; engagemen
   const top = [...thisWeek].sort((a, b) => score(b) - score(a))[0];
   if (top && score(top) > 0) {
     items.push({
-      kind: "top-post", emoji: "🏆", label: "Post of the week", tone: "from-[#ffd84d] via-[#ff9a5a] to-[#ff5c8a]",
+      kind: "top-post", emoji: "🏆", label: "Post of the week", tone: "bg-[#ffe8a3]",
       headline: pick(["This one stole the show", "The crowd favourite", "Everyone was talking about this", "Top of the charts this week"], daySeed),
       text: firstLine(top.caption), image: top.image, platform: top.platform, account: top.account, date: top.date,
       stats: [
@@ -70,7 +70,7 @@ export async function buildHighlights(me: Member, trend: { id: string; engagemen
   const watched = [...thisWeek].filter((p) => p.views).sort((a, b) => (b.views ?? 0) - (a.views ?? 0))[0];
   if (watched && watched.id !== top?.id && (watched.views ?? 0) > 0) {
     items.push({
-      kind: "top-video", emoji: "🎬", label: "Most watched", tone: "from-[#6c63ff] via-[#8f6bff] to-[#c79bf2]",
+      kind: "top-video", emoji: "🎬", label: "Most watched", tone: "bg-[#d9d4ff]",
       headline: `${fmt(watched.views!)} views and counting`,
       text: firstLine(watched.caption), image: watched.image, platform: watched.platform, account: watched.account, date: watched.date,
       stats: [{ label: "views", value: fmt(watched.views!) }, { label: "likes", value: fmt(watched.likes) }, { label: "comments", value: fmt(watched.comments) }],
@@ -89,7 +89,7 @@ export async function buildHighlights(me: Member, trend: { id: string; engagemen
     const isTestimony = m.category === "testimony";
     items.push({
       kind: isTestimony ? "testimony" : "comment", emoji: isTestimony ? "🙏" : "💬", label: isTestimony ? "Testimony of the week" : "Comment of the week",
-      tone: isTestimony ? "from-[#22c39a] via-[#5ad1b5] to-[#ddf24c]" : "from-[#c79bf2] via-[#e6a1e0] to-[#ffb4a2]",
+      tone: isTestimony ? "bg-[#c8efdc]" : "bg-[#f9d5e5]",
       headline: isTestimony ? "God is moving" : pick(["This made our day", "Words that warm the heart", "From our community", "Someone was blessed"], daySeed),
       quote: { text: m.text, author: m.author.name }, platform: m.platform, date: m.receivedAt,
       text: m.postTitle ? `On “${m.postTitle}”` : undefined, stats: [],
@@ -102,7 +102,7 @@ export async function buildHighlights(me: Member, trend: { id: string; engagemen
     const msgs = inbox.filter((m) => m.kind === "message").length;
     const prayer = inbox.filter((m) => m.category === "prayer").length;
     items.push({
-      kind: "conversation", emoji: "📨", label: "Your community spoke", tone: "from-[#4fb3ff] via-[#6c8cff] to-[#6c63ff]",
+      kind: "conversation", emoji: "📨", label: "Your community spoke", tone: "bg-[#cfe6ff]",
       headline: `${fmt(inbox.length)} people reached out this week`,
       text: `${fmt(inbox.length - msgs)} comments and ${fmt(msgs)} messages${prayer ? `, including ${prayer} prayer request${prayer === 1 ? "" : "s"}` : ""}. Every one is a person to answer.`,
       stats: [{ label: "unread", value: fmt(inbox.filter((m) => !m.read).length) }, { label: "flagged", value: fmt(inbox.filter((m) => m.flagged).length) }],
@@ -117,7 +117,7 @@ export async function buildHighlights(me: Member, trend: { id: string; engagemen
   const rising = Object.keys(nowP).filter((k) => wasP[k] > 50).map((k) => ({ k, growth: (nowP[k] - wasP[k]) / wasP[k] })).sort((a, b) => b.growth - a.growth)[0];
   if (rising && rising.growth > 0.15) {
     items.push({
-      kind: "rising", emoji: "📈", label: "On the rise", tone: "from-[#ddf24c] via-[#a8e063] to-[#22c39a]",
+      kind: "rising", emoji: "📈", label: "On the rise", tone: "bg-[#e3f5b8]",
       headline: `${NAMES[rising.k] ?? rising.k} is up ${Math.round(rising.growth * 100)}%`,
       text: `Likes, comments and shares on ${NAMES[rising.k] ?? rising.k} jumped from ${fmt(wasP[rising.k])} last week to ${fmt(nowP[rising.k])} this week. Whatever you're doing there, keep doing it.`,
       platform: rising.k, stats: [{ label: "this week", value: fmt(nowP[rising.k]) }, { label: "last week", value: fmt(wasP[rising.k]) }],
@@ -131,7 +131,7 @@ export async function buildHighlights(me: Member, trend: { id: string; engagemen
     const t = pick(old, daySeed);
     const weeks = Math.round((now - Date.parse(t.date)) / (7 * DAY));
     items.push({
-      kind: "throwback", emoji: "⏪", label: "Throwback", tone: "from-[#ff7a59] via-[#ff9f80] to-[#ffd6a5]",
+      kind: "throwback", emoji: "⏪", label: "Throwback", tone: "bg-[#ffd9c7]",
       headline: `Remember this? ${weeks} weeks ago`,
       text: firstLine(t.caption), image: t.image, platform: t.platform, account: t.account, date: t.date,
       stats: [{ label: "likes", value: fmt(t.likes) }, { label: "comments", value: fmt(t.comments) }, ...(t.views ? [{ label: "views", value: fmt(t.views) }] : [])],
@@ -147,7 +147,7 @@ export async function buildHighlights(me: Member, trend: { id: string; engagemen
     const biggest = [...latest.entries()].sort((a, b) => b[1] - a[1])[0];
     const biggestName = conns.find((c) => c.id === biggest?.[0]);
     items.push({
-      kind: "milestone", emoji: "✨", label: "The family", tone: "from-[#1e1b2e] via-[#3b3363] to-[#6c63ff]",
+      kind: "milestone", emoji: "✨", label: "The family", tone: "bg-[#e6ddf3]",
       headline: `${fmt(followers)} people follow along`,
       text: `That's everyone following First Love across ${latest.size} connected account${latest.size === 1 ? "" : "s"}${biggestName ? `, with ${biggestName.name} on ${NAMES[biggestName.platform] ?? biggestName.platform} leading at ${fmt(biggest[1])}` : ""}. Every post reaches a crowd bigger than a stadium.`,
       stats: [...latest.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([id, n]) => ({ label: conns.find((c) => c.id === id)?.name ?? "", value: fmt(n) })),

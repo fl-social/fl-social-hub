@@ -12,28 +12,27 @@ export function HighlightCard({ items, start }: { items: Highlight[]; start: num
   if (!items.length) return null;
   const h = items[((i % items.length) + items.length) % items.length];
   const go = (d: number) => setI((x) => x + d);
-  const dark = h.kind === "milestone" || h.kind === "top-video" || h.kind === "conversation";
-  const ink = dark ? "text-white" : "text-[#1e1b2e]";
+  const ink = "text-[#1e1b2e]";
   const Cta = h.href ? (h.external ? "a" : Link) : null;
 
   return (
     <section aria-roledescription="carousel" aria-label="Highlight of the week" className="relative mb-6">
-      <div key={h.kind + i} className={`relative overflow-hidden rounded-[2rem] bg-gradient-to-br ${h.tone} ${ink} shadow-soft animate-pop`}>
+      <div key={h.kind + i} className={`relative overflow-hidden rounded-[2rem] ${h.tone} ${ink} shadow-soft animate-pop`}>
         {/* playful decoration */}
-        <span aria-hidden className="pointer-events-none absolute -right-10 -top-10 h-48 w-48 rounded-full bg-white/20 blur-2xl" />
-        <span aria-hidden className="pointer-events-none absolute -bottom-16 left-1/3 h-56 w-56 rounded-full bg-white/10 blur-3xl" />
+        <span aria-hidden className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-white/40" />
+        <span aria-hidden className="pointer-events-none absolute -bottom-20 left-1/3 h-48 w-48 rounded-full bg-white/25" />
         <Sparkle className="absolute right-6 top-6 h-6 w-6 animate-twinkle opacity-80" />
 
         <div className={`relative grid gap-5 p-6 sm:p-8 ${h.image ? "md:grid-cols-[1.3fr_1fr]" : ""}`}>
           <div className="flex min-w-0 flex-col">
             <div className="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-wider opacity-90">
-              <span className="rounded-full bg-white/30 px-3 py-1 backdrop-blur">Highlight of the week</span>
+              <span className="rounded-full bg-white/60 px-3 py-1">Highlight of the week</span>
               <span className="rounded-full bg-black/10 px-3 py-1">{h.emoji} {h.label}</span>
             </div>
             <h2 className="mt-4 font-display text-3xl font-extrabold leading-tight sm:text-4xl">{h.headline}</h2>
 
             {h.quote ? (
-              <blockquote className="mt-4 rounded-3xl bg-white/25 p-5 backdrop-blur">
+              <blockquote className="mt-4 rounded-3xl bg-white/55 p-5">
                 <p className="font-display text-xl leading-snug sm:text-2xl">“{h.quote.text}”</p>
                 <footer className="mt-3 flex items-center gap-2 text-sm font-semibold opacity-90">
                   {h.platform && <span className="grid h-6 w-6 place-items-center rounded-full bg-white/70"><PlatformIcon id={h.platform} size={13} /></span>}
@@ -54,7 +53,7 @@ export function HighlightCard({ items, start }: { items: Highlight[]; start: num
             {h.stats.length > 0 && (
               <dl className="mt-5 flex flex-wrap gap-2">
                 {h.stats.map((s) => (
-                  <div key={s.label} className="rounded-2xl bg-white/25 px-4 py-2 backdrop-blur">
+                  <div key={s.label} className="rounded-2xl bg-white/55 px-4 py-2">
                     <dd className="font-display text-2xl font-extrabold tabular-nums leading-none">{s.value}</dd>
                     <dt className="mt-1 max-w-[9rem] truncate text-[11px] font-semibold uppercase tracking-wide opacity-80">{s.label}</dt>
                   </div>
@@ -65,19 +64,19 @@ export function HighlightCard({ items, start }: { items: Highlight[]; start: num
             <div className="mt-auto flex flex-wrap items-center gap-3 pt-6">
               {Cta && h.href && (
                 <Cta href={h.href} {...(h.external ? { target: "_blank", rel: "noreferrer" } : {})}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 text-sm font-bold transition hover:-translate-y-0.5 ${dark ? "bg-white text-[#1e1b2e]" : "bg-[#1e1b2e] text-white"}`}>
+                  className={`inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 text-sm font-bold transition hover:-translate-y-0.5 bg-[#1e1b2e] text-white`}>
                   {h.cta ?? "Open"} <ArrowUpRight className="h-4 w-4" />
                 </Cta>
               )}
               {items.length > 1 && (
                 <div className="ml-auto flex items-center gap-2">
-                  <button type="button" onClick={() => go(-1)} aria-label="Previous highlight" className="grid h-9 w-9 place-items-center rounded-full bg-white/30 transition hover:bg-white/50"><ChevronLeft className="h-4 w-4" /></button>
+                  <button type="button" onClick={() => go(-1)} aria-label="Previous highlight" className="grid h-9 w-9 place-items-center rounded-full bg-white/60 transition hover:bg-white"><ChevronLeft className="h-4 w-4" /></button>
                   <div className="flex gap-1.5" aria-hidden>
                     {items.map((x, n) => (
                       <span key={x.kind + n} className={`h-2 rounded-full transition-all ${n === ((i % items.length) + items.length) % items.length ? "w-5 bg-current" : "w-2 bg-current opacity-35"}`} />
                     ))}
                   </div>
-                  <button type="button" onClick={() => go(1)} aria-label="Next highlight" className="grid h-9 w-9 place-items-center rounded-full bg-white/30 transition hover:bg-white/50"><ChevronRight className="h-4 w-4" /></button>
+                  <button type="button" onClick={() => go(1)} aria-label="Next highlight" className="grid h-9 w-9 place-items-center rounded-full bg-white/60 transition hover:bg-white"><ChevronRight className="h-4 w-4" /></button>
                 </div>
               )}
             </div>
@@ -85,7 +84,7 @@ export function HighlightCard({ items, start }: { items: Highlight[]; start: num
 
           {h.image && (
             <div className="relative mx-auto w-full max-w-sm">
-              <div className="absolute inset-0 translate-x-3 translate-y-3 rotate-3 rounded-[1.75rem] bg-white/30" aria-hidden />
+              <div className="absolute inset-0 translate-x-3 translate-y-3 rotate-3 rounded-[1.75rem] bg-white/50" aria-hidden />
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={h.image} alt="" referrerPolicy="no-referrer" className="relative aspect-[4/5] w-full -rotate-2 rounded-[1.75rem] border-4 border-white/80 object-cover shadow-2xl transition duration-500 hover:rotate-0" />
             </div>
