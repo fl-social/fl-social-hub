@@ -40,6 +40,13 @@ export async function listPosts() {
   return list.sort((a, b) => (a.scheduledAt ?? a.createdAt).localeCompare(b.scheduledAt ?? b.createdAt));
 }
 
+/** Only posts in these states (e.g. awaiting approval, scheduled): far fewer reads than every post ever made. */
+export async function listPostsByStatus(...statuses: Post["status"][]) {
+  const store = await db();
+  const parts = await Promise.all(statuses.map((s) => store.query<Post>("posts", { where: ["status", s] })));
+  return parts.flat();
+}
+
 export async function getPost(id: string) {
   return (await db()).get<Post>("posts", id);
 }

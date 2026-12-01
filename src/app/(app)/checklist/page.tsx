@@ -4,14 +4,14 @@ import { groupScope } from "@/lib/groups";
 import { ArrowUpRight } from "lucide-react";
 import { requireCan } from "@/lib/session";
 import { can } from "@/lib/permissions";
-import { listPosts } from "@/lib/data";
+import { listPostsByStatus } from "@/lib/data";
 import { platformById } from "@/lib/platforms";
 import { Empty, PageHeader, PlatformIcon, fmtDate } from "@/components/ui";
 
 export default async function ChecklistPage() {
   const me = await requireCan((m) => can.approve(m));
   const scope = await groupScope(me);
-  const posts = (await listPosts()).filter((p) => p.status === "approved" && scope.inScope(p));
+  const posts = (await listPostsByStatus("approved")).filter((p) => scope.inScope(p));
   const autoByGroup = new Map<string, Set<string>>();
   for (const p of posts) if (!autoByGroup.has(p.groupId ?? "")) autoByGroup.set(p.groupId ?? "", await autoPlatforms(p.groupId));
   const rows = posts.flatMap((p) =>

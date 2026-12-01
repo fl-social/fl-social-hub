@@ -36,6 +36,13 @@ export class LocalStore implements Store {
     data[col] = { ...(data[col] ?? {}), [id]: value };
     save(data);
   }
+  async increment(col: Collection, id: string, fields: Record<string, number>) {
+    const data = load();
+    const doc = ((data[col] ??= {})[id] ?? {}) as Record<string, number>;
+    for (const [k, v] of Object.entries(fields)) doc[k] = (doc[k] ?? 0) + v;
+    data[col][id] = doc;
+    save(data);
+  }
   async query<T>(col: Collection, q: { where?: [string, string]; newest?: { field: string; limit: number } }) {
     let all = Object.values(load()[col] ?? {}) as Record<string, unknown>[];
     if (q.where) all = all.filter((x) => x[q.where![0]] === q.where![1]);

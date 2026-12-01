@@ -10,6 +10,8 @@ export interface Store {
   remove(col: Collection, id: string): Promise<void>;
   /** Create only if it doesn't exist yet (atomic). Returns false when it already existed. */
   create<T extends object>(col: Collection, id: string, data: T): Promise<boolean>;
+  /** Adds to numeric fields atomically (creates the document if needed). */
+  increment(col: Collection, id: string, fields: Record<string, number>): Promise<void>;
   /** Only the matching / newest documents (reads far fewer than list). Use either `where` or `newest`, not both. */
   query<T>(col: Collection, q: { where?: [string, string]; newest?: { field: string; limit: number } }): Promise<T[]>;
 }
@@ -21,7 +23,26 @@ let store: Store | null = null;
  * same collection several times, and nearby page loads share the result. Firestore's free tier allows
  * 50,000 document reads a day, so this matters. Any write through this instance clears what it touches.
  */
+/** The quota day: Firestore's free allowance resets at midnight Pacific time. */
+export const quotaDay = (d = new Date()) => d.toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
+
 class CachedStore implements Store {
+  private counts = { reads: 0, writes: 0, deletes: 0 };
+  private lastFlush = Date.now();
+  /** Count what really reaches Firestore; saved to a usage record about once a minute per server instance. */
+  private count(kind: "reads" | "writes" | "deletes", n: number) {
+    this.counts[kind] += n;
+    if (Date.now() - this.lastFlush > 60_000) void this.flush();
+  }
+  async flush(minGapMs = 0) {
+    const c = this.counts;
+    if (!c.reads && !c.writes && !c.deletes) return;
+    if (Date.now() - this.lastFlush < minGapMs) return;
+    this.counts = { reads: 0, writes: 0, deletes: 0 };
+    this.lastFlush = Date.now();
+    // The flush itself is one write.
+    await this.inner.increment("settings", `usage-${quotaDay()}`, { reads: c.reads, writes: c.writes + 1, deletes: c.deletes }).catch(() => undefined);
+  }
   private lists = new Map<Collection, { at: number; data: Promise<unknown[]> }>();
   private docs = new Map<string, { at: number; data: Promise<unknown> }>();
   private queries = new Map<string, { at: number; col: Collection; data: Promise<unknown[]> }>();
@@ -38,6 +59,7 @@ class CachedStore implements Store {
     const hit = this.lists.get(col);
     if (hit && this.fresh(hit.at)) return [...((await hit.data) as T[])];
     const data = this.inner.list<T>(col);
+    data.then((x) => this.count("reads", Math.max(1, x.length)), () => undefined);
     this.lists.set(col, { at: Date.now(), data });
     data.catch(() => this.lists.delete(col));
     return [...(await data)];
@@ -47,14 +69,17 @@ class CachedStore implements Store {
     const hit = this.docs.get(key);
     if (hit && this.fresh(hit.at)) return (await hit.data) as T | null;
     const data = this.inner.get<T>(col, id);
+    this.count("reads", 1);
     this.docs.set(key, { at: Date.now(), data });
     data.catch(() => this.docs.delete(key));
     return data;
   }
-  async put<T extends object>(col: Collection, id: string, data: T) { this.forget(col, id); await this.inner.put(col, id, data); this.forget(col, id); }
-  async remove(col: Collection, id: string) { this.forget(col, id); await this.inner.remove(col, id); this.forget(col, id); }
+  async put<T extends object>(col: Collection, id: string, data: T) { this.forget(col, id); await this.inner.put(col, id, data); this.count("writes", 1); this.forget(col, id); }
+  async remove(col: Collection, id: string) { this.forget(col, id); await this.inner.remove(col, id); this.count("deletes", 1); this.forget(col, id); }
+  async increment(col: Collection, id: string, fields: Record<string, number>) { await this.inner.increment(col, id, fields); this.count("writes", 1); this.forget(col, id); }
   async create<T extends object>(col: Collection, id: string, data: T) {
     const ok = await this.inner.create(col, id, data);
+    this.count("writes", 1);
     if (ok) this.forget(col, id);
     return ok;
   }
@@ -63,6 +88,7 @@ class CachedStore implements Store {
     const hit = this.queries.get(key);
     if (hit && this.fresh(hit.at)) return [...((await hit.data) as T[])];
     const data = this.inner.query<T>(col, q);
+    data.then((x) => this.count("reads", Math.max(1, x.length)), () => undefined);
     this.queries.set(key, { at: Date.now(), col, data });
     data.catch(() => this.queries.delete(key));
     return [...(await data)];
@@ -84,3 +110,8 @@ export async function db(): Promise<Store> {
 
 export const newId = () => randomUUID().replace(/-/g, "").slice(0, 16);
 export const nowIso = () => new Date().toISOString();
+
+/** Saves pending usage counts now (called at the end of requests). */
+export async function flushUsage() {
+  if (store instanceof CachedStore) await store.flush(20_000);
+}

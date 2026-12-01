@@ -52,6 +52,10 @@ export class FirestoreStore implements Store {
   async remove(col: Collection, id: string) {
     await this.fs.collection(col).doc(id).delete();
   }
+  async increment(col: Collection, id: string, fields: Record<string, number>) {
+    const { FieldValue } = await import("@google-cloud/firestore");
+    await this.fs.collection(col).doc(id).set(Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, FieldValue.increment(v)])), { merge: true });
+  }
   async query<T>(col: Collection, q: { where?: [string, string]; newest?: { field: string; limit: number } }) {
     let ref: FirebaseFirestore.Query = this.fs.collection(col);
     if (q.where) ref = ref.where(q.where[0], "==", q.where[1]);

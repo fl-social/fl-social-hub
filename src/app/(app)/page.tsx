@@ -6,7 +6,7 @@ import { requireMember } from "@/lib/session";
 import { Doodle } from "@/components/doodles";
 import { readableOn } from "@/components/planner/shared";
 import { can } from "@/lib/permissions";
-import { listEvents, listMembers, listPosts, recentActivity } from "@/lib/data";
+import { listEvents, listMembers, listPostsByStatus, recentActivity } from "@/lib/data";
 import { PLATFORMS } from "@/lib/platforms";
 import { Burst, Empty, Flower, PlatformChip, PlatformIcon, Sparkle, StatusPill, fmtDate } from "@/components/ui";
 import { channelAnalytics } from "@/lib/analytics";
@@ -22,7 +22,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const weekFrom = iso(new Date(Date.now() - 6 * 86_400_000));
   const [allPosts, activity, members, allEvents, week, inboxAll] = await Promise.all([
-    listPosts(), recentActivity(8), listMembers(), listEvents(),
+    listPostsByStatus("approved", "pending_approval", "draft", "changes_requested"), recentActivity(8), listMembers(), listEvents(),
     channelAnalytics(me, { from: weekFrom, to: iso(new Date()) }), listInbox(),
   ]);
   const highlights = await buildHighlights(me, platformWeek(week));

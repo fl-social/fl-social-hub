@@ -4,7 +4,7 @@ import { displayName } from "@/lib/member-name";
 import { Plus, LogOut } from "lucide-react";
 import { requireMember } from "@/lib/session";
 import { can } from "@/lib/permissions";
-import { listPosts } from "@/lib/data";
+import { listPostsByStatus } from "@/lib/data";
 import { ROLES } from "@/lib/types";
 import { signOutAction } from "../actions";
 import { NavLink, type NavIcon } from "@/components/nav-link";
@@ -17,6 +17,7 @@ import { after } from "next/server";
 import { publishDueSoon } from "@/lib/publisher";
 import { syncInboxSoon } from "@/lib/inbox-sync";
 import { syncChannelsSoon } from "@/lib/channel-sync";
+import { flushUsage } from "@/lib/db";
 import { ZazaFloating } from "@/components/zaza-floating";
 import { geminiConfigured } from "@/lib/gemini";
 import { groupScope } from "@/lib/groups";
@@ -29,9 +30,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   after(publishDueSoon);
   after(syncInboxSoon);
   after(syncChannelsSoon);
+  after(flushUsage);
   const scope = await groupScope(me);
   const sidebarCollapsed = (await cookies()).get(SIDEBAR_COOKIE)?.value === "1";
-  const [allPosts, notifications] = await Promise.all([listPosts(), notificationsFor(me.id, 20)]);
+  // Only the posts the sidebar counts need (not every post ever made).
+  const [allPosts, notifications] = await Promise.all([listPostsByStatus("pending_approval", "approved"), notificationsFor(me.id, 20)]);
   const posts = allPosts.filter(scope.inScope);
   const switcher = (
     <GroupSwitcher

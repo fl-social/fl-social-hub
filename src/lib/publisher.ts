@@ -1,6 +1,6 @@
 import "server-only";
 import { db, nowIso } from "./db";
-import { getPost, listPosts, logActivity, savePost } from "./data";
+import { getPost, listPostsByStatus, logActivity, savePost } from "./data";
 import { platformById } from "./platforms";
 import { channelFor, publishTelegram, telegramConfigured } from "./telegram";
 import { metaConfigured, publishFacebook, publishInstagram } from "./meta";
@@ -85,7 +85,7 @@ export async function publishPost(postId: string, opts: { retry?: boolean; by?: 
 /** Sends every approved post whose time has come. Safe to call often. */
 export async function publishDue() {
   if (!Object.values(AUTO).some((a) => a.ready())) return 0;
-  const due = (await listPosts()).filter(
+  const due = (await listPostsByStatus("approved")).filter(
     (p) => isDue(p) && p.targets.some((t) => AUTO[t.platform]?.ready() && t.state !== "posted" && t.state !== "failed"),
   );
   let n = 0;
