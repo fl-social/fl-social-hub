@@ -21,7 +21,7 @@ export async function POST(req: NextRequest) {
     const body = JSON.parse(raw);
     const added = await handleWebhook(body);
     // Delivery summary only (no message text) so problems can be traced in the logs.
-    console.log(`[meta-webhook] ${body.object} entries=${body.entry?.length ?? 0} fields=${(body.entry ?? []).flatMap((e: { changes?: { field: string }[]; messaging?: unknown[] }) => [...(e.changes ?? []).map((c) => c.field), ...(e.messaging?.length ? ["messaging"] : [])]).join(",")} added=${added}`);
+    console.log(`[meta-webhook] ${body.object} entries=${body.entry?.length ?? 0} fields=${(body.entry ?? []).flatMap((e: { changes?: { field: string; value?: { item?: string; verb?: string } }[]; messaging?: unknown[] }) => [...(e.changes ?? []).map((c) => `${c.field}${c.value?.item ? `:${c.value.item}/${c.value.verb}` : ""}`), ...(e.messaging?.length ? ["messaging"] : [])]).join(",")} added=${added}`);
     return NextResponse.json({ ok: true, added });
   } catch (e) {
     console.error("[meta-webhook]", e);
