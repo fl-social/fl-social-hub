@@ -31,7 +31,16 @@ type Msg = { id: string; message?: string; created_time?: string; from?: { id?: 
 
 /** Recent conversations, then each one's latest messages separately (busy inboxes are too big in one request). */
 async function recentMessages(path: string, token: string, platform: "messenger" | "instagram", base: string, since: number) {
-  const list = await graph<{ data: { id: string; updated_time?: string }[] }>(path, { access_token: token, platform, limit: "15", fields: "id,updated_time" }, "GET", base);
+  // Very busy inboxes make Meta refuse even short lists ("reduce the amount of data"): step down until it answers.
+  let list: { data: { id: string; updated_time?: string }[] } = { data: [] };
+  for (const [i, limit] of ["15", "5", "2"].entries()) {
+    try {
+      list = await graph<{ data: { id: string; updated_time?: string }[] }>(path, { access_token: token, platform, limit, fields: i < 2 ? "id,updated_time" : "id" }, "GET", base);
+      break;
+    } catch (e) {
+      if (i === 2 || !/reduce the amount|unknown error/i.test((e as Error).message)) throw e;
+    }
+  }
   const out: Msg[] = [];
   for (const cv of (list.data ?? []).filter((x) => !x.updated_time || Date.parse(x.updated_time) > since)) {
     const msgs = await graph<{ data: Msg[] }>(`${cv.id}/messages`, { access_token: token, limit: "5", fields: "id,message,created_time,from" }, "GET", base)

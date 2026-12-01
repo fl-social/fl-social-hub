@@ -272,8 +272,11 @@ export async function channelAnalytics(me: Member, q: AnalyticsQuery) {
     const was = range.compare ? measureAccount(c.id, range.compare.from, range.compare.to) : null;
     return { id: c.id, platform: c.platform, name: c.name, url: c.url, statsAt: c.statsAt, statsError: c.statsError, now, was };
   });
+  // A comparison total only counts when every account with a number now also has one for the earlier period.
   const totals = (k: "followers" | "followerGrowth" | "reach" | "views" | "engagement", w: "now" | "was") =>
-    sum(accounts.map((a) => (w === "now" ? a.now[k] : a.was?.[k])));
+    w === "was" && accounts.some((a) => a.now[k] !== undefined && a.was?.[k] === undefined)
+      ? undefined
+      : sum(accounts.map((a) => (w === "now" ? a.now[k] : a.was?.[k])));
   const topPosts = accounts
     .flatMap((a) => a.now.posts.map((p) => ({ ...p, platform: a.platform, account: a.name, score: p.likes + p.comments + p.shares })))
     .sort((a, b) => b.score - a.score)
