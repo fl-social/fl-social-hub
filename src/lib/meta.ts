@@ -97,7 +97,7 @@ export async function publishFacebook(post: Post, target: PlatformTarget): Promi
   const media = await loadMedia(post);
   const t = page.token;
   const video = media.find((m) => kind(m) === "video");
-  if (target.options?.format === "story") throw new Error("Facebook Stories can't be published automatically yet. Post this one by hand.");
+  if (target.options?.format === "story") return publishFacebookStory(page, media);
   if (video) {
     if (media.length > 1) throw new Error("Facebook takes one video per post. Remove the other media or post it by hand.");
     const r = await graph<{ id: string }>(`${page.externalId}/videos`, { access_token: t, file_url: publicMediaUrl(video.id), description: text }, "POST");
@@ -118,6 +118,23 @@ export async function publishFacebook(post: Post, target: PlatformTarget): Promi
   attached.forEach((id, i) => (params[`attached_media[${i}]`] = JSON.stringify({ media_fbid: id })));
   const r = await graph<{ id: string }>(`${page.externalId}/feed`, params, "POST");
   return { url: `https://www.facebook.com/${r.id}` };
+}
+
+/** Facebook Page Story: one photo or one video (vertical works best). */
+async function publishFacebookStory(page: Connection, media: MediaItem[]): Promise<{ url?: string }> {
+  const m = media.find((x) => kind(x) !== "other");
+  if (!m) throw new Error("A Facebook Story needs a photo or video.");
+  const t = page.token;
+  if (kind(m) === "image") {
+    const photo = await graph<{ id: string }>(`${page.externalId}/photos`, { access_token: t, url: publicMediaUrl(m.id), published: "false" }, "POST");
+    const r = await graph<{ post_id?: string }>(`${page.externalId}/photo_stories`, { access_token: t, photo_id: photo.id }, "POST");
+    return { url: r.post_id ? `https://www.facebook.com/${r.post_id}` : undefined };
+  }
+  const start = await graph<{ video_id: string; upload_url: string }>(`${page.externalId}/video_stories`, { access_token: t, upload_phase: "start" }, "POST");
+  const up = await fetch(start.upload_url, { method: "POST", headers: { Authorization: `OAuth ${t}`, file_url: publicMediaUrl(m.id) }, signal: AbortSignal.timeout(50_000) });
+  if (!up.ok) throw new Error(`Facebook couldn't fetch the video for the Story (${up.status}).`);
+  const r = await graph<{ post_id?: string }>(`${page.externalId}/video_stories`, { access_token: t, upload_phase: "finish", video_id: start.video_id }, "POST");
+  return { url: r.post_id ? `https://www.facebook.com/${r.post_id}` : undefined };
 }
 
 /** Waits for Instagram to finish processing a video container. */
