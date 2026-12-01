@@ -1,6 +1,6 @@
 import { Eye, Heart, Users, TrendingUp } from "lucide-react";
 import { requireMember } from "@/lib/session";
-import { analyticsFor, pctChange, rangeParams } from "@/lib/analytics";
+import { analyticsFor, channelAnalytics, pctChange, rangeParams } from "@/lib/analytics";
 import { geminiConfigured } from "@/lib/gemini";
 import { PLATFORMS, platformById } from "@/lib/platforms";
 import { Burst, PageHeader, PlatformIcon, Sparkle } from "@/components/ui";
@@ -31,7 +31,8 @@ export default async function AnalyticsPage({
 }) {
   const me = await requireMember();
   const q = await searchParams;
-  const a = await analyticsFor(me, q);
+  const [a, ch] = await Promise.all([analyticsFor(me, q), channelAnalytics(me, q)]);
+  const fmtN = (n: number, signed = false) => `${signed && n > 0 ? "+" : ""}${n >= 10000 ? `${Math.round(n / 100) / 10}k` : n.toLocaleString("en-GB")}`;
   const { totals, range } = a;
   const platformName = range.platform ? platformById(range.platform)?.name : undefined;
   const c = a.compare;
@@ -248,22 +249,89 @@ export default async function AnalyticsPage({
         </section>
       </div>
 
-      <section className="relative overflow-hidden rounded-3xl bg-lavender p-6 text-lavender-ink animate-rise">
-        <Burst className="absolute -right-8 -bottom-8 h-36 w-36 text-lime animate-spin-slow" />
-        <h2 className="text-xl font-extrabold">Channel performance</h2>
-        <p className="mb-4 text-sm opacity-90">Views, reach, likes and follower growth from each platform appear here once its account is connected.</p>
-        <div className="relative mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {[{ i: Eye, l: "Views" }, { i: Users, l: "Followers" }, { i: Heart, l: "Engagement" }, { i: TrendingUp, l: "Growth" }].map(({ i: Icon, l }) => (
-            <div key={l} className="rounded-2xl bg-surface/70 p-3 text-center text-ink">
-              <Icon className="mx-auto mb-1 h-5 w-5 text-accent" />
-              <div className="font-display text-xl font-extrabold">—</div>
-              <div className="text-xs text-muted">{l}</div>
+      <section className="card relative overflow-hidden p-6 animate-rise">
+        <Burst className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 text-lavender animate-spin-slow" />
+        <div className="relative flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-extrabold">Channel performance</h2>
+            <p className="text-sm text-muted">
+              Straight from the connected accounts{c ? `, ${range.label} vs ${c.label}` : `, ${range.label}`}. Updated every few hours.
+            </p>
+          </div>
+          {ch.syncing > 0 && <span className="pill bg-warn-soft text-warn">First sync running for {ch.syncing} account{ch.syncing === 1 ? "" : "s"}; numbers appear in a few minutes</span>}
+        </div>
+
+        {ch.connected === 0 ? (
+          <p className="relative mt-4 rounded-2xl bg-surface-2 p-4 text-sm text-muted">
+            No connected accounts {range.platform ? `on ${platformName} ` : ""}in this view yet. Connect them in <a href="/groups" className="font-semibold text-accent hover:underline">Profile groups</a>.
+          </p>
+        ) : (
+          <>
+            <div className="relative mt-5 grid grid-cols-2 gap-3 sm:grid-cols-5">
+              {ch.totals.map((t) => {
+                const meta = { followers: { l: "Followers", i: Users }, followerGrowth: { l: "New followers", i: TrendingUp }, reach: { l: "Accounts reached", i: Eye }, views: { l: "Post views", i: Eye }, engagement: { l: "Engagement", i: Heart } }[t.key];
+                const Icon = meta.i;
+                return (
+                  <div key={t.key} className="rounded-2xl bg-surface-2 p-4">
+                    <Icon className="mb-1 h-5 w-5 text-accent" />
+                    <div className="font-display text-2xl font-extrabold tabular-nums">{t.now === undefined ? "—" : fmtN(t.now, t.key === "followerGrowth")}</div>
+                    <div className="text-xs text-muted">{meta.l}</div>
+                    {t.was !== undefined && t.now !== undefined && t.key !== "followers" && (
+                      <div className="mt-1 text-[11px] font-semibold"><Delta now={t.now} was={t.was} /> <span className="font-normal text-muted">was {fmtN(t.was, t.key === "followerGrowth")}</span></div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
-          ))}
-        </div>
-        <div className="relative flex flex-wrap gap-2">
-          {PLATFORMS.map((p) => <span key={p.id} className="pill bg-surface text-ink"><PlatformIcon id={p.id} size={13} /> {p.name} · not connected</span>)}
-        </div>
+
+            <div className="relative mt-5 overflow-x-auto">
+              <table className="w-full min-w-[560px] text-sm">
+                <thead>
+                  <tr className="text-left text-xs text-muted">
+                    <th className="py-2 pr-3 font-semibold">Account</th>
+                    <th className="py-2 pr-3 text-right font-semibold">Followers</th>
+                    <th className="py-2 pr-3 text-right font-semibold">Reached</th>
+                    <th className="py-2 pr-3 text-right font-semibold">Views</th>
+                    <th className="py-2 pr-3 text-right font-semibold">Engagement</th>
+                    <th className="py-2 text-right font-semibold">Posts</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ch.accounts.map((x) => (
+                    <tr key={x.id} className="border-t border-line">
+                      <td className="py-2.5 pr-3">
+                        <span className="flex items-center gap-2 font-medium"><PlatformIcon id={x.platform} size={15} />{x.url ? <a href={x.url} target="_blank" rel="noreferrer" className="hover:text-accent">{x.name}</a> : x.name}</span>
+                        {x.statsError ? <span className="text-xs text-danger">{x.statsError}</span> : !x.statsAt && <span className="text-xs text-warn">Syncing…</span>}
+                      </td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums">{x.now.followers === undefined ? "—" : fmtN(x.now.followers)}{x.now.followerGrowth ? <span className="ml-1 text-xs text-ok">{fmtN(x.now.followerGrowth, true)}</span> : null}</td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums">{x.now.reach === undefined ? "—" : fmtN(x.now.reach)}</td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums">{x.now.views === undefined ? "—" : fmtN(x.now.views)}</td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums">{fmtN(x.now.engagement)}{x.was && <span className="ml-1 text-xs"><Delta now={x.now.engagement} was={x.was.engagement} /></span>}</td>
+                      <td className="py-2.5 text-right tabular-nums">{x.now.posts}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {ch.topPosts.length > 0 && (
+              <div className="relative mt-5">
+                <h3 className="mb-2 text-sm font-bold">Top posts in this period</h3>
+                <ol className="space-y-2">
+                  {ch.topPosts.map((p, i) => (
+                    <li key={p.id} className="flex items-center gap-3 rounded-2xl bg-surface-2 p-3 text-sm">
+                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-accent text-xs font-bold text-accent-ink">{i + 1}</span>
+                      <PlatformIcon id={p.platform} size={15} />
+                      <span className="min-w-0 flex-1 truncate">{p.permalink ? <a href={p.permalink} target="_blank" rel="noreferrer" className="hover:text-accent">{p.caption || "(no caption)"}</a> : p.caption || "(no caption)"}</span>
+                      <span className="shrink-0 text-xs text-muted">{p.account} · {new Date(p.date).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</span>
+                      <span className="shrink-0 font-semibold tabular-nums" title="Likes + comments + shares"><Heart className="mr-1 inline h-3.5 w-3.5 text-accent" />{fmtN(p.score)}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+          </>
+        )}
       </section>
     </>
   );

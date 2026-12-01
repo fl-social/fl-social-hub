@@ -224,3 +224,61 @@ export function analyticsBrief(a: Analytics & { groupName: string }) {
     note: "Views, reach, likes and followers are not available yet: platform accounts are not connected (coming in phase 2). Only team workflow data is available.",
   });
 }
+
+/**
+ * Numbers from the connected accounts themselves (followers, reach, views, engagement),
+ * for the period and comparison period, limited to the profile groups and platform in view.
+ */
+export async function channelAnalytics(me: Member, q: AnalyticsQuery) {
+  const { listConnections } = await import("./connections");
+  const { listChannelData } = await import("./channel-sync");
+  const scope = await groupScope(me);
+  const range = resolveRange(q);
+  const visible = new Set(scope.groups.filter((g) => scope.active === "all" || g.id === scope.active).map((g) => g.id));
+  const conns = (await listConnections()).filter(
+    (c) => (c.platform === "facebook" || c.platform === "instagram") && c.groups.some((g) => visible.has(g)) && (!range.platform || c.platform === range.platform),
+  );
+  const { days, posts } = await listChannelData();
+  const inWin = (d: string, from: Date, to: Date) => d >= iso(from) && d <= iso(to);
+  const inWinIso = (d: string, from: Date, to: Date) => { const t = Date.parse(d); return t >= from.getTime() && t < to.getTime() + DAY; };
+
+  const measureAccount = (connId: string, from: Date, to: Date) => {
+    const ds = days.filter((d) => d.conn === connId).sort((a, b) => a.date.localeCompare(b.date));
+    const win = ds.filter((d) => inWin(d.date, from, to));
+    const withF = ds.filter((d) => d.followers !== undefined && d.date <= iso(to));
+    const end = withF.at(-1)?.followers;
+    const startSnap = ds.filter((d) => d.followers !== undefined && d.date >= iso(from) && d.date <= iso(to))[0];
+    const ps = (posts.find((p) => p.conn === connId)?.posts ?? []).filter((p) => inWinIso(p.date, from, to));
+    const reachDays = win.filter((d) => d.reach !== undefined);
+    return {
+      followers: end,
+      followerGrowth: end !== undefined && startSnap?.followers !== undefined && startSnap.date !== withF.at(-1)?.date ? end - startSnap.followers : undefined,
+      reach: reachDays.length ? reachDays.reduce((s, d) => s + (d.reach ?? 0), 0) : undefined,
+      views: ps.some((p) => p.views !== undefined) ? ps.reduce((s, p) => s + (p.views ?? 0), 0) : undefined,
+      engagement: ps.reduce((s, p) => s + p.likes + p.comments + p.shares, 0),
+      posts: ps,
+    };
+  };
+  const sum = (xs: (number | undefined)[]) => (xs.some((x) => x !== undefined) ? xs.reduce<number>((s, x) => s + (x ?? 0), 0) : undefined);
+
+  const accounts = conns.map((c) => {
+    const now = measureAccount(c.id, range.from, range.to);
+    const was = range.compare ? measureAccount(c.id, range.compare.from, range.compare.to) : null;
+    return { id: c.id, platform: c.platform, name: c.name, url: c.url, statsAt: c.statsAt, statsError: c.statsError, now, was };
+  });
+  const totals = (k: "followers" | "followerGrowth" | "reach" | "views" | "engagement", w: "now" | "was") =>
+    sum(accounts.map((a) => (w === "now" ? a.now[k] : a.was?.[k])));
+  const topPosts = accounts
+    .flatMap((a) => a.now.posts.map((p) => ({ ...p, platform: a.platform, account: a.name, score: p.likes + p.comments + p.shares })))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 5);
+
+  return {
+    connected: conns.length,
+    syncing: conns.filter((c) => !c.statsAt).length,
+    accounts: accounts.map(({ now, was, ...a }) => ({ ...a, now: { ...now, posts: now.posts.length }, was: was ? { ...was, posts: was.posts.length } : null })),
+    totals: (["followers", "followerGrowth", "reach", "views", "engagement"] as const).map((k) => ({ key: k, now: totals(k, "now"), was: range.compare ? totals(k, "was") : undefined })),
+    topPosts,
+  };
+}
+export type ChannelAnalytics = Awaited<ReturnType<typeof channelAnalytics>>;

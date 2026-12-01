@@ -12,6 +12,7 @@ import type { MediaItem, Post, PlatformTarget } from "./types";
  */
 const V = process.env.META_GRAPH_VERSION ?? "v23.0";
 const GRAPH = `https://graph.facebook.com/${V}`;
+export const GRAPH_BASE = GRAPH;
 
 export const metaConfigured = () => !!(process.env.META_APP_ID && process.env.META_APP_SECRET);
 export const metaRedirectUri = () => `${appUrl()}/api/meta/callback`;

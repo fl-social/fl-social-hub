@@ -11,6 +11,9 @@ import { notify } from "@/lib/notify";
 import { displayName } from "@/lib/member-name";
 import { platformById } from "@/lib/platforms";
 import { INBOX_CATEGORIES, SENTIMENTS } from "@/lib/types";
+import { nowIso } from "@/lib/db";
+import { tg } from "@/lib/telegram";
+import { replyToMeta, syncInbox } from "@/lib/inbox-sync";
 
 async function visibleMessage(id: string) {
   const me = await requireMember();
@@ -103,4 +106,44 @@ export async function loadSampleInboxAction() {
   await Promise.all(sampleMessages(newItemGroup(scope)).map(saveInboxMessage));
   done();
   return {};
+}
+
+/** Reply from the Inbox: Telegram (as the bot) or Facebook/Instagram (as the connected Page or account). */
+export async function replyInboxAction(id: string, text: string): Promise<{ error?: string }> {
+  const me = await requireMember();
+  if (!me.canReply) return { error: "Ask an admin for reply access." };
+  const body = text.trim().slice(0, 2000);
+  if (!body) return { error: "Write a reply first." };
+  let m;
+  try { m = (await visibleMessage(id)).m; } catch (e) { return { error: (e as Error).message }; }
+  try {
+    if (m.platform === "telegram" && m.source) {
+      await tg("sendMessage", { chat_id: m.source.chatId, text: body, reply_parameters: { message_id: m.source.messageId, allow_sending_without_reply: true } });
+    } else if (m.ref) {
+      await replyToMeta(m, body);
+    } else {
+      return { error: "Replying to this message isn't available." };
+    }
+  } catch (e) {
+    const msg = (e as Error).message;
+    if (/blocked/i.test(msg)) return { error: "This person has blocked the account, so the reply can't be delivered." };
+    if (/outside of allowed window|24.?hour|messaging window/i.test(msg)) return { error: "Meta only allows replies to a DM within 7 days of the person's last message. Reply in the app instead." };
+    return { error: `${m.platform === "telegram" ? "Telegram" : "Meta"} said: ${msg}` };
+  }
+  await saveInboxMessage({ ...m, read: true, readBy: m.readBy ?? me.id, replies: [...(m.replies ?? []), { by: me.id, text: body, at: nowIso() }] });
+  await logActivity(me.id, `replied on ${m.platform} to`, m.author.name);
+  revalidatePath("/inbox");
+  return {};
+}
+
+/** "Check now": fetch new comments and messages from the connected accounts. */
+export async function syncInboxAction(): Promise<{ error?: string; added?: number }> {
+  await requireMember();
+  try {
+    const r = await syncInbox();
+    revalidatePath("/inbox");
+    return { added: r.added };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
 }

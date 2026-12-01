@@ -4,7 +4,7 @@ import mammoth from "mammoth";
 import { currentMember } from "@/lib/session";
 import { geminiConfigured, geminiGenerate, type Turn } from "@/lib/gemini";
 import { teamSnapshot, ZAZA_SYSTEM } from "@/lib/zaza";
-import { analyticsBrief, analyticsFor } from "@/lib/analytics";
+import { analyticsBrief, analyticsFor, channelAnalytics } from "@/lib/analytics";
 
 export const maxDuration = 60;
 
@@ -74,8 +74,10 @@ export async function POST(req: NextRequest) {
     let system = ZAZA_SYSTEM(snapshot);
     const ctx = parsed.data.context;
     if (ctx?.kind === "analytics") {
-      const a = await analyticsFor(me, { from: ctx.from, to: ctx.to, range: ctx.range, platform: ctx.platform, cmp: ctx.cmp, cfrom: ctx.cfrom, cto: ctx.cto });
-      system += `\n\nThe user is looking at the Analytics page. Answer questions about it from this data (it already matches the date range and platform filter they picked). Give concrete numbers; when comparedWith is present, compare the two periods clearly (what grew, what dropped, by how much), point out patterns and suggest practical next steps. If they ask about views, reach, likes or followers, explain kindly that those arrive once the platform accounts are connected.\nANALYTICS DATA:\n${analyticsBrief(a)}`;
+      const aq = { from: ctx.from, to: ctx.to, range: ctx.range, platform: ctx.platform, cmp: ctx.cmp, cfrom: ctx.cfrom, cto: ctx.cto };
+      const a = await analyticsFor(me, aq);
+      const ch = await channelAnalytics(me, aq).catch(() => null);
+      system += `\n\nThe user is looking at the Analytics page. Answer questions about it from this data (it already matches the date range and platform filter they picked). Give concrete numbers; when comparedWith is present, compare the two periods clearly (what grew, what dropped, by how much), point out patterns and suggest practical next steps. CHANNEL DATA comes from the connected Facebook/Instagram accounts themselves (followers, reach, views, engagement = likes+comments+shares, top posts); a missing number means Meta doesn't share it for that account yet. Platforms with no connected account have no audience numbers.\nANALYTICS DATA:\n${analyticsBrief(a)}${ch ? `\nCHANNEL DATA:\n${JSON.stringify({ accounts: ch.accounts.map((x) => ({ account: x.name, platform: x.platform, now: x.now, was: x.was })), totals: ch.totals, topPosts: ch.topPosts.map((t) => ({ account: t.account, caption: t.caption.slice(0, 100), likes: t.likes, comments: t.comments, shares: t.shares, views: t.views, date: t.date.slice(0, 10) })) })}` : ""}`;
     }
     const t1 = Date.now();
     const reply = await geminiGenerate({ system, turns, fast: true, smart: ctx?.insights === "1" });

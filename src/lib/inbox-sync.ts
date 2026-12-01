@@ -1,0 +1,155 @@
+import "server-only";
+import { createHash } from "crypto";
+import { db, nowIso } from "./db";
+import { GRAPH_BASE, IG_GRAPH, baseFor, graph } from "./meta";
+import { listConnections, saveConnection, type Connection } from "./connections";
+import { classifyMessages, getInboxSettings } from "./inbox";
+import type { InboxMessage } from "./types";
+
+/**
+ * Brings comments and direct messages from connected Facebook Pages and Instagram accounts into the
+ * Inbox by asking Meta for anything new (no webhooks needed, so it works while the app is unpublished).
+ * Each message gets a fixed id, and is only ever created once, so read/flag/assign state is never lost.
+ */
+const FIRST_SYNC_DAYS = 14;
+const OVERLAP_MS = 60 * 60_000;
+
+type Found = Omit<InboxMessage, "id" | "read" | "flagged" | "groupId"> & { externalId: string };
+
+const docId = (c: Connection, kind: string, externalId: string) =>
+  `${c.platform}-${createHash("sha1").update(`${c.id}|${kind}|${externalId}`).digest("hex").slice(0, 24)}`;
+
+const after = (iso: string | undefined, since: number) => !!iso && Date.parse(iso) > since;
+const title = (s?: string) => (s ?? "").split("\n")[0].trim().slice(0, 80) || "a post";
+
+type Comment = { id: string; message?: string; text?: string; created_time?: string; timestamp?: string; from?: { id?: string; name?: string; username?: string }; username?: string; permalink_url?: string };
+type Msg = { id: string; message?: string; created_time?: string; from?: { id?: string; name?: string; username?: string } };
+
+async function facebookPage(c: Connection, since: number): Promise<Found[]> {
+  const out: Found[] = [];
+  const posts = await graph<{ data: { id: string; message?: string; permalink_url?: string; comments?: { data: Comment[] } }[] }>(
+    `${c.externalId}/published_posts`,
+    { access_token: c.token, limit: "15", fields: "id,message,permalink_url,comments.order(reverse_chronological).limit(50){id,message,created_time,from,permalink_url}" },
+  );
+  for (const p of posts.data ?? []) {
+    for (const cm of p.comments?.data ?? []) {
+      if (!after(cm.created_time, since) || cm.from?.id === c.externalId || !cm.message) continue;
+      out.push({
+        externalId: cm.id, platform: "facebook", kind: "comment", author: { name: cm.from?.name ?? "Facebook user" }, text: cm.message,
+        receivedAt: new Date(cm.created_time!).toISOString(), postTitle: title(p.message), permalink: cm.permalink_url ?? p.permalink_url,
+        ref: { conn: c.id, type: "fb_comment", id: cm.id },
+      });
+    }
+  }
+  const convos = await graph<{ data: { messages?: { data: Msg[] } }[] }>(`${c.externalId}/conversations`, {
+    access_token: c.token, platform: "messenger", limit: "20", fields: "updated_time,messages.limit(10){id,message,created_time,from}",
+  });
+  for (const cv of convos.data ?? []) {
+    for (const m of cv.messages?.data ?? []) {
+      if (!after(m.created_time, since) || m.from?.id === c.externalId || !m.message) continue;
+      out.push({
+        externalId: m.id, platform: "facebook", kind: "message", author: { name: m.from?.name ?? "Messenger user" }, text: m.message,
+        receivedAt: new Date(m.created_time!).toISOString(), ref: { conn: c.id, type: "fb_dm", id: m.id, to: m.from?.id },
+      });
+    }
+  }
+  return out;
+}
+
+async function instagram(c: Connection, since: number): Promise<Found[]> {
+  const out: Found[] = [];
+  const B = baseFor(c);
+  const me = (c.handle ?? c.name).replace(/^@/, "").toLowerCase();
+  const media = await graph<{ data: { id: string; caption?: string; permalink?: string; comments?: { data: Comment[] } }[] }>(
+    `${c.externalId}/media`,
+    { access_token: c.token, limit: "15", fields: "id,caption,permalink,comments.limit(50){id,text,timestamp,username,from}" },
+    "GET", B,
+  );
+  for (const p of media.data ?? []) {
+    for (const cm of p.comments?.data ?? []) {
+      const who = cm.username ?? cm.from?.username;
+      if (!after(cm.timestamp, since) || who?.toLowerCase() === me || !cm.text) continue;
+      out.push({
+        externalId: cm.id, platform: "instagram", kind: "comment", author: { name: who ? `@${who}` : "Instagram user", handle: who ? `@${who}` : undefined }, text: cm.text,
+        receivedAt: new Date(cm.timestamp!).toISOString(), postTitle: title(p.caption), permalink: p.permalink,
+        ref: { conn: c.id, type: "ig_comment", id: cm.id },
+      });
+    }
+  }
+  // DMs: through the linked Page (Facebook route) or the account itself (Instagram Login).
+  const path = c.via === "instagram" ? "me/conversations" : `${c.parentId}/conversations`;
+  if (c.via === "instagram" || c.parentId) {
+    const convos = await graph<{ data: { messages?: { data: Msg[] } }[] }>(path, {
+      access_token: c.token, platform: "instagram", limit: "20", fields: "updated_time,messages.limit(10){id,message,created_time,from}",
+    }, "GET", c.via === "instagram" ? IG_GRAPH : GRAPH_BASE);
+    for (const cv of convos.data ?? []) {
+      for (const m of cv.messages?.data ?? []) {
+        const who = m.from?.username;
+        if (!after(m.created_time, since) || m.from?.id === c.externalId || who?.toLowerCase() === me || !m.message) continue;
+        out.push({
+          externalId: m.id, platform: "instagram", kind: "message", author: { name: who ? `@${who}` : "Instagram user", handle: who ? `@${who}` : undefined }, text: m.message,
+          receivedAt: new Date(m.created_time!).toISOString(), ref: { conn: c.id, type: "ig_dm", id: m.id, to: m.from?.id },
+        });
+      }
+    }
+  }
+  return out;
+}
+
+/** Checks every connected account once. Returns how many new messages arrived. */
+export async function syncInbox() {
+  const conns = (await listConnections()).filter((c) => c.platform === "facebook" || c.platform === "instagram");
+  const store = await db();
+  const created: InboxMessage[] = [];
+  for (const c of conns) {
+    const started = Date.now();
+    const since = c.syncedAt ? Date.parse(c.syncedAt) - OVERLAP_MS : Date.now() - FIRST_SYNC_DAYS * 86400_000;
+    let syncError: string | undefined;
+    try {
+      const found = c.platform === "facebook" ? await facebookPage(c, since) : await instagram(c, since);
+      for (const f of found) {
+        const { externalId, ...rest } = f;
+        const msg: InboxMessage = { ...rest, id: docId(c, f.kind, externalId), groupId: c.groups[0], read: false, flagged: false };
+        if (await store.create("inbox", msg.id, msg)) created.push(msg);
+      }
+    } catch (e) {
+      syncError = (e as Error).message.slice(0, 300);
+      console.error(`[inbox-sync] ${c.id}`, syncError);
+    }
+    await saveConnection({ ...c, syncedAt: syncError ? c.syncedAt : new Date(started).toISOString(), syncError });
+  }
+  if (created.length && (await getInboxSettings()).autoGroup) await classifyMessages(created).catch((e) => console.error("[inbox-sync] sort failed", e));
+  return { added: created.length, checkedAt: nowIso() };
+}
+
+let lastSync = 0;
+/** Called on page loads: checks for new messages at most every 5 minutes per server instance. */
+export async function syncInboxSoon() {
+  if (Date.now() - lastSync < 5 * 60_000) return;
+  lastSync = Date.now();
+  await syncInbox().catch((e) => console.error("[inbox-sync] failed", e));
+}
+
+/** Sends a reply to a Facebook/Instagram comment or DM, as the connected Page or account. */
+export async function replyToMeta(m: InboxMessage, text: string) {
+  const r = m.ref!;
+  const { getConnection } = await import("./connections");
+  const c = await getConnection(r.conn);
+  if (!c) throw new Error("That account isn't connected any more. Reconnect it in Profile groups.");
+  const t = c.token;
+  if (r.type === "fb_comment") return graph(`${r.id}/comments`, { access_token: t, message: text }, "POST");
+  if (r.type === "ig_comment") return graph(`${r.id}/replies`, { access_token: t, message: text }, "POST", baseFor(c));
+  if (!r.to) throw new Error("Meta didn't say who sent this message, so it can't be answered from here.");
+  const params = { access_token: t, recipient: JSON.stringify({ id: r.to }), message: JSON.stringify({ text }), messaging_type: "RESPONSE" };
+  if (r.type === "fb_dm") return graph(`${c.externalId}/messages`, params, "POST");
+  if (c.via === "instagram") return graph(`me/messages`, params, "POST", IG_GRAPH);
+  if (!c.parentId) throw new Error("This Instagram account isn't linked to a Facebook Page.");
+  return graph(`${c.parentId}/messages`, params, "POST");
+}
+
+/** Right after an account is connected: bring in its messages and numbers straight away. */
+export async function firstSync() {
+  const { syncChannels } = await import("./channel-sync");
+  await syncInbox().catch((e) => console.error("[first-sync] inbox", e));
+  await syncChannels().catch((e) => console.error("[first-sync] stats", e));
+}

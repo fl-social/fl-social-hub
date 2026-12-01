@@ -1,4 +1,5 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, after, type NextRequest } from "next/server";
+import { firstSync } from "@/lib/inbox-sync";
 import { currentMember } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { igAccountFromCode } from "@/lib/instagram-login";
@@ -30,6 +31,7 @@ export async function GET(req: NextRequest) {
       token: a.token, expiresAt: a.expiresAt, connectedBy: m!.id, connectedAt: nowIso(),
     }, saved.group);
     await logActivity(m!.id, "connected Instagram (no Facebook Page) for", (await getGroup(saved.group))?.name, `@${a.username}`);
+    after(firstSync);
     return back("ig=connected");
   } catch (e) {
     return back("ig=" + encodeURIComponent((e as Error).message));

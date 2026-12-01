@@ -7,12 +7,15 @@ import { getInboxSettings, listInbox } from "@/lib/inbox";
 import { geminiConfigured } from "@/lib/gemini";
 import { can } from "@/lib/permissions";
 import { displayName } from "@/lib/member-name";
+import { listConnections } from "@/lib/connections";
 
 export default async function InboxPage({ searchParams }: { searchParams: Promise<{ open?: string }> }) {
   const me = await requireMember();
   const { open } = await searchParams;
   const scope = await groupScope(me);
-  const [messages, members, settings] = await Promise.all([listInbox(), listMembers(), getInboxSettings()]);
+  const [messages, members, settings, conns] = await Promise.all([listInbox(), listMembers(), getInboxSettings(), listConnections()]);
+  const metaConns = conns.filter((c) => c.platform === "facebook" || c.platform === "instagram");
+  const lastChecked = metaConns.map((c) => c.syncedAt).filter(Boolean).sort().at(0);
   return (
     <>
       <PageHeader
@@ -30,6 +33,10 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
         aiEnabled={geminiConfigured()}
         sampleAllowed={process.env.NODE_ENV !== "production" && (process.env.DATA_BACKEND ?? "local") === "local"}
         openId={open}
+        groups={scope.active === "all" && scope.groups.length > 1 ? scope.groups.map((g) => ({ id: g.id, name: g.name, color: g.color })) : []}
+        defaultGroupId={scope.defaultId}
+        lastChecked={lastChecked}
+        hasConnections={conns.length > 0}
       />
     </>
   );

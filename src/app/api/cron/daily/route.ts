@@ -4,6 +4,8 @@ import { listGroups } from "@/lib/groups";
 import { notify } from "@/lib/notify";
 import { publishDue } from "@/lib/publisher";
 import { refreshInstagramTokens } from "@/lib/instagram-login";
+import { syncInbox } from "@/lib/inbox-sync";
+import { syncChannels } from "@/lib/channel-sync";
 
 export const maxDuration = 60;
 
@@ -26,6 +28,8 @@ export async function GET(req: NextRequest) {
   }
   const published = await publishDue().catch((e) => { console.error("[cron] publish failed", e); return 0; });
   const renewed = await refreshInstagramTokens().catch((e) => { console.error("[cron] instagram refresh failed", e); return 0; });
+  await syncInbox().catch((e) => console.error("[cron] inbox sync failed", e));
+  await syncChannels(true).catch((e) => console.error("[cron] channel sync failed", e));
   const today = day(0);
   const last = await getSetting<{ date: string }>("cron-daily");
   if (last?.date === today) return NextResponse.json({ published, renewed, skipped: "already ran today" });

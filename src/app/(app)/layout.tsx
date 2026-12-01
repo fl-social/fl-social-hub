@@ -15,6 +15,8 @@ import { SIDEBAR_COOKIE } from "@/lib/sidebar";
 import { cookies } from "next/headers";
 import { after } from "next/server";
 import { publishDueSoon } from "@/lib/publisher";
+import { syncInboxSoon } from "@/lib/inbox-sync";
+import { syncChannelsSoon } from "@/lib/channel-sync";
 import { ZazaFloating } from "@/components/zaza-floating";
 import { geminiConfigured } from "@/lib/gemini";
 import { groupScope } from "@/lib/groups";
@@ -25,6 +27,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const me = await requireMember();
   // Scheduled posts go out when their time comes; page visits are the free "clock" on Vercel Hobby.
   after(publishDueSoon);
+  after(syncInboxSoon);
+  after(syncChannelsSoon);
   const scope = await groupScope(me);
   const sidebarCollapsed = (await cookies()).get(SIDEBAR_COOKIE)?.value === "1";
   const [allPosts, notifications] = await Promise.all([listPosts(), notificationsFor(me.id, 20)]);

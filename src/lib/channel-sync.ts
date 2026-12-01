@@ -1,0 +1,139 @@
+import "server-only";
+import { db } from "./db";
+import { baseFor, graph } from "./meta";
+import { getConnection, listConnections, saveConnection, type Connection } from "./connections";
+
+/**
+ * Channel analytics from connected Facebook Pages and Instagram accounts:
+ * - one "day" doc per account per day (followers snapshot, reach)
+ * - one "posts" doc per account with its recent posts and their numbers
+ * Each Meta metric is fetched on its own and skipped if Meta doesn't offer it for that account,
+ * so one retired or unavailable metric never blocks the rest.
+ */
+export interface ChannelDay {
+  id: string;
+  conn: string;
+  platform: string;
+  date: string; // YYYY-MM-DD
+  followers?: number;
+  reach?: number;
+}
+export interface ChannelPost {
+  id: string;
+  caption: string;
+  permalink?: string;
+  date: string; // ISO
+  likes: number;
+  comments: number;
+  shares: number;
+  views?: number;
+  reach?: number;
+}
+export interface ChannelPosts { id: string; conn: string; platform: string; posts: ChannelPost[]; updatedAt: string }
+
+const FIRST_DAYS = 30;
+const EVERY_MS = 6 * 3600_000;
+const day = (d: Date) => d.toISOString().slice(0, 10);
+const quiet = <T,>(p: Promise<T>) => p.catch(() => undefined);
+
+type Series = { data?: { name: string; values?: { value: number | Record<string, number>; end_time: string }[] }[] };
+const num = (v: unknown) => (typeof v === "number" ? v : v && typeof v === "object" ? Object.values(v as Record<string, number>).reduce((a, b) => a + (b || 0), 0) : 0);
+
+/** Daily values for one metric between two dates (Meta allows up to ~30 days per call). */
+async function daily(c: Connection, metric: string, sinceDays: number) {
+  const until = Math.floor(Date.now() / 1000);
+  const since = until - sinceDays * 86400;
+  const r = await quiet(graph<Series>(`${c.externalId}/insights`, { access_token: c.token, metric, period: "day", since: String(since), until: String(until) }, "GET", baseFor(c)));
+  const out = new Map<string, number>();
+  for (const v of r?.data?.[0]?.values ?? []) out.set(day(new Date(Date.parse(v.end_time) - 86400_000)), num(v.value));
+  return out;
+}
+
+async function syncFacebook(c: Connection, sinceDays: number) {
+  const info = await graph<{ followers_count?: number; fan_count?: number }>(c.externalId, { access_token: c.token, fields: "followers_count,fan_count" });
+  const reach = await daily(c, "page_impressions_unique", sinceDays);
+  const posts = await graph<{ data: { id: string; message?: string; created_time: string; permalink_url?: string; likes?: { summary?: { total_count: number } }; comments?: { summary?: { total_count: number } }; shares?: { count: number } }[] }>(
+    `${c.externalId}/published_posts`,
+    { access_token: c.token, limit: "30", fields: "id,message,created_time,permalink_url,likes.summary(true).limit(0),comments.summary(true).limit(0),shares" },
+  );
+  const list: ChannelPost[] = [];
+  for (const p of posts.data ?? []) {
+    const ins = await quiet(graph<Series>(`${p.id}/insights`, { access_token: c.token, metric: "post_impressions_unique" }));
+    list.push({
+      id: p.id, caption: (p.message ?? "").slice(0, 280), permalink: p.permalink_url, date: new Date(p.created_time).toISOString(),
+      likes: p.likes?.summary?.total_count ?? 0, comments: p.comments?.summary?.total_count ?? 0, shares: p.shares?.count ?? 0,
+      reach: ins?.data?.[0]?.values?.[0] ? num(ins.data[0].values[0].value) : undefined,
+    });
+  }
+  return { followers: info.followers_count ?? info.fan_count, reach, posts: list };
+}
+
+async function syncInstagram(c: Connection, sinceDays: number) {
+  const B = baseFor(c);
+  const info = await graph<{ followers_count?: number }>(c.externalId, { access_token: c.token, fields: "followers_count,media_count" }, "GET", B);
+  const reach = await daily(c, "reach", Math.min(sinceDays, 30));
+  const media = await graph<{ data: { id: string; caption?: string; timestamp: string; permalink?: string; like_count?: number; comments_count?: number; media_product_type?: string }[] }>(
+    `${c.externalId}/media`,
+    { access_token: c.token, limit: "30", fields: "id,caption,timestamp,permalink,like_count,comments_count,media_product_type" },
+    "GET", B,
+  );
+  const list: ChannelPost[] = [];
+  for (const m of media.data ?? []) {
+    const ins = await quiet(graph<Series>(`${m.id}/insights`, { access_token: c.token, metric: "views,reach,shares" }, "GET", B));
+    const get = (n: string) => { const s = ins?.data?.find((d) => d.name === n); return s?.values?.[0] ? num(s.values[0].value) : undefined; };
+    list.push({
+      id: m.id, caption: (m.caption ?? "").slice(0, 280), permalink: m.permalink, date: new Date(m.timestamp).toISOString(),
+      likes: m.like_count ?? 0, comments: m.comments_count ?? 0, shares: get("shares") ?? 0, views: get("views"), reach: get("reach"),
+    });
+  }
+  return { followers: info.followers_count, reach, posts: list };
+}
+
+/** Fetches one account's numbers now. */
+export async function syncChannel(c: Connection) {
+  const store = await db();
+  const sinceDays = c.statsAt ? 3 : FIRST_DAYS;
+  try {
+    const r = c.platform === "facebook" ? await syncFacebook(c, sinceDays) : await syncInstagram(c, sinceDays);
+    const today = day(new Date());
+    const dates = new Set([...r.reach.keys(), today]);
+    for (const d of dates) {
+      const id = `${c.id}|${d}`.replace(/[/:]/g, "_");
+      const prev = await store.get<ChannelDay>("metrics", id);
+      await store.put("metrics", id, {
+        ...(prev ?? {}), id, conn: c.id, platform: c.platform, date: d,
+        reach: r.reach.get(d) ?? prev?.reach,
+        followers: d === today ? r.followers : prev?.followers,
+      } satisfies ChannelDay);
+    }
+    const pid = `posts_${c.id}`.replace(/[/:]/g, "_");
+    await store.put("metrics", pid, { id: pid, conn: c.id, platform: c.platform, posts: r.posts, updatedAt: new Date().toISOString() } satisfies ChannelPosts);
+    await saveConnection({ ...((await getConnection(c.id)) ?? c), statsAt: new Date().toISOString(), statsError: undefined });
+  } catch (e) {
+    await saveConnection({ ...((await getConnection(c.id)) ?? c), statsError: (e as Error).message.slice(0, 300) });
+  }
+}
+
+/** Refreshes accounts whose numbers are older than 6 hours (or never fetched). */
+export async function syncChannels(force = false) {
+  for (const c of await listConnections()) {
+    if (c.platform !== "facebook" && c.platform !== "instagram") continue;
+    if (!force && c.statsAt && Date.now() - Date.parse(c.statsAt) < EVERY_MS) continue;
+    await syncChannel(c);
+  }
+}
+
+let last = 0;
+export async function syncChannelsSoon() {
+  if (Date.now() - last < 10 * 60_000) return;
+  last = Date.now();
+  await syncChannels().catch((e) => console.error("[channel-sync]", e));
+}
+
+export async function listChannelData() {
+  const all = await (await db()).list<ChannelDay | ChannelPosts>("metrics");
+  return {
+    days: all.filter((x): x is ChannelDay => "date" in x),
+    posts: all.filter((x): x is ChannelPosts => "posts" in x),
+  };
+}

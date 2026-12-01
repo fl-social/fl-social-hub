@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { firstSync } from "@/lib/inbox-sync";
 import { requireMember } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { getSetting, logActivity, putSetting } from "@/lib/data";
@@ -46,6 +48,7 @@ export async function saveMetaPickAction(input: { facebook?: string; instagram?:
   await putSetting(`meta-pending-${me.id}`, { expires: 0 });
   await syncGroupAccounts(groupId);
   await logActivity(me.id, "connected Facebook/Instagram for", (await getGroup(groupId))?.name);
+  after(firstSync);
   revalidatePath("/", "layout");
   return {};
 }

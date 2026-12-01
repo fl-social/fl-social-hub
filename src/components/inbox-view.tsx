@@ -2,11 +2,10 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCheck, ExternalLink, Send, Flag, Layers, Mail, MailOpen, MessageCircle, Sparkles, UserRound } from "lucide-react";
+import { CheckCheck, ExternalLink, RefreshCw, Send, Flag, Layers, Mail, MailOpen, MessageCircle, Sparkles, UserRound } from "lucide-react";
 import { PLATFORMS } from "@/lib/platforms";
 import { INBOX_CATEGORIES, SENTIMENTS, type InboxCategory, type InboxMessage, type Sentiment } from "@/lib/types";
-import { replyInboxAction } from "@/app/telegram-actions";
-import { assignMessageAction, loadSampleInboxAction, relabelAction, setAutoGroupAction, setReadAction, sortNowAction, toggleFlagAction } from "@/app/inbox-actions";
+import { assignMessageAction, replyInboxAction, syncInboxAction, loadSampleInboxAction, relabelAction, setAutoGroupAction, setReadAction, sortNowAction, toggleFlagAction } from "@/app/inbox-actions";
 import { Flower, PlatformIcon, Sparkle } from "./ui";
 import { Doodle } from "./doodles";
 
@@ -51,6 +50,10 @@ export function InboxView({
   aiEnabled,
   sampleAllowed,
   openId,
+  groups: profileGroups,
+  defaultGroupId,
+  lastChecked,
+  hasConnections,
 }: {
   canReply: boolean;
   messages: InboxMessage[];
@@ -61,12 +64,18 @@ export function InboxView({
   aiEnabled: boolean;
   sampleAllowed: boolean;
   openId?: string;
+  /** Profile groups to filter by (only when "All groups" is selected). */
+  groups: { id: string; name: string; color: string }[];
+  defaultGroupId?: string;
+  lastChecked?: string;
+  hasConnections: boolean;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [status, setStatus] = useState<Status>("all");
   const [kind, setKind] = useState<Kind>("all");
   const [platform, setPlatform] = useState<string | null>(null);
+  const [group, setGroup] = useState<string | null>(null);
   const [category, setCategory] = useState<InboxCategory | "">("");
   const [mood, setMood] = useState<Sentiment | "">("");
   const [groupBy, setGroupBy] = useState<GroupBy>(autoGroup ? "type" : "none");
@@ -78,7 +87,14 @@ export function InboxView({
   const inbox = PLATFORMS.filter((p) => p.inbox.comments || p.inbox.messages);
   const matchStatus = (m: InboxMessage, s: Status) =>
     s === "all" || (s === "unread" && !m.read) || (s === "read" && m.read) || (s === "flagged" && m.flagged) || (s === "mine" && m.assignee === meId) || (s === "unassigned" && !m.assignee);
-  const base = messages.filter((m) => (kind === "all" || m.kind === kind) && (!platform || m.platform === platform));
+  const groupOf = (m: InboxMessage) => (m.groupId && profileGroups.some((g) => g.id === m.groupId) ? m.groupId : defaultGroupId);
+  const base = messages.filter((m) => (kind === "all" || m.kind === kind) && (!platform || m.platform === platform) && (!group || groupOf(m) === group));
+  const checkNow = () =>
+    start(async () => {
+      const r = await syncInboxAction();
+      setNote(r.error ? { ok: false, text: r.error } : { ok: true, text: r.added ? `${r.added} new message${r.added === 1 ? "" : "s"} arrived.` : "No new messages." });
+      router.refresh();
+    });
   const shown = base.filter((m) => matchStatus(m, status) && (!category || m.category === category) && (!mood || m.sentiment === mood));
   const unsorted = messages.filter((m) => !m.category).length;
 
@@ -169,10 +185,10 @@ export function InboxView({
               </select>
             </label>
             {m.permalink && <a href={m.permalink} target="_blank" rel="noreferrer" className="pill py-1 text-accent hover:bg-accent-soft"><ExternalLink className="h-3.5 w-3.5" /> Open on {PLATFORMS.find((p) => p.id === m.platform)?.name}</a>}
-            {!(m.platform === "telegram" && m.source) && <span className="ml-auto text-muted">{canReply ? "Replying from here arrives with the channel connections." : "Ask an admin for reply access."}</span>}
+            {!((m.platform === "telegram" && m.source) || m.ref) && <span className="ml-auto text-muted">{canReply ? "Replying from here arrives with the channel connections." : "Ask an admin for reply access."}</span>}
           </div>
         )}
-        {expanded && m.platform === "telegram" && m.source && (
+        {expanded && ((m.platform === "telegram" && m.source) || m.ref) && (
           <ReplyBox m={m} canReply={canReply} nameOf={name} />
         )}
       </li>
@@ -195,6 +211,34 @@ export function InboxView({
             );
           })}
         </div>
+
+        {hasConnections && (
+          <div className="flex items-center justify-between gap-2 px-1 text-xs text-muted">
+            <span>{lastChecked ? `Checked ${new Date(lastChecked).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "Not checked yet"}</span>
+            <button type="button" onClick={checkNow} disabled={pending} className="pill border border-line bg-surface py-1 font-semibold text-ink transition hover:-translate-y-0.5 disabled:opacity-50">
+              <RefreshCw className={`h-3.5 w-3.5 ${pending ? "animate-spin" : ""}`} /> Check now
+            </button>
+          </div>
+        )}
+
+        {profileGroups.length > 1 && (
+          <div>
+            <div className="label px-1">Profile group</div>
+            <div className="flex flex-wrap gap-1.5">
+              <button onClick={() => setGroup(null)} className={`pill border py-1.5 transition ${group === null ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface hover:-translate-y-0.5"}`}>All</button>
+              {profileGroups.map((g) => {
+                const n = messages.filter((m) => groupOf(m) === g.id && !m.read).length;
+                return (
+                  <button key={g.id} onClick={() => setGroup(group === g.id ? null : g.id)}
+                    className={`pill border py-1.5 transition ${group === g.id ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface hover:-translate-y-0.5"}`}>
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: g.color }} /> {g.name}
+                    {n > 0 && <span className="rounded-full bg-accent px-1.5 text-[10px] text-accent-ink">{n}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         <div>
           <div className="label px-1">Kind</div>
@@ -348,7 +392,7 @@ function ReplyBox({ m, canReply, nameOf }: { m: InboxMessage; canReply: boolean;
       ))}
       {canReply ? (
         <div className="flex items-end gap-2">
-          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} placeholder={`Reply to ${m.author.name} on Telegram`} className="input min-h-0 flex-1 resize-y text-sm"
+          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} placeholder={`Reply to ${m.author.name} on ${m.platform === "telegram" ? "Telegram" : m.platform === "facebook" ? "Facebook" : "Instagram"}`} className="input min-h-0 flex-1 resize-y text-sm"
             onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && text.trim()) send(); }} />
           <button type="button" onClick={send} disabled={pending || !text.trim()} className="btn-primary py-2 disabled:opacity-50"><Send className="h-4 w-4" /> {pending ? "Sending…" : "Send"}</button>
         </div>
@@ -356,7 +400,9 @@ function ReplyBox({ m, canReply, nameOf }: { m: InboxMessage; canReply: boolean;
         <p className="text-xs text-muted">Ask an admin for reply access.</p>
       )}
       {error && <p role="alert" className="rounded-2xl bg-danger-soft px-3 py-2 text-xs text-danger">{error}</p>}
-      <p className="text-[11px] text-muted">Sent by the church&apos;s Telegram bot{m.kind === "comment" ? " as a reply in the discussion" : ""}.</p>
+      <p className="text-[11px] text-muted">
+        {m.platform === "telegram" ? `Sent by the church's Telegram bot${m.kind === "comment" ? " as a reply in the discussion" : ""}.` : `Sent from the connected ${m.platform === "facebook" ? "Facebook Page" : "Instagram account"}${m.kind === "comment" ? " as a reply to the comment" : ""}.`}
+      </p>
     </div>
   );
 }

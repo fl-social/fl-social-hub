@@ -1,7 +1,7 @@
 import "server-only";
 import { randomUUID } from "crypto";
 
-export type Collection = "members" | "posts" | "media" | "activity" | "settings" | "campaigns" | "planItems" | "groups" | "events" | "notifications" | "inbox" | "connections";
+export type Collection = "members" | "posts" | "media" | "activity" | "settings" | "campaigns" | "planItems" | "groups" | "events" | "notifications" | "inbox" | "connections" | "metrics";
 
 export interface Store {
   get<T>(col: Collection, id: string): Promise<T | null>;

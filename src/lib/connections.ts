@@ -27,6 +27,12 @@ export interface Connection {
   checkedAt?: string;
   /** How it was connected: "facebook" (through a Page, default) or "instagram" (Instagram Login, no Page). */
   via?: "facebook" | "instagram";
+  /** Inbox: last successful check for new comments/messages, and the last problem doing so. */
+  syncedAt?: string;
+  syncError?: string;
+  /** Analytics: last time its numbers were fetched, and the last problem doing so. */
+  statsAt?: string;
+  statsError?: string;
   /** Instagram Login tokens last 60 days and are renewed automatically before this time. */
   expiresAt?: string;
 }
