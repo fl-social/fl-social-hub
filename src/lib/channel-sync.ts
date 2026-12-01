@@ -31,7 +31,7 @@ export interface ChannelPost {
 }
 export interface ChannelPosts { id: string; conn: string; platform: string; posts: ChannelPost[]; updatedAt: string }
 
-const FIRST_DAYS = 30;
+const FIRST_DAYS = 60;
 const EVERY_MS = 6 * 3600_000;
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const quiet = <T,>(p: Promise<T>) => p.catch(() => undefined);
@@ -41,11 +41,16 @@ const num = (v: unknown) => (typeof v === "number" ? v : v && typeof v === "obje
 
 /** Daily values for one metric between two dates (Meta allows up to ~30 days per call). */
 async function daily(c: Connection, metric: string, sinceDays: number) {
-  const until = Math.floor(Date.now() / 1000);
-  const since = until - sinceDays * 86400;
-  const r = await quiet(graph<Series>(`${c.externalId}/insights`, { access_token: c.token, metric, period: "day", since: String(since), until: String(until) }, "GET", baseFor(c)));
   const out = new Map<string, number>();
-  for (const v of r?.data?.[0]?.values ?? []) out.set(day(new Date(Date.parse(v.end_time) - 86400_000)), num(v.value));
+  const now = Math.floor(Date.now() / 1000);
+  // Meta returns at most 30 days per request, so walk back in 30-day windows.
+  for (let back = 0; back < sinceDays; back += 30) {
+    const until = now - back * 86400;
+    const since = until - Math.min(30, sinceDays - back) * 86400;
+    const r = await quiet(graph<Series>(`${c.externalId}/insights`, { access_token: c.token, metric, period: "day", since: String(since), until: String(until) }, "GET", baseFor(c)));
+    for (const v of r?.data?.[0]?.values ?? []) out.set(day(new Date(Date.parse(v.end_time) - 86400_000)), num(v.value));
+    if (!r) break;
+  }
   return out;
 }
 
@@ -54,7 +59,7 @@ async function syncFacebook(c: Connection, sinceDays: number) {
   const reach = await daily(c, "page_impressions_unique", sinceDays);
   const posts = await graph<{ data: { id: string; message?: string; created_time: string; permalink_url?: string; likes?: { summary?: { total_count: number } }; comments?: { summary?: { total_count: number } }; shares?: { count: number } }[] }>(
     `${c.externalId}/published_posts`,
-    { access_token: c.token, limit: "30", fields: "id,message,created_time,permalink_url,likes.summary(true).limit(0),comments.summary(true).limit(0),shares" },
+    { access_token: c.token, limit: "50", fields: "id,message,created_time,permalink_url,likes.summary(true).limit(0),comments.summary(true).limit(0),shares" },
   );
   const list: ChannelPost[] = [];
   for (const p of posts.data ?? []) {
@@ -71,10 +76,10 @@ async function syncFacebook(c: Connection, sinceDays: number) {
 async function syncInstagram(c: Connection, sinceDays: number) {
   const B = baseFor(c);
   const info = await graph<{ followers_count?: number }>(c.externalId, { access_token: c.token, fields: "followers_count,media_count" }, "GET", B);
-  const reach = await daily(c, "reach", Math.min(sinceDays, 30));
+  const reach = await daily(c, "reach", sinceDays);
   const media = await graph<{ data: { id: string; caption?: string; timestamp: string; permalink?: string; like_count?: number; comments_count?: number; media_product_type?: string }[] }>(
     `${c.externalId}/media`,
-    { access_token: c.token, limit: "30", fields: "id,caption,timestamp,permalink,like_count,comments_count,media_product_type" },
+    { access_token: c.token, limit: "50", fields: "id,caption,timestamp,permalink,like_count,comments_count,media_product_type" },
     "GET", B,
   );
   const list: ChannelPost[] = [];
@@ -92,7 +97,8 @@ async function syncInstagram(c: Connection, sinceDays: number) {
 /** Fetches one account's numbers now. */
 export async function syncChannel(c: Connection) {
   const store = await db();
-  const sinceDays = c.statsAt ? 3 : FIRST_DAYS;
+  // Full history until an account has it (also when FIRST_DAYS grows); afterwards just the last few days.
+  const sinceDays = c.statsAt && (c.statsDays ?? 0) >= FIRST_DAYS ? 3 : FIRST_DAYS;
   try {
     const r = c.platform === "facebook" ? await syncFacebook(c, sinceDays) : await syncInstagram(c, sinceDays);
     const today = day(new Date());
@@ -108,7 +114,7 @@ export async function syncChannel(c: Connection) {
     }
     const pid = `posts_${c.id}`.replace(/[/:]/g, "_");
     await store.put("metrics", pid, { id: pid, conn: c.id, platform: c.platform, posts: r.posts, updatedAt: new Date().toISOString() } satisfies ChannelPosts);
-    await saveConnection({ ...((await getConnection(c.id)) ?? c), statsAt: new Date().toISOString(), statsError: undefined });
+    await saveConnection({ ...((await getConnection(c.id)) ?? c), statsAt: new Date().toISOString(), statsDays: Math.max(c.statsDays ?? 0, sinceDays), statsError: undefined });
   } catch (e) {
     await saveConnection({ ...((await getConnection(c.id)) ?? c), statsError: (e as Error).message.slice(0, 300) });
   }
@@ -118,7 +124,7 @@ export async function syncChannel(c: Connection) {
 export async function syncChannels(force = false) {
   for (const c of await listConnections()) {
     if (c.platform !== "facebook" && c.platform !== "instagram") continue;
-    if (!force && c.statsAt && Date.now() - Date.parse(c.statsAt) < EVERY_MS) continue;
+    if (!force && c.statsAt && (c.statsDays ?? 0) >= FIRST_DAYS && Date.now() - Date.parse(c.statsAt) < EVERY_MS) continue;
     await syncChannel(c);
   }
 }

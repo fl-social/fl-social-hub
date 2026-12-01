@@ -245,17 +245,23 @@ export async function channelAnalytics(me: Member, q: AnalyticsQuery) {
   const measureAccount = (connId: string, from: Date, to: Date) => {
     const ds = days.filter((d) => d.conn === connId).sort((a, b) => a.date.localeCompare(b.date));
     const win = ds.filter((d) => inWin(d.date, from, to));
+    const stored = posts.find((p) => p.conn === connId)?.posts ?? [];
+    // Only report a number when the stored data actually covers this window (otherwise comparisons mislead).
+    const daysInWin = Math.round((to.getTime() - from.getTime()) / DAY) + 1;
+    const reachCovered = win.filter((d) => d.reach !== undefined).length >= Math.ceil(daysInWin * 0.8);
+    const oldestPost = stored.reduce((m, p) => (p.date < m ? p.date : m), "9999");
+    const postsCovered = stored.length < 50 || Date.parse(oldestPost) <= from.getTime();
     const withF = ds.filter((d) => d.followers !== undefined && d.date <= iso(to));
     const end = withF.at(-1)?.followers;
     const startSnap = ds.filter((d) => d.followers !== undefined && d.date >= iso(from) && d.date <= iso(to))[0];
-    const ps = (posts.find((p) => p.conn === connId)?.posts ?? []).filter((p) => inWinIso(p.date, from, to));
+    const ps = stored.filter((p) => inWinIso(p.date, from, to));
     const reachDays = win.filter((d) => d.reach !== undefined);
     return {
       followers: end,
       followerGrowth: end !== undefined && startSnap?.followers !== undefined && startSnap.date !== withF.at(-1)?.date ? end - startSnap.followers : undefined,
-      reach: reachDays.length ? reachDays.reduce((s, d) => s + (d.reach ?? 0), 0) : undefined,
-      views: ps.some((p) => p.views !== undefined) ? ps.reduce((s, p) => s + (p.views ?? 0), 0) : undefined,
-      engagement: ps.reduce((s, p) => s + p.likes + p.comments + p.shares, 0),
+      reach: reachDays.length && reachCovered ? reachDays.reduce((s, d) => s + (d.reach ?? 0), 0) : undefined,
+      views: postsCovered && ps.some((p) => p.views !== undefined) ? ps.reduce((s, p) => s + (p.views ?? 0), 0) : undefined,
+      engagement: postsCovered ? ps.reduce((s, p) => s + p.likes + p.comments + p.shares, 0) : undefined,
       posts: ps,
     };
   };

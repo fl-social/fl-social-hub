@@ -33,6 +33,8 @@ export interface Connection {
   syncError?: string;
   /** Analytics: last time its numbers were fetched, and the last problem doing so. */
   statsAt?: string;
+  /** How many days of history have been fetched. */
+  statsDays?: number;
   statsError?: string;
   /** Instagram Login tokens last 60 days and are renewed automatically before this time. */
   expiresAt?: string;

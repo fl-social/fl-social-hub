@@ -276,6 +276,7 @@ export default async function AnalyticsPage({
                     <Icon className="mb-1 h-5 w-5 text-accent" />
                     <div className="font-display text-2xl font-extrabold tabular-nums">{t.now === undefined ? "—" : fmtN(t.now, t.key === "followerGrowth")}</div>
                     <div className="text-xs text-muted">{meta.l}</div>
+                    {c && t.key !== "followers" && t.now !== undefined && t.was === undefined && <div className="mt-1 text-[11px] text-muted">No earlier data yet</div>}
                     {t.was !== undefined && t.now !== undefined && t.key !== "followers" && (
                       <div className="mt-1 text-[11px] font-semibold"><Delta now={t.now} was={t.was} /> <span className="font-normal text-muted">was {fmtN(t.was, t.key === "followerGrowth")}</span></div>
                     )}
@@ -306,7 +307,7 @@ export default async function AnalyticsPage({
                       <td className="py-2.5 pr-3 text-right tabular-nums">{x.now.followers === undefined ? "—" : fmtN(x.now.followers)}{x.now.followerGrowth ? <span className="ml-1 text-xs text-ok">{fmtN(x.now.followerGrowth, true)}</span> : null}</td>
                       <td className="py-2.5 pr-3 text-right tabular-nums">{x.now.reach === undefined ? "—" : fmtN(x.now.reach)}</td>
                       <td className="py-2.5 pr-3 text-right tabular-nums">{x.now.views === undefined ? "—" : fmtN(x.now.views)}</td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums">{fmtN(x.now.engagement)}{x.was && <span className="ml-1 text-xs"><Delta now={x.now.engagement} was={x.was.engagement} /></span>}</td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums">{x.now.engagement === undefined ? "—" : fmtN(x.now.engagement)}{x.was?.engagement !== undefined && x.now.engagement !== undefined && <span className="ml-1 text-xs"><Delta now={x.now.engagement} was={x.was.engagement} /></span>}</td>
                       <td className="py-2.5 text-right tabular-nums">{x.now.posts}</td>
                     </tr>
                   ))}

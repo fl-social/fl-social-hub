@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "crypto";
 import { db, nowIso } from "./db";
 import { GRAPH_BASE, IG_GRAPH, baseFor, graph } from "./meta";
-import { listConnections, saveConnection, type Connection } from "./connections";
+import { getConnection, listConnections, saveConnection, type Connection } from "./connections";
 import { classifyMessages, getInboxSettings } from "./inbox";
 import type { InboxMessage } from "./types";
 
@@ -143,7 +143,8 @@ export async function syncInbox() {
       console.error(`[inbox-sync] ${c.id}`, syncError);
     }
     // A DM-only problem (warning) still counts as a successful check for comments.
-    await saveConnection({ ...c, syncedAt: ok ? new Date(started).toISOString() : c.syncedAt, fullSyncAt: full && ok ? new Date(started).toISOString() : c.fullSyncAt, syncError });
+    const fresh = (await getConnection(c.id)) ?? c;
+    await saveConnection({ ...fresh, syncedAt: ok ? new Date(started).toISOString() : fresh.syncedAt, fullSyncAt: full && ok ? new Date(started).toISOString() : fresh.fullSyncAt, syncError });
   }
   if (created.length && (await getInboxSettings()).autoGroup) await classifyMessages(created).catch((e) => console.error("[inbox-sync] sort failed", e));
   return { added: created.length, checkedAt: nowIso() };
