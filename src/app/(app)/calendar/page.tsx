@@ -9,6 +9,7 @@ import { PageHeader, PlatformIcon } from "@/components/ui";
 import { Doodle, type DoodleName } from "@/components/doodles";
 import { readableOn } from "@/components/planner/shared";
 import { CalendarFilters } from "@/components/calendar-filters";
+import { DayContextMenu } from "@/components/day-context-menu";
 import { CAL_KINDS } from "@/lib/calendar-kinds";
 import { PLAN_PLATFORMS } from "@/lib/platforms";
 import type { Campaign, PlanItem, Post } from "@/lib/types";
@@ -50,20 +51,34 @@ const postKind = (p: Post): Kind =>
 export default async function CalendarPage({
   searchParams,
 }: {
-  searchParams: Promise<{ m?: string; show?: string; platform?: string; campaign?: string; mine?: string; post?: string }>;
+  searchParams: Promise<{ m?: string; d?: string; view?: string; show?: string; platform?: string; campaign?: string; mine?: string; post?: string }>;
 }) {
   const me = await requireMember();
-  const { m, show, platform: fPlatform, campaign: fCampaign, mine, post: openPost } = await searchParams;
+  const { m, d: dParam, view: vParam, show, platform: fPlatform, campaign: fCampaign, mine, post: openPost } = await searchParams;
+  const view: "month" | "week" | "day" | "year" = vParam === "week" || vParam === "day" || vParam === "year" ? vParam : "month";
   // Filter views (see CalendarFilters): which kinds are visible, plus platform / campaign / "only mine".
   const shown = new Set(show === undefined ? CAL_KINDS.map((k) => k.id) : show === "none" ? [] : show.split(","));
   const onlyMine = mine === "1";
   const now = new Date();
-  const [y, mo] = m && /^\d{4}-\d{2}$/.test(m) ? m.split("-").map(Number) : [now.getFullYear(), now.getMonth() + 1];
+  // The date the view is centred on: ?d=YYYY-MM-DD, else ?m=YYYY-MM, else today.
+  const anchor = dParam && /^\d{4}-\d{2}-\d{2}$/.test(dParam) ? new Date(dParam + "T12:00:00")
+    : m && /^\d{4}-\d{2}$/.test(m) ? new Date(`${m}-01T12:00:00`) : new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
+  const [y, mo] = [anchor.getFullYear(), anchor.getMonth() + 1];
   const first = new Date(y, mo - 1, 1);
   const startOffset = (first.getDay() + 6) % 7; // Monday-first
   const daysInMonth = new Date(y, mo, 0).getDate();
   const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const ym = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  /** Calendar link that keeps the current filters. */
+  const link = (p: Record<string, string | undefined>) => {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries({ view, d: key(anchor), show, platform: fPlatform, campaign: fCampaign, mine, ...p })) if (v) q.set(k, v);
+    if (q.get("view") === "month") q.delete("view");
+    return `/calendar?${q}`;
+  };
+  const shift = (days: number, months = 0) => { const x = new Date(anchor); x.setMonth(x.getMonth() + months); x.setDate(x.getDate() + days); return key(x); };
+  const weekStart = new Date(anchor); weekStart.setDate(anchor.getDate() - ((anchor.getDay() + 6) % 7));
+  const weekDays = Array.from({ length: 7 }, (_, i) => { const x = new Date(weekStart); x.setDate(weekStart.getDate() + i); return x; });
 
   const scope = await groupScope(me);
   const [posts, items, campaigns, events] = await Promise.all([listPosts(), listPlanItems(), listCampaigns(), listEvents()]).then(
@@ -123,13 +138,27 @@ export default async function CalendarPage({
       const gid = c.groups.find((g) => scope.inScope({ groupId: g }));
       if (!gid) continue;
       const g = scope.groups.find((x) => x.id === gid);
-      for (const cp of doc.posts) {
+      // Photos uploaded together (same caption, within 30 minutes) are one album: show them as one post.
+      const merged: ChannelPost[] = [];
+      for (const cp of [...doc.posts].sort((a, b) => a.date.localeCompare(b.date))) {
+        const prev = merged.at(-1);
+        const sameAlbum = prev && c.platform === "facebook" && prev.caption.trim() === cp.caption.trim() && !prev.video && !cp.video
+          && Math.abs(Date.parse(cp.date) - Date.parse(prev.date)) < 30 * 60_000;
+        if (!sameAlbum) { merged.push({ ...cp }); continue; }
+        const pics = [...(prev.images ?? (prev.image ? [prev.image] : [])), ...(cp.images ?? (cp.image ? [cp.image] : []))];
+        Object.assign(prev, {
+          images: [...new Set(pics)], type: "album",
+          likes: prev.likes + cp.likes, comments: prev.comments + cp.comments, shares: prev.shares + cp.shares,
+          reach: prev.reach !== undefined || cp.reach !== undefined ? (prev.reach ?? 0) + (cp.reach ?? 0) : undefined,
+        });
+      }
+      for (const cp of merged) {
         if (cp.permalink && appUrls.has(cp.permalink)) continue; // already shown as the FL Social Hub post
         const id = `${c.id}|${cp.id}`;
         nativeById.set(id, { ...cp, platform: c.platform, account: c.name, accountUrl: c.url, groupColor: g?.color, groupName: g?.name });
         const d = new Date(cp.date);
         push(key(d), {
-          id, href: `?${new URLSearchParams({ ...(m ? { m } : { m: ym(first) }), ...(show ? { show } : {}), ...(fPlatform ? { platform: fPlatform } : {}), post: id })}`,
+          id, href: link({ post: id }),
           title: (cp.caption.split("\n")[0] || (cp.type ? cp.type[0].toUpperCase() + cp.type.slice(1) : "Post")).slice(0, 80),
           kind: "published", native: true, time: d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }),
           platforms: [c.platform], groupColor: g?.color, groupName: g?.name,
@@ -138,7 +167,7 @@ export default async function CalendarPage({
     }
   }
   const preview = openPost ? nativeById.get(openPost) : undefined;
-  const closeHref = `?${new URLSearchParams({ m: m ?? ym(first), ...(show ? { show } : {}), ...(fPlatform ? { platform: fPlatform } : {}) })}`;
+  const closeHref = link({ post: undefined });
 
   for (const list of byDay.values()) list.sort((a, b) => (a.time ?? "99").localeCompare(b.time ?? "99"));
 
@@ -184,17 +213,41 @@ export default async function CalendarPage({
     );
   };
 
+  /** "+" on a day: start a plan item, a draft or a scheduled post for that date. */
+  const DayAdd = ({ day, always }: { day: string; always?: boolean }) => {
+    if (!can.plan(me) && !can.createPost(me)) return null;
+    return (
+      <details className={`relative ${always ? "" : "md:opacity-0 md:group-hover/day:opacity-100 md:focus-within:opacity-100"}`}>
+        <summary aria-label={`Add something on ${day}`} title="Add a plan item, draft or post"
+          className="grid h-6 w-6 cursor-pointer list-none place-items-center rounded-full bg-lime text-sm font-bold text-lime-ink transition hover:rotate-90 [&::-webkit-details-marker]:hidden">+</summary>
+        <div className="absolute right-0 z-30 mt-1 w-44 rounded-2xl border border-line bg-surface p-1.5 text-xs shadow-soft">
+          {can.plan(me) && <Link href={`/planner?new=1&date=${day}`} className="flex items-center gap-2 rounded-xl px-2.5 py-2 font-semibold hover:bg-surface-2"><Doodle name="compass" size={14} tone="none" /> Plan item</Link>}
+          {can.createPost(me) && <Link href={`/posts/new?date=${day}`} className="flex items-center gap-2 rounded-xl px-2.5 py-2 font-semibold hover:bg-surface-2"><Doodle name="pencil" size={14} tone="none" /> Draft post</Link>}
+          {can.createPost(me) && <Link href={`/posts/new?date=${day}&mode=schedule`} className="flex items-center gap-2 rounded-xl px-2.5 py-2 font-semibold hover:bg-surface-2"><Doodle name="clock" size={14} tone="none" /> Scheduled post</Link>}
+        </div>
+      </details>
+    );
+  };
+
   return (
     <>
       <PageHeader
-        title={first.toLocaleString("en-GB", { month: "long", year: "numeric" })}
+        title={view === "year" ? String(y) : view === "day" ? anchor.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })
+          : view === "week" ? `${weekDays[0].toLocaleDateString("en-GB", { day: "numeric", month: "short" })} – ${weekDays[6].toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`
+          : first.toLocaleString("en-GB", { month: "long", year: "numeric" })}
         doodle="calendar"
-        subtitle="Posts and plan items together. Times are in your local time."
+        subtitle="Posts, plan items and events together. Times are in your local time."
         action={
-          <div className="flex gap-2">
-            <Link className="btn-ghost" href={`/calendar?m=${ym(new Date(y, mo - 2, 1))}`}>← Prev</Link>
-            <Link className="btn-ghost" href="/calendar">Today</Link>
-            <Link className="btn-ghost" href={`/calendar?m=${ym(new Date(y, mo, 1))}`}>Next →</Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <nav aria-label="Calendar view" className="flex rounded-full border border-line bg-surface p-1">
+              {(["day", "week", "month", "year"] as const).map((v) => (
+                <Link key={v} href={link({ view: v, post: undefined })} aria-current={view === v ? "page" : undefined}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold capitalize transition ${view === v ? "bg-accent text-accent-ink" : "text-muted hover:text-ink"}`}>{v}</Link>
+              ))}
+            </nav>
+            <Link className="btn-ghost" href={link({ d: view === "year" ? shift(0, -12) : view === "month" ? shift(0, -1) : shift(view === "week" ? -7 : -1), post: undefined })}>← Prev</Link>
+            <Link className="btn-ghost" href={link({ d: key(now), post: undefined })}>Today</Link>
+            <Link className="btn-ghost" href={link({ d: view === "year" ? shift(0, 12) : view === "month" ? shift(0, 1) : shift(view === "week" ? 7 : 1), post: undefined })}>Next →</Link>
           </div>
         }
       />
@@ -220,43 +273,131 @@ export default async function CalendarPage({
         ))}
       </div>}
 
-      {/* Month grid on wider screens */}
-      <div className="card hidden overflow-hidden md:block animate-rise">
-        <div className="grid grid-cols-7 border-b border-line bg-surface-2 text-xs font-semibold text-muted">
-          {DAYS.map((d) => <div key={d} className="px-2 py-2">{d}</div>)}
-        </div>
-        <div className="grid grid-cols-7">
-          {cells.map((d, i) => (
-            <div key={i} className={`min-h-28 border-r border-b border-line p-1.5 ${d ? "" : "bg-surface-2/50"}`}>
-              {d && (
-                <>
-                  <div className={`mb-1 text-xs ${key(d) === todayKey ? "inline-grid h-6 w-6 place-items-center rounded-full bg-lime font-bold text-lime-ink" : "text-muted"}`}>
-                    {d.getDate()}
-                  </div>
-                  <ul className="space-y-1">
-                    {(eventsByDay.get(key(d)) ?? []).map((ev) => <li key={"ev" + ev.id}><EventChip ev={ev} /></li>)}
-                    {(byDay.get(key(d)) ?? []).map((e) => <li key={e.kind + e.id}><EntryChip e={e} /></li>)}
-                  </ul>
-                </>
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
+      <DayContextMenu canPlan={can.plan(me)} canPost={can.createPost(me)} />
+      <p className="-mt-2 mb-3 hidden text-xs text-muted md:block">Tip: right-click a day (or use its +) to add a plan item, draft or scheduled post.</p>
 
-      {/* Agenda list on phones */}
-      <ul className="stagger space-y-3 md:hidden">
-        {cells.filter((d): d is Date => !!d && hasAnything(d)).map((d) => (
-          <li key={key(d)} className="card p-3">
-            <div className="mb-2 text-xs font-semibold text-muted">{d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" })}</div>
-            <div className="space-y-1.5">
-              {(eventsByDay.get(key(d)) ?? []).map((ev) => <EventChip key={"ev" + ev.id} ev={ev} />)}
-              {(byDay.get(key(d)) ?? []).map((e) => <EntryChip key={e.kind + e.id} e={e} />)}
-            </div>
-          </li>
-        ))}
-        {!cells.some((d) => d && hasAnything(d)) && <li className="card p-6 text-center text-sm text-muted">Nothing planned or scheduled this month.</li>}
-      </ul>
+      {/* Month grid on wider screens */}
+      {view === "month" && (
+        <div className="card hidden overflow-hidden md:block animate-rise">
+          <div className="grid grid-cols-7 border-b border-line bg-surface-2 text-xs font-semibold text-muted">
+            {DAYS.map((d) => <div key={d} className="px-2 py-2">{d}</div>)}
+          </div>
+          <div className="grid grid-cols-7">
+            {cells.map((d, i) => (
+              <div key={i} data-day={d ? key(d) : undefined} className={`group/day min-h-28 border-r border-b border-line p-1.5 ${d ? "" : "bg-surface-2/50"}`}>
+                {d && (
+                  <>
+                    <div className="mb-1 flex items-center justify-between gap-1">
+                      <Link href={link({ view: "day", d: key(d), post: undefined })} className={`text-xs hover:text-accent ${key(d) === todayKey ? "inline-grid h-6 w-6 place-items-center rounded-full bg-lime font-bold text-lime-ink" : "text-muted"}`}>
+                        {d.getDate()}
+                      </Link>
+                      <DayAdd day={key(d)} />
+                    </div>
+                    <ul className="space-y-1">
+                      {(eventsByDay.get(key(d)) ?? []).map((ev) => <li key={"ev" + ev.id}><EventChip ev={ev} /></li>)}
+                      {(byDay.get(key(d)) ?? []).map((e) => <li key={e.kind + e.id}><EntryChip e={e} /></li>)}
+                    </ul>
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Agenda list on phones (month view) */}
+      {view === "month" && (
+        <ul className="stagger space-y-3 md:hidden">
+          {cells.filter((d): d is Date => !!d && hasAnything(d)).map((d) => (
+            <li key={key(d)} data-day={key(d)} className="card p-3">
+              <div className="mb-2 flex items-center justify-between text-xs font-semibold text-muted">
+                <Link href={link({ view: "day", d: key(d), post: undefined })}>{d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" })}</Link>
+                <DayAdd day={key(d)} always />
+              </div>
+              <div className="space-y-1.5">
+                {(eventsByDay.get(key(d)) ?? []).map((ev) => <EventChip key={"ev" + ev.id} ev={ev} />)}
+                {(byDay.get(key(d)) ?? []).map((e) => <EntryChip key={e.kind + e.id} e={e} />)}
+              </div>
+            </li>
+          ))}
+          {!cells.some((d) => d && hasAnything(d)) && <li className="card p-6 text-center text-sm text-muted">Nothing planned or scheduled this month.</li>}
+        </ul>
+      )}
+
+      {view === "week" && (
+        <div className="card overflow-hidden animate-rise">
+          <div className="grid md:grid-cols-7">
+            {weekDays.map((d) => (
+              <div key={key(d)} data-day={key(d)} className="group/day min-h-40 border-b border-line p-2 md:min-h-[28rem] md:border-r md:border-b-0">
+                <div className="mb-2 flex items-center justify-between gap-1">
+                  <Link href={link({ view: "day", d: key(d), post: undefined })} className="text-xs font-semibold hover:text-accent">
+                    <span className="text-muted">{d.toLocaleDateString("en-GB", { weekday: "short" })}</span>{" "}
+                    <span className={key(d) === todayKey ? "inline-grid h-6 w-6 place-items-center rounded-full bg-lime font-bold text-lime-ink" : ""}>{d.getDate()}</span>
+                  </Link>
+                  <DayAdd day={key(d)} />
+                </div>
+                <ul className="space-y-1">
+                  {(eventsByDay.get(key(d)) ?? []).map((ev) => <li key={"ev" + ev.id}><EventChip ev={ev} /></li>)}
+                  {(byDay.get(key(d)) ?? []).map((e) => <li key={e.kind + e.id}><EntryChip e={e} /></li>)}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {view === "day" && (
+        <section data-day={key(anchor)} className="card min-h-64 p-5 animate-rise">
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <span className="text-sm font-semibold text-muted">Add for this day:</span>
+            {can.plan(me) && <Link href={`/planner?new=1&date=${key(anchor)}`} className="pill border border-dashed border-muted/50 bg-surface py-1.5 hover:-translate-y-0.5"><Doodle name="compass" size={14} tone="none" /> Plan item</Link>}
+            {can.createPost(me) && <Link href={`/posts/new?date=${key(anchor)}`} className="pill border border-line bg-surface-2 py-1.5 hover:-translate-y-0.5"><Doodle name="pencil" size={14} tone="none" /> Draft</Link>}
+            {can.createPost(me) && <Link href={`/posts/new?date=${key(anchor)}&mode=schedule`} className="pill bg-accent py-1.5 text-accent-ink hover:-translate-y-0.5"><Doodle name="clock" size={14} tone="none" /> Scheduled post</Link>}
+          </div>
+          {!hasAnything(anchor) ? (
+            <p className="rounded-2xl bg-surface-2 p-6 text-center text-sm text-muted">Nothing on this day yet.</p>
+          ) : (
+            <ul className="space-y-2">
+              {(eventsByDay.get(key(anchor)) ?? []).map((ev) => <li key={"ev" + ev.id}><EventChip ev={ev} /></li>)}
+              {(byDay.get(key(anchor)) ?? []).map((e) => <li key={e.kind + e.id} className="text-sm"><EntryChip e={e} /></li>)}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {view === "year" && (
+        <div className="stagger grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {Array.from({ length: 12 }, (_, mi) => {
+            const mFirst = new Date(y, mi, 1);
+            const off = (mFirst.getDay() + 6) % 7;
+            const dim = new Date(y, mi + 1, 0).getDate();
+            const counts = Array.from({ length: dim }, (_, di) => { const k = key(new Date(y, mi, di + 1)); return (byDay.get(k)?.length ?? 0) + (eventsByDay.get(k)?.length ?? 0); });
+            const max = Math.max(1, ...counts);
+            const total = counts.reduce((a, b) => a + b, 0);
+            return (
+              <section key={mi} className="card p-4">
+                <Link href={link({ view: "month", d: key(mFirst), post: undefined })} className="mb-2 flex items-baseline justify-between font-bold hover:text-accent">
+                  {mFirst.toLocaleDateString("en-GB", { month: "long" })} <span className="text-xs font-normal text-muted">{total} item{total === 1 ? "" : "s"}</span>
+                </Link>
+                <div className="grid grid-cols-7 gap-1 text-center text-[10px] text-muted">
+                  {DAYS.map((d) => <span key={d}>{d[0]}</span>)}
+                  {Array.from({ length: off }, (_, i) => <span key={"b" + i} />)}
+                  {counts.map((n, di) => {
+                    const k = key(new Date(y, mi, di + 1));
+                    return (
+                      <Link key={k} href={link({ view: "day", d: k, post: undefined })} title={`${n} item${n === 1 ? "" : "s"}`}
+                        className={`grid aspect-square place-items-center rounded-md text-[10px] transition hover:ring-2 hover:ring-accent ${k === todayKey ? "font-bold ring-2 ring-lime" : ""}`}
+                        style={n ? { background: `color-mix(in oklab, var(--accent) ${20 + (n / max) * 70}%, transparent)`, color: n / max > 0.5 ? "var(--accent-ink)" : undefined } : undefined}>
+                        {di + 1}
+                      </Link>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      )}
 
       {preview && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4 animate-pop" role="dialog" aria-modal="true" aria-label="Post preview">
@@ -268,15 +409,24 @@ export default async function CalendarPage({
                 <div className="truncate text-sm font-bold">{preview.account}</div>
                 <div className="text-xs text-muted">
                   {new Date(preview.date).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
-                  {preview.type ? ` · ${preview.type}` : ""}{showGroups && preview.groupName ? ` · ${preview.groupName}` : ""}
+                  {preview.type ? ` · ${preview.type}${preview.images?.length ? ` (${preview.images.length} photos)` : ""}` : ""}{showGroups && preview.groupName ? ` · ${preview.groupName}` : ""}
                 </div>
               </div>
               <Link href={closeHref} scroll={false} aria-label="Close preview" className="grid h-8 w-8 place-items-center rounded-full hover:bg-surface-2"><X className="h-4 w-4" /></Link>
             </div>
-            {preview.image && (
+            {preview.video ? (
+              <video src={preview.video} poster={preview.image} controls playsInline preload="metadata" className="max-h-[60dvh] w-full bg-black object-contain" />
+            ) : (preview.images?.length ?? 0) > 1 ? (
+              <div className="flex snap-x snap-mandatory gap-1 overflow-x-auto bg-surface-2" aria-label={`${preview.images!.length} photos`}>
+                {preview.images!.map((src, i) => (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img key={i} src={src} alt={`Photo ${i + 1} of ${preview.images!.length}`} referrerPolicy="no-referrer" className="max-h-[60dvh] w-[85%] shrink-0 snap-center object-contain" />
+                ))}
+              </div>
+            ) : preview.image ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={preview.image} alt="" referrerPolicy="no-referrer" className="max-h-96 w-full bg-surface-2 object-contain" />
-            )}
+              <img src={preview.image} alt="" referrerPolicy="no-referrer" className="max-h-[60dvh] w-full bg-surface-2 object-contain" />
+            ) : null}
             {preview.caption && <p className="whitespace-pre-wrap px-4 pt-3 text-sm">{preview.caption}{preview.caption.length >= 280 ? "…" : ""}</p>}
             <dl className="grid grid-cols-3 gap-2 p-4 text-center">
               {[

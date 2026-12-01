@@ -30,14 +30,18 @@ export interface ChannelPost {
   reach?: number;
   /** Picture for previews (Meta's CDN link; refreshed with each sync). */
   image?: string;
+  /** All pictures of an album or carousel (first one is `image`). */
+  images?: string[];
+  /** Playable video link for video posts and reels (Meta's CDN; refreshed with each sync). */
+  video?: string;
   /** e.g. photo, video, reel, carousel */
   type?: string;
 }
 export interface ChannelPosts { id: string; conn: string; platform: string; posts: ChannelPost[]; updatedAt: string }
 
 const FIRST_DAYS = 60;
-/** Bump when the stored data gains fields, so every account refetches once (2 = post images). */
-const STATS_VERSION = 2;
+/** Bump when the stored data gains fields, so every account refetches once (2 = post images, 3 = videos). */
+const STATS_VERSION = 4;
 const EVERY_MS = 6 * 3600_000;
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const quiet = <T,>(p: Promise<T>) => p.catch(() => undefined);
@@ -63,9 +67,9 @@ async function daily(c: Connection, metric: string, sinceDays: number) {
 async function syncFacebook(c: Connection, sinceDays: number) {
   const info = await graph<{ followers_count?: number; fan_count?: number }>(c.externalId, { access_token: c.token, fields: "followers_count,fan_count" });
   const reach = await daily(c, "page_impressions_unique", sinceDays);
-  const posts = await graph<{ data: { id: string; message?: string; created_time: string; permalink_url?: string; full_picture?: string; status_type?: string; likes?: { summary?: { total_count: number } }; comments?: { summary?: { total_count: number } }; shares?: { count: number } }[] }>(
+  const posts = await graph<{ data: { id: string; message?: string; created_time: string; permalink_url?: string; full_picture?: string; status_type?: string; attachments?: { data?: { media_type?: string; media?: { source?: string; image?: { src?: string } }; subattachments?: { data?: { media?: { image?: { src?: string } } }[] } }[] }; likes?: { summary?: { total_count: number } }; comments?: { summary?: { total_count: number } }; shares?: { count: number } }[] }>(
     `${c.externalId}/published_posts`,
-    { access_token: c.token, limit: "50", fields: "id,message,created_time,permalink_url,full_picture,status_type,likes.summary(true).limit(0),comments.summary(true).limit(0),shares" },
+    { access_token: c.token, limit: "50", fields: "id,message,created_time,permalink_url,full_picture,status_type,attachments{media_type,media{source,image{src}},subattachments.limit(20){media{image{src}}}},likes.summary(true).limit(0),comments.summary(true).limit(0),shares" },
   );
   const list: ChannelPost[] = [];
   for (const p of posts.data ?? []) {
@@ -74,7 +78,14 @@ async function syncFacebook(c: Connection, sinceDays: number) {
       id: p.id, caption: (p.message ?? "").slice(0, 280), permalink: p.permalink_url, date: new Date(p.created_time).toISOString(),
       likes: p.likes?.summary?.total_count ?? 0, comments: p.comments?.summary?.total_count ?? 0, shares: p.shares?.count ?? 0,
       reach: ins?.data?.[0]?.values?.[0] ? num(ins.data[0].values[0].value) : undefined,
-      image: p.full_picture, type: p.status_type?.includes("video") ? "video" : p.full_picture ? "photo" : "text",
+      image: p.full_picture,
+      video: p.attachments?.data?.find((x) => x.media?.source)?.media?.source,
+      images: (() => {
+        const subs = (p.attachments?.data ?? []).flatMap((x) => x.subattachments?.data ?? []).map((x) => x.media?.image?.src).filter((x): x is string => !!x);
+        return subs.length > 1 ? subs : undefined;
+      })(),
+      type: p.status_type?.includes("video") || p.attachments?.data?.some((x) => x.media_type === "video") ? "video"
+        : p.attachments?.data?.some((x) => (x.subattachments?.data?.length ?? 0) > 1) ? "album" : p.full_picture ? "photo" : "text",
     });
   }
   return { followers: info.followers_count ?? info.fan_count, reach, posts: list };
@@ -84,9 +95,9 @@ async function syncInstagram(c: Connection, sinceDays: number) {
   const B = baseFor(c);
   const info = await graph<{ followers_count?: number }>(c.externalId, { access_token: c.token, fields: "followers_count,media_count" }, "GET", B);
   const reach = await daily(c, "reach", sinceDays);
-  const media = await graph<{ data: { id: string; caption?: string; timestamp: string; permalink?: string; like_count?: number; comments_count?: number; media_product_type?: string; media_type?: string; media_url?: string; thumbnail_url?: string }[] }>(
+  const media = await graph<{ data: { id: string; caption?: string; timestamp: string; permalink?: string; like_count?: number; comments_count?: number; media_product_type?: string; media_type?: string; media_url?: string; thumbnail_url?: string; children?: { data?: { media_type?: string; media_url?: string; thumbnail_url?: string }[] } }[] }>(
     `${c.externalId}/media`,
-    { access_token: c.token, limit: "50", fields: "id,caption,timestamp,permalink,like_count,comments_count,media_product_type,media_type,media_url,thumbnail_url" },
+    { access_token: c.token, limit: "50", fields: "id,caption,timestamp,permalink,like_count,comments_count,media_product_type,media_type,media_url,thumbnail_url,children{media_type,media_url,thumbnail_url}" },
     "GET", B,
   );
   const list: ChannelPost[] = [];
@@ -97,6 +108,8 @@ async function syncInstagram(c: Connection, sinceDays: number) {
       id: m.id, caption: (m.caption ?? "").slice(0, 280), permalink: m.permalink, date: new Date(m.timestamp).toISOString(),
       likes: m.like_count ?? 0, comments: m.comments_count ?? 0, shares: get("shares") ?? 0, views: get("views"), reach: get("reach"),
       image: m.media_type === "VIDEO" ? m.thumbnail_url : m.media_url,
+      video: m.media_type === "VIDEO" ? m.media_url : undefined,
+      images: m.children?.data?.length ? m.children.data.map((x) => (x.media_type === "VIDEO" ? x.thumbnail_url : x.media_url)).filter((x): x is string => !!x) : undefined,
       type: m.media_product_type === "REELS" ? "reel" : m.media_type === "CAROUSEL_ALBUM" ? "carousel" : m.media_type === "VIDEO" ? "video" : "photo",
     });
   }

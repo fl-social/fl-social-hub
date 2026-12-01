@@ -82,8 +82,11 @@ function Field({ f, value, onChange, id }: { f: SettingField; value: Options[str
 }
 
 export function Composer({
-  post, media, canApprove, canUpload, groups, defaultGroupId, zazaEnabled = false,
+  post, media, canApprove, canUpload, groups, defaultGroupId, zazaEnabled = false, initialDate, initialMode,
 }: {
+  /** New post started from a calendar day (YYYY-MM-DD) and whether it should be scheduled. */
+  initialDate?: string;
+  initialMode?: "draft" | "schedule";
   zazaEnabled?: boolean;
   post?: Post; media: MediaItem[]; canApprove: boolean; canUpload: boolean;
   groups: { id: string; name: string; color: string }[]; defaultGroupId: string;
@@ -107,8 +110,8 @@ export function Composer({
   const [mediaIds, setMediaIds] = useState<string[]>(post?.mediaIds ?? []);
   const [showLibrary, setShowLibrary] = useState(false);
   const [thumbnail, setThumbnail] = useState<Post["thumbnail"]>(post?.thumbnail);
-  const [mode, setMode] = useState<PublishMode>(post?.publishMode ?? (post?.scheduledAt ? "schedule" : "draft"));
-  const [when, setWhen] = useState(toLocalInput(post?.scheduledAt));
+  const [mode, setMode] = useState<PublishMode>(post?.publishMode ?? (post?.scheduledAt ? "schedule" : initialMode ?? "draft"));
+  const [when, setWhen] = useState(post?.scheduledAt ? toLocalInput(post.scheduledAt) : initialDate ? `${initialDate}T09:00` : "");
   const [tz, setTz] = useState(0);
   const [clientError, setClientError] = useState<string>();
   useEffect(() => setTz(new Date().getTimezoneOffset()), []);

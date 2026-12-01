@@ -19,8 +19,10 @@ const VIEWS: { id: View; label: string; icon: typeof List }[] = [
 ];
 
 export function Planner({
-  items: initialItems, campaigns, members, canPlan, canDeleteCampaign, aiEnabled, groups, defaultGroupId, initialCampaign,
+  items: initialItems, campaigns, members, canPlan, canDeleteCampaign, aiEnabled, groups, defaultGroupId, initialCampaign, newOnDate,
 }: {
+  /** Open "new plan item" straight away for this publish date (from the calendar). */
+  newOnDate?: string;
   initialCampaign?: string;
   groups: { id: string; name: string; color: string }[];
   defaultGroupId: string;
@@ -42,7 +44,9 @@ export function Planner({
   const [campaignFilter, setCampaignFilter] = useState<string | "all" | "none">(
     initialCampaign && campaigns.some((c) => c.id === initialCampaign) ? initialCampaign : "all",
   );
-  const [editing, setEditing] = useState<{ item?: PlanItem; defaults?: Partial<PlanItem> } | null>(null);
+  const [editing, setEditing] = useState<{ item?: PlanItem; defaults?: Partial<PlanItem> } | null>(
+    newOnDate && canPlan ? { defaults: { publishDate: newOnDate } } : null,
+  );
   const [editingCampaign, setEditingCampaign] = useState<{ campaign?: Campaign } | null>(null);
 
   const visible = useMemo(() => {
