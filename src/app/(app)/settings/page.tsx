@@ -25,7 +25,10 @@ import { getSetting } from "@/lib/data";
 const AUTO_READY = ["facebook", "instagram"];
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ drive?: string; mailer?: string; telegram?: string; checked?: string }> }) {
-  await requireCan((m) => can.manageSettings(m));
+  const me = await requireCan((m) => can.manageSettings(m));
+  // The database meter is for the app owner only (OWNER_EMAIL, else the first bootstrap admin).
+  const owner = (process.env.OWNER_EMAIL ?? (process.env.ADMIN_EMAILS ?? "").split(",")[0] ?? "").trim().toLowerCase();
+  const isOwner = !!owner && me.email.toLowerCase() === owner;
   const { drive: driveMsg, mailer: mailerMsg, telegram: tgMsg, checked } = await searchParams;
   const [drive, mailer, telegram, groups, conns] = await Promise.all([driveSettings(), mailerSettings(), telegramSettings(), listGroups(), listConnections()]);
   const [usageToday, usageYesterday] = await Promise.all([
@@ -46,8 +49,6 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           {driveMsg === "connected" ? "Google Drive connected." : driveMsg}
         </p>
       )}
-
-      <UsageMeter today={usageToday ?? {}} yesterday={usageYesterday ?? {}} monthly={dataBackend() === "turso"} />
 
       <Link href="/groups" className="group mb-6 flex items-center justify-between gap-4 glass rounded-3xl bg-lavender p-5 text-lavender-ink transition hover:-translate-y-1">
         <span className="flex items-center gap-4">
@@ -235,6 +236,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           })}
         </ul>
       </section>
+      {isOwner && (
+        <div className="mt-10">
+          <UsageMeter today={usageToday ?? {}} yesterday={usageYesterday ?? {}} monthly={dataBackend() === "turso"} />
+        </div>
+      )}
     </>
   );
 }
