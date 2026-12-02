@@ -56,9 +56,14 @@ class CachedStore implements Store {
   private lists = new Map<Collection, { at: number; data: Promise<unknown[]> }>();
   private docs = new Map<string, { at: number; data: Promise<unknown> }>();
   private queries = new Map<string, { at: number; col: Collection; data: Promise<unknown[]> }>();
-  constructor(private inner: Store, private ttlMs = 60_000) {}
+  /**
+   * How long a read is reused, per collection. Each server instance keeps its own copy, so another
+   * instance can show old data for this long after a save. Firestore's small daily allowance needs a
+   * minute; Turso's is large, so edits show almost at once and only synced channel stats are kept longer.
+   */
+  constructor(private inner: Store, private ttlMs: (col: Collection) => number = () => 60_000) {}
 
-  private fresh(at: number) { return Date.now() - at < this.ttlMs; }
+  private fresh(at: number, col: Collection) { return Date.now() - at < this.ttlMs(col); }
   private forget(col: Collection, id: string) {
     this.lists.delete(col);
     this.docs.delete(`${col}/${id}`);
@@ -67,7 +72,7 @@ class CachedStore implements Store {
 
   async list<T>(col: Collection): Promise<T[]> {
     const hit = this.lists.get(col);
-    if (hit && this.fresh(hit.at)) return [...((await hit.data) as T[])];
+    if (hit && this.fresh(hit.at, col)) return [...((await hit.data) as T[])];
     const data = this.inner.list<T>(col);
     data.then((x) => this.count("reads", Math.max(1, x.length)), () => undefined);
     this.lists.set(col, { at: Date.now(), data });
@@ -77,7 +82,7 @@ class CachedStore implements Store {
   async get<T>(col: Collection, id: string): Promise<T | null> {
     const key = `${col}/${id}`;
     const hit = this.docs.get(key);
-    if (hit && this.fresh(hit.at)) return (await hit.data) as T | null;
+    if (hit && this.fresh(hit.at, col)) return (await hit.data) as T | null;
     const data = this.inner.get<T>(col, id);
     this.count("reads", 1);
     this.docs.set(key, { at: Date.now(), data });
@@ -96,7 +101,7 @@ class CachedStore implements Store {
   async query<T>(col: Collection, q: { where?: [string, string]; newest?: { field: string; limit: number } }): Promise<T[]> {
     const key = `${col}?${JSON.stringify(q)}`;
     const hit = this.queries.get(key);
-    if (hit && this.fresh(hit.at)) return [...((await hit.data) as T[])];
+    if (hit && this.fresh(hit.at, col)) return [...((await hit.data) as T[])];
     const data = this.inner.query<T>(col, q);
     data.then((x) => this.count("reads", Math.max(1, x.length)), () => undefined);
     this.queries.set(key, { at: Date.now(), col, data });
@@ -110,7 +115,7 @@ export async function db(): Promise<Store> {
   const backend = process.env.DATA_BACKEND ?? (process.env.K_SERVICE ? "firestore" : "local");
   if (backend === "turso") {
     const { TursoStore } = await import("./turso");
-    store = new CachedStore(new TursoStore());
+    store = new CachedStore(new TursoStore(), (col) => (col === "channels" ? 60_000 : 2_000));
   } else if (backend === "firestore") {
     const { FirestoreStore } = await import("./firestore");
     store = new CachedStore(new FirestoreStore());
