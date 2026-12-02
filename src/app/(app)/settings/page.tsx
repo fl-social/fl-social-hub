@@ -19,7 +19,7 @@ import { youtubeConfigured } from "@/lib/youtube";
 import { pinterestConfigured } from "@/lib/pinterest";
 import { checkConnectionsAction } from "../../connection-actions";
 import { UsageMeter } from "@/components/usage-meter";
-import { dataBackend, usageKey } from "@/lib/db";
+import { dataBackend, usageDayKey, usageKey } from "@/lib/db";
 import { getSetting } from "@/lib/data";
 
 const AUTO_READY = ["facebook", "instagram"];
@@ -31,10 +31,22 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const isOwner = !!owner && me.email.toLowerCase() === owner;
   const { drive: driveMsg, mailer: mailerMsg, telegram: tgMsg, checked } = await searchParams;
   const [drive, mailer, telegram, groups, conns] = await Promise.all([driveSettings(), mailerSettings(), telegramSettings(), listGroups(), listConnections()]);
-  const [usageToday, usageYesterday] = await Promise.all([
-    getSetting<{ reads?: number; writes?: number; deletes?: number }>(usageKey()),
-    getSetting<{ reads?: number; writes?: number; deletes?: number }>(usageKey(new Date(Date.now() - (dataBackend() === "turso" ? 31 : 1) * 86_400_000))),
-  ]);
+  type Usage = { reads?: number; writes?: number; deletes?: number };
+  const turso = dataBackend() === "turso";
+  const dayKey = turso ? usageDayKey : usageKey;
+  // Owner only: today and yesterday (and on Turso the last 7 days and this month too).
+  const [usageToday, usageYesterday, usageMonth, ...usageDays] = isOwner
+    ? await Promise.all([
+        getSetting<Usage>(dayKey()),
+        getSetting<Usage>(dayKey(new Date(Date.now() - 86_400_000))),
+        turso ? getSetting<Usage>(usageKey()) : Promise.resolve(null),
+        ...(turso ? [2, 3, 4, 5, 6].map((n) => getSetting<Usage>(usageDayKey(new Date(Date.now() - n * 86_400_000)))) : []),
+      ])
+    : [null, null, null];
+  const usageWeek = [usageToday, usageYesterday, ...usageDays].reduce<Required<Usage>>(
+    (a, u) => ({ reads: a.reads + (u?.reads ?? 0), writes: a.writes + (u?.writes ?? 0), deletes: a.deletes + (u?.deletes ?? 0) }),
+    { reads: 0, writes: 0, deletes: 0 },
+  );
   const tgOn = telegramConfigured();
   const metaOn = metaConfigured();
   const connections = conns.map(strip);
@@ -238,7 +250,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       </section>
       {isOwner && (
         <div className="mt-10">
-          <UsageMeter today={usageToday ?? {}} yesterday={usageYesterday ?? {}} monthly={dataBackend() === "turso"} />
+          <UsageMeter today={usageToday ?? {}} yesterday={usageYesterday ?? {}} turso={turso ? { week: usageWeek, month: usageMonth ?? {} } : undefined} />
         </div>
       )}
     </>

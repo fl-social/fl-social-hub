@@ -28,6 +28,8 @@ export const dataBackend = () => process.env.DATA_BACKEND ?? (process.env.K_SERV
 export const quotaDay = (d = new Date()) => d.toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
 /** Usage record key: per day on Firestore (daily allowance), per month on Turso (monthly allowance). */
 export const usageKey = (d = new Date()) => (dataBackend() === "turso" ? `usage-${d.toISOString().slice(0, 7)}` : `usage-${quotaDay(d)}`);
+/** On Turso, a per-day record too, so the meter can show today against a daily share of the monthly allowance. */
+export const usageDayKey = (d = new Date()) => `usage-day-${d.toISOString().slice(0, 10)}`;
 
 class CachedStore implements Store {
   private counts = { reads: 0, writes: 0, deletes: 0 };
@@ -43,8 +45,13 @@ class CachedStore implements Store {
     if (Date.now() - this.lastFlush < minGapMs) return;
     this.counts = { reads: 0, writes: 0, deletes: 0 };
     this.lastFlush = Date.now();
-    // The flush itself is one write.
-    await this.inner.increment("settings", usageKey(), { reads: c.reads, writes: c.writes + 1, deletes: c.deletes }).catch(() => undefined);
+    // The flush itself is one write (two on Turso, which also keeps a per-day record).
+    const turso = dataBackend() === "turso";
+    const add = { reads: c.reads, writes: c.writes + (turso ? 2 : 1), deletes: c.deletes };
+    await Promise.all([
+      this.inner.increment("settings", usageKey(), add),
+      ...(turso ? [this.inner.increment("settings", usageDayKey(), add)] : []),
+    ]).catch(() => undefined);
   }
   private lists = new Map<Collection, { at: number; data: Promise<unknown[]> }>();
   private docs = new Map<string, { at: number; data: Promise<unknown> }>();
