@@ -6,6 +6,7 @@ import { TYPICAL_BEST_TIMES } from "@/lib/platform-settings";
 import { platformById } from "@/lib/platforms";
 import { PlatformIcon } from "./ui";
 import { Doodle } from "./doodles";
+import { hourLabel } from "@/lib/clock";
 
 /** A past post's time and how well it did (likes + comments + shares). */
 export type HistoryPoint = { at: string; score: number };
@@ -15,7 +16,6 @@ const MIN_POSTS = 8; // fewer than this and the platform's typical pattern is us
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const toLocalInput = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-const hourLabel = (h: number) => `${pad(h)}:00`;
 
 function nextAt(day: number, hour: number) {
   const d = new Date();

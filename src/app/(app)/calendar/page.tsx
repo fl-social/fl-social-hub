@@ -18,6 +18,7 @@ import { listConnections } from "@/lib/connections";
 import { listChannelData, type ChannelPost } from "@/lib/channel-sync";
 import { platformById } from "@/lib/platforms";
 import { ExternalLink, Eye, Heart, MessageCircle, Repeat2, Users, X } from "lucide-react";
+import { clock, dateClock } from "@/lib/clock";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -190,7 +191,7 @@ export default async function CalendarPage({
     <Link
       href={`/calendar?m=${ym(first)}&event=${ev.id}`}
       scroll={false}
-      title={`Event: ${ev.title}${ev.time ? ` at ${ev.time}` : ""}${ev.location ? ` · ${ev.location}` : ""}`}
+      title={`Event: ${ev.title}${ev.time ? ` at ${clock(ev.time)}` : ""}${ev.location ? ` · ${ev.location}` : ""}`}
       className="flex items-center gap-1 truncate rounded-xl px-2 py-1.5 text-xs font-bold transition hover:-translate-y-0.5"
       style={{ background: ev.color, color: readableOn(ev.color) }}
     >
@@ -212,7 +213,7 @@ export default async function CalendarPage({
       >
         <div className="truncate font-semibold">
           {showGroups && e.groupColor && <span title={e.groupName} className="mr-1 inline-block h-2 w-2 rounded-full align-middle ring-1 ring-surface" style={{ background: e.groupColor }} />}
-          <Doodle name={k.icon} size={13} tone="none" className="-mt-0.5 mr-0.5" /> {e.time && <span className="opacity-80">{e.time}</span>} {e.title}
+          <Doodle name={k.icon} size={13} tone="none" className="-mt-0.5 mr-0.5" /> {e.time && <span className="opacity-80">{clock(e.time)}</span>} {e.title}
         </div>
         {e.platforms.length > 0 && (
           <div className="mt-0.5 flex gap-1 opacity-90">{e.platforms.slice(0, 6).map((p) => <PlatformIcon key={p} id={p} size={10} mono={e.kind === "scheduled"} />)}</div>
@@ -417,7 +418,7 @@ export default async function CalendarPage({
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-bold">{preview.account}</div>
                 <div className="text-xs text-muted">
-                  {new Date(preview.date).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                  {dateClock(preview.date)}
                   {preview.type ? ` · ${preview.type}${preview.images?.length ? ` (${preview.images.length} photos)` : ""}` : ""}{showGroups && preview.groupName ? ` · ${preview.groupName}` : ""}
                 </div>
               </div>

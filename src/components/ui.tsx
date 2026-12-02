@@ -2,6 +2,7 @@ import Link from "next/link";
 import { anyPlatformById, platformById } from "@/lib/platforms";
 import { Doodle, type DoodleName } from "./doodles";
 import type { PostStatus } from "@/lib/types";
+import { dateClock } from "@/lib/clock";
 
 /* ---------- decorations ---------- */
 
@@ -118,7 +119,7 @@ export function Empty({ title, children, doodle = "sprout" }: { title?: string; 
 
 export const fmtDate = (iso?: string) =>
   iso
-    ? new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+    ? dateClock(iso)
     : "Not scheduled";
 
 export const fmtSize = (n: number) =>

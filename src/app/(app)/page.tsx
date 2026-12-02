@@ -14,6 +14,7 @@ import { listInbox } from "@/lib/inbox";
 import { WeekSummary, platformWeek } from "@/components/week-summary";
 import { HighlightCard } from "@/components/highlight-card";
 import { buildHighlights } from "@/lib/highlights";
+import { clock } from "@/lib/clock";
 
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ denied?: string }> }) {
   const me = await requireMember();
@@ -117,7 +118,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
               <span className="block truncate font-display text-2xl font-extrabold">{nextEvent.title}</span>
               <span className="block truncate text-sm text-muted">
                 {new Date(nextEvent.date + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}
-                {nextEvent.time ? ` · ${nextEvent.time}` : ""}{nextEvent.location ? ` · ${nextEvent.location}` : ""}
+                {nextEvent.time ? ` · ${clock(nextEvent.time)}` : ""}{nextEvent.location ? ` · ${nextEvent.location}` : ""}
               </span>
             </span>
             <span className="pill bg-surface py-1.5 text-ink transition group-hover:bg-accent group-hover:text-accent-ink">

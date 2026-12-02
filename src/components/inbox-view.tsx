@@ -8,6 +8,7 @@ import { INBOX_CATEGORIES, SENTIMENTS, type InboxCategory, type InboxMessage, ty
 import { assignMessageAction, replyInboxAction, syncInboxAction, loadSampleInboxAction, relabelAction, setAutoGroupAction, setReadAction, sortNowAction, toggleFlagAction } from "@/app/inbox-actions";
 import { Flower, PlatformIcon, Sparkle } from "./ui";
 import { Doodle } from "./doodles";
+import { clock, dateClock } from "@/lib/clock";
 
 type Status = "all" | "unread" | "read" | "flagged" | "mine" | "unassigned";
 type Kind = "all" | "comment" | "message";
@@ -214,7 +215,7 @@ export function InboxView({
 
         {hasConnections && (
           <div className="flex items-center justify-between gap-2 px-1 text-xs text-muted">
-            <span>{lastChecked ? `Checked ${new Date(lastChecked).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "Not checked yet"}</span>
+            <span>{lastChecked ? `Checked ${clock(new Date(lastChecked))}` : "Not checked yet"}</span>
             <button type="button" onClick={checkNow} disabled={pending} className="pill border border-line bg-surface py-1 font-semibold text-ink transition hover:-translate-y-0.5 disabled:opacity-50">
               <RefreshCw className={`h-3.5 w-3.5 ${pending ? "animate-spin" : ""}`} /> Check now
             </button>
@@ -387,7 +388,7 @@ function ReplyBox({ m, canReply, nameOf }: { m: InboxMessage; canReply: boolean;
       {(m.replies ?? []).map((r, i) => (
         <div key={i} className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-accent px-3 py-2 text-sm text-accent-ink">
           <div className="whitespace-pre-wrap">{r.text}</div>
-          <div className="mt-0.5 text-[11px] opacity-75">{nameOf(r.by)} · {new Date(r.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</div>
+          <div className="mt-0.5 text-[11px] opacity-75">{nameOf(r.by)} · {dateClock(r.at, { day: "numeric", month: "short" })}</div>
         </div>
       ))}
       {canReply ? (

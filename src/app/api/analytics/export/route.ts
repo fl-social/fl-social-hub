@@ -3,6 +3,7 @@ import ExcelJS from "exceljs";
 import { currentMember } from "@/lib/session";
 import { analyticsFor } from "@/lib/analytics";
 import { platformById } from "@/lib/platforms";
+import { dateClock } from "@/lib/clock";
 
 export const maxDuration = 30;
 
@@ -36,7 +37,7 @@ export async function GET(req: NextRequest) {
   const cmp = a.compare;
   const platformName = a.range.platform ? platformById(a.range.platform)?.name : "All platforms";
   const base = `fl-social-hub-analytics_${a.range.fromIso}_to_${a.range.toIso}${a.range.platform ? `_${a.range.platform}` : ""}`;
-  const fmtDate = (isoStr: string) => new Date(isoStr).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+  const fmtDate = (isoStr: string) => dateClock(isoStr, { day: "numeric", month: "short", year: "numeric" });
 
   if (format === "csv") {
     const header = ["Date", "Title", "Status", "Platforms", "Created by", "Approved by"];

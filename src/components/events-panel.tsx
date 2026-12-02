@@ -8,6 +8,7 @@ import type { ChurchEvent } from "@/lib/types";
 import { createCampaignFromEventAction, deleteEventAction, saveEventAction } from "@/app/event-actions";
 import { Doodle } from "./doodles";
 import { PRESET_COLORS, fmtDay, toKey } from "./planner/shared";
+import { clock } from "@/lib/clock";
 
 type G = { id: string; name: string; color: string };
 
@@ -55,7 +56,7 @@ export function EventsPanel({ events, canPlan, groups, defaultGroupId }: { event
             <button key={e.id} onClick={() => setEditing(e)} className="group relative min-w-56 shrink-0 overflow-hidden rounded-3xl p-4 text-left transition hover:-translate-y-1" style={{ background: `${e.color}26`, border: `2px solid ${e.color}` }}>
               <div className="text-xs font-bold uppercase tracking-wide" style={{ color: e.color }}>{countdown(e.date)}</div>
               <div className="mt-1 font-display text-lg leading-tight font-bold">{e.title}</div>
-              <div className="mt-1 text-xs text-muted">{fmtDay(e.date)}{e.endDate ? ` – ${fmtDay(e.endDate)}` : ""}{e.time ? ` · ${e.time}` : ""}</div>
+              <div className="mt-1 text-xs text-muted">{fmtDay(e.date)}{e.endDate ? ` – ${fmtDay(e.endDate)}` : ""}{e.time ? ` · ${clock(e.time)}` : ""}</div>
               {e.campaignId && <span className="pill mt-2 bg-surface py-0.5 text-xs">Has a campaign</span>}
             </button>
           ))}

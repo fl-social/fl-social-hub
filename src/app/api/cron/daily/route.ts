@@ -6,6 +6,7 @@ import { publishDue } from "@/lib/publisher";
 import { refreshInstagramTokens } from "@/lib/instagram-login";
 import { syncInbox } from "@/lib/inbox-sync";
 import { syncChannels } from "@/lib/channel-sync";
+import { clock } from "@/lib/clock";
 
 export const maxDuration = 60;
 
@@ -58,7 +59,7 @@ export async function GET(req: NextRequest) {
     const audience = members.filter((m) => !m.groups?.length || (gid && m.groups.includes(gid)));
     await notify("event_soon", audience, {
       title: `In 3 days: ${e.title}`,
-      body: `${pretty(e.date)}${e.time ? ` at ${e.time}` : ""}${e.location ? `, ${e.location}` : ""}.${e.campaignId ? "" : "\nThere's no campaign for it yet. You can create one from the event."}`,
+      body: `${pretty(e.date)}${e.time ? ` at ${clock(e.time)}` : ""}${e.location ? `, ${e.location}` : ""}.${e.campaignId ? "" : "\nThere's no campaign for it yet. You can create one from the event."}`,
       link: `/calendar?m=${e.date.slice(0, 7)}&event=${e.id}`,
     });
     ev++;
