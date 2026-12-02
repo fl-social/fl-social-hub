@@ -40,7 +40,7 @@ export function UsageMeter({ today, yesterday, monthly }: { today: Usage; yester
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-xs text-muted">Counted by FL Social Hub itself and saved about once a minute, so it can trail slightly behind Google&apos;s own figure.</p>
+      <p className="mt-3 text-xs text-muted">Counted by FL Social Hub itself and saved about once a minute, so it can trail slightly behind the database provider&apos;s own figure.</p>
     </section>
   );
 }
