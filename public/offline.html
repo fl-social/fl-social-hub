@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f7f5fb">
+<title>You're offline · FL Social Hub</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f7f5fb; --ink:#1e1b2e; --muted:#6b6880; --card:#ffffff; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111112; --ink:#f2f2f3; --muted:#a1a1a8; --card:#1c1c1e; } }
+  body { margin:0; min-height:100dvh; display:grid; place-items:center; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui, -apple-system, sans-serif; padding:16px; box-sizing:border-box; }
+  .card { background:var(--card); border-radius:28px; padding:32px 24px; max-width:360px; text-align:center; box-shadow:0 10px 30px rgba(0,0,0,.08); }
+  img { width:72px; height:72px; border-radius:18px; }
+  h1 { font-size:22px; margin:16px 0 4px; }
+  p { color:var(--muted); margin:0 0 20px; }
+  button { font:inherit; font-weight:700; border:0; border-radius:999px; padding:12px 22px; background:#ddf24c; color:#1e1b2e; cursor:pointer; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <img src="/icons/icon-192.png" alt="">
+    <h1>You're offline</h1>
+    <p>FL Social Hub needs the internet to load your posts, calendar and inbox. Check your connection and try again.</p>
+    <button onclick="location.reload()">Try again</button>
+  </div>
+</body>
+</html>

@@ -14,5 +14,5 @@ export function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!login|api/auth|api/cron|api/telegram/webhook|api/meta/webhook|api/publish|api/m/|data-deletion|_next|favicon.ico|icon.png|apple-icon.png|logo).*)"],
+  matcher: ["/((?!login|api/auth|api/cron|api/telegram/webhook|api/meta/webhook|api/publish|api/m/|data-deletion|_next|favicon.ico|icon.png|apple-icon.png|logo|manifest.webmanifest|sw.js|offline.html|icons/).*)"],
 };
