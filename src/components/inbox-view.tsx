@@ -8,6 +8,7 @@ import { INBOX_CATEGORIES, SENTIMENTS, type InboxCategory, type InboxMessage, ty
 import { assignMessageAction, replyInboxAction, syncInboxAction, loadSampleInboxAction, relabelAction, setAutoGroupAction, setReadAction, sortNowAction, toggleFlagAction } from "@/app/inbox-actions";
 import { Flower, PlatformIcon, Sparkle } from "./ui";
 import { Doodle } from "./doodles";
+import { useAssistantName } from "./assistant-name";
 
 type Status = "all" | "unread" | "read" | "flagged" | "mine" | "unassigned";
 type Kind = "all" | "comment" | "message";
@@ -70,6 +71,7 @@ export function InboxView({
   lastChecked?: string;
   hasConnections: boolean;
 }) {
+  const aiName = useAssistantName();
   const router = useRouter();
   const [pending, start] = useTransition();
   const [status, setStatus] = useState<Status>("all");
@@ -109,13 +111,13 @@ export function InboxView({
     start(async () => {
       const r = await setAutoGroupAction(!autoGroup);
       if (r.error) setNote({ ok: false, text: r.error });
-      else { setNote(!autoGroup ? { ok: true, text: `Automatic grouping is on${r.sorted ? `; Zaza sorted ${r.sorted} message${r.sorted === 1 ? "" : "s"}` : ""}.` } : { ok: true, text: "Automatic grouping is off." }); if (!autoGroup) setGroupBy("type"); }
+      else { setNote(!autoGroup ? { ok: true, text: `Automatic grouping is on${r.sorted ? `; ${aiName} sorted ${r.sorted} message${r.sorted === 1 ? "" : "s"}` : ""}.` } : { ok: true, text: "Automatic grouping is off." }); if (!autoGroup) setGroupBy("type"); }
       router.refresh();
     });
   const sortNow = () =>
     start(async () => {
       const r = await sortNowAction();
-      setNote(r.error ? { ok: false, text: r.error } : { ok: true, text: `Zaza sorted ${r.sorted} message${r.sorted === 1 ? "" : "s"}.` });
+      setNote(r.error ? { ok: false, text: r.error } : { ok: true, text: `${aiName} sorted ${r.sorted} message${r.sorted === 1 ? "" : "s"}.` });
       router.refresh();
     });
 
@@ -269,10 +271,10 @@ export function InboxView({
             <Sparkles className="mt-0.5 h-5 w-5 shrink-0" />
             <div className="min-w-0 flex-1">
               <div className="text-sm font-bold">Automatic grouping</div>
-              <p className="text-xs opacity-85">Zaza sorts new messages by type of request and mood, so prayer requests and upset people are never missed.</p>
+              <p className="text-xs opacity-85">{aiName} sorts new messages by type of request and mood, so prayer requests and upset people are never missed.</p>
             </div>
             <button type="button" role="switch" aria-checked={autoGroup} aria-label="Automatic grouping" disabled={!canToggleAuto || pending || !aiEnabled} onClick={toggleAuto}
-              title={!aiEnabled ? "Needs Zaza's AI key" : !canToggleAuto ? "Publishers and admins can change this" : undefined}
+              title={!aiEnabled ? `Needs ${aiName}'s AI key` : !canToggleAuto ? "Publishers and admins can change this" : undefined}
               className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:opacity-50 ${autoGroup ? "bg-accent" : "bg-surface"}`}>
               <span className={`absolute top-1 h-4 w-4 rounded-full shadow transition-all ${autoGroup ? "left-6 bg-accent-ink" : "left-1 bg-muted"}`} />
             </button>

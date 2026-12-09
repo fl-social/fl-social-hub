@@ -1,11 +1,11 @@
 /**
- * Zaza, FL Social Hub's assistant: a friendly robot girl drawn in the app's ink-doodle style.
+ * The AI assistant's avatar: a friendly robot girl drawn in the app's ink-doodle style.
  * Uses fixed colours so she looks the same in light and dark mode.
  */
 export function ZazaAvatar({ size = 48, animated = true, className = "" }: { size?: number; animated?: boolean; className?: string }) {
   const ink = "#1e1b2e";
   return (
-    <svg viewBox="0 0 64 64" width={size} height={size} className={`shrink-0 overflow-visible ${className}`} role="img" aria-label="Zaza">
+    <svg viewBox="0 0 64 64" width={size} height={size} className={`shrink-0 overflow-visible ${className}`} aria-hidden="true">
       {/* antenna with a bobbing heart */}
       <g className={animated ? "zaza-bob" : undefined}>
         <path d="M32 13.5c-.3-2.4.2-4.6 1-6.6" fill="none" stroke={ink} strokeWidth="2.2" strokeLinecap="round" />

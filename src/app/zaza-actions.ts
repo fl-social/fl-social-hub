@@ -12,6 +12,7 @@ import { displayName, fullName } from "@/lib/member-name";
 import { PLAN_PLATFORMS, PLATFORMS } from "@/lib/platforms";
 import type { Post } from "@/lib/types";
 import { savePlanItemAction } from "./planner-actions";
+import { assistantName } from "@/lib/assistant";
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("").transform(() => undefined));
 
@@ -95,11 +96,11 @@ export async function applyZazaProposalAction(input: ZazaProposal): Promise<{ er
   if (status === "pending_approval") {
     await notify("approval_needed", await approversFor(post.groupId), {
       title: `Needs approval: ${post.title}`,
-      body: `${displayName(me)} sent a post for approval (drafted with Zaza), to go out ${new Date(post.scheduledAt!).toUTCString().slice(0, 22)} (UTC).`,
+      body: `${displayName(me)} sent a post for approval (drafted with ${await assistantName()}), to go out ${new Date(post.scheduledAt!).toUTCString().slice(0, 22)} (UTC).`,
       link: `/posts/${post.id}`,
     }, me.id);
   }
-  await logActivity(me.id, scheduling ? (status === "approved" ? "scheduled" : "sent for approval") : "drafted", post.title, "with Zaza");
+  await logActivity(me.id, scheduling ? (status === "approved" ? "scheduled" : "sent for approval") : "drafted", post.title, `with ${await assistantName()}`);
   revalidatePath("/", "layout");
   return {
     href: `/posts/${post.id}`,

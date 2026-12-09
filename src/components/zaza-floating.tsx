@@ -6,9 +6,11 @@ import { usePathname } from "next/navigation";
 import { Maximize2, X } from "lucide-react";
 import { ZazaAvatar } from "./zaza-avatar";
 import { ZazaChat } from "./zaza-chat";
+import { useAssistantName } from "./assistant-name";
 
-/** Floating Zaza button on every page (except her own tab); opens a chat panel. */
+/** Floating assistant button on every page (except its own tab); opens a chat panel. */
 export function ZazaFloating({ enabled }: { enabled: boolean }) {
+  const aiName = useAssistantName();
   const [open, setOpen] = useState(false);
   const path = usePathname();
   useEffect(() => setOpen(false), [path]);
@@ -22,11 +24,11 @@ export function ZazaFloating({ enabled }: { enabled: boolean }) {
   return (
     <>
       {open && (
-        <div role="dialog" aria-label="Chat with Zaza" className="fixed inset-x-3 bottom-44 z-50 flex h-[min(36rem,calc(100dvh-13rem))] flex-col overflow-hidden rounded-[2rem] border border-line bg-surface shadow-2xl animate-pop sm:inset-x-auto sm:right-6 sm:w-[25rem] md:bottom-24 md:h-[min(36rem,calc(100dvh-8rem))]">
+        <div role="dialog" aria-label={`Chat with ${aiName}`} className="fixed inset-x-3 bottom-44 z-50 flex h-[min(36rem,calc(100dvh-13rem))] flex-col overflow-hidden rounded-[2rem] border border-line bg-surface shadow-2xl animate-pop sm:inset-x-auto sm:right-6 sm:w-[25rem] md:bottom-24 md:h-[min(36rem,calc(100dvh-8rem))]">
           <div className="flex items-center gap-3 border-b border-line bg-lavender px-4 py-3 text-lavender-ink">
             <ZazaAvatar size={36} />
             <div className="flex-1">
-              <div className="font-display font-bold">Zaza</div>
+              <div className="font-display font-bold">{aiName}</div>
               <div className="text-xs opacity-80">Your FL Social Hub assistant</div>
             </div>
             <Link href="/zaza" aria-label="Open full screen" title="Open full screen" className="grid h-8 w-8 place-items-center rounded-full hover:bg-surface/60"><Maximize2 className="h-4 w-4" /></Link>
@@ -37,12 +39,12 @@ export function ZazaFloating({ enabled }: { enabled: boolean }) {
       )}
       <button
         onClick={() => setOpen((o) => !o)}
-        aria-label={open ? "Close Zaza" : "Ask Zaza"}
-        title="Ask Zaza"
+        aria-label={open ? `Close ${aiName}` : `Ask ${aiName}`}
+        title={`Ask ${aiName}`}
         className="group fixed right-5 bottom-24 z-40 grid h-16 w-16 place-items-center rounded-full border-2 border-line bg-surface shadow-soft transition hover:-translate-y-1 hover:rotate-[-6deg] active:scale-90 md:bottom-6"
       >
         <ZazaAvatar size={46} />
-        {!open && <span className="pointer-events-none absolute -top-9 right-0 hidden whitespace-nowrap rounded-full bg-ink px-3 py-1 text-xs font-semibold text-bg opacity-0 transition group-hover:opacity-100 md:block">Ask Zaza</span>}
+        {!open && <span className="pointer-events-none absolute -top-9 right-0 hidden whitespace-nowrap rounded-full bg-ink px-3 py-1 text-xs font-semibold text-bg opacity-0 transition group-hover:opacity-100 md:block">Ask {aiName}</span>}
       </button>
     </>
   );

@@ -13,7 +13,7 @@ FL Social Hub was built by the media team at First Love Church and runs their ch
 - **Shared inbox.** Facebook, Instagram, YouTube and Telegram comments and messages arrive in one inbox. Meta webhooks deliver them as they happen.
 - **Analytics.** Reports, a weekly summary, highlights and suggested best times to post, with Excel export.
 - **Media library.** Uploads with thumbnails, plus a Google Drive connection for pulling in large video files.
-- **Zaza, the team assistant.** An optional AI assistant powered by Google Gemini. It answers questions about the team's work from a snapshot that respects each member's permissions. It can read images, PDFs, Word documents and voice notes, and it can propose posts and plan items.
+- **AI team assistant.** An optional assistant powered by Google Gemini, named whatever your team likes (an admin sets the name in Settings; ours is called Zaza). It answers questions about the team's work from a snapshot that respects each member's permissions. It can read images, PDFs, Word documents and voice notes, and it can propose posts and plan items.
 - **Notifications.** In-app notifications, email, and a Telegram bot, plus a daily digest.
 
 ## Tech stack
@@ -44,7 +44,7 @@ Set these as environment variables. Every platform is optional: leave its keys o
 | TikTok | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `TIKTOK_SCOPES` |
 | Pinterest | `PINTEREST_APP_ID`, `PINTEREST_APP_SECRET` |
 | Telegram | `TELEGRAM_BOT_TOKEN` |
-| Zaza (AI) | `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_LIGHT_MODEL` |
+| AI assistant | `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_LIGHT_MODEL`, `ASSISTANT_NAME` (default name until an admin sets one in Settings) |
 | Vercel to Google Cloud (optional) | `GCP_PROJECT_NUMBER`, `GCP_SERVICE_ACCOUNT_EMAIL`, `GCP_WORKLOAD_IDENTITY_POOL_ID`, `GCP_WORKLOAD_IDENTITY_PROVIDER_ID` |
 
 YouTube publishing uses the same Google OAuth client as sign-in.
