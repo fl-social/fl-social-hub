@@ -60,7 +60,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         "Decisions: things that were agreed or settled. Actions: concrete tasks, with the person responsible and any deadline exactly as stated (leave owner or due empty if not said). " +
         "Prayer: prayer points or requests raised, if any. Next meeting: date/time if one was set, else empty. " +
         "When lines are labelled with speakers, use their names in the minutes where they're known (e.g. who proposed or agreed to something). " +
-        `speakerNames: for the unnamed speaker labels listed, give a person's name only when the transcript makes it clear (they introduce themselves, are greeted or addressed by name just before they reply, or are called on to speak); otherwise leave that speaker out. Never guess. ` +
+        `speakerNames: for the unnamed speaker labels listed, give a person's name whenever the transcript makes it clear: a speaker who says "my name is X", "this is X" or "I'm X" is X; someone addressed by name ("Grace, how is…") and the next different speaker who answers is that person; someone called on to speak ("over to you, Kofi") who then speaks. Include every speaker you can name this way; leave out only those the transcript doesn't name. Never guess. ` +
         "Be faithful to the transcript: never invent facts, names, numbers or decisions. The transcript is machine-made, so fix obvious mishearings only when the meaning is certain. Leave out small talk.",
       prompt:
         `Meeting: ${m.title}\nDate: ${new Date(m.date).toDateString()}\nLength: ${hms(m.duration)}` +
