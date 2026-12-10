@@ -115,7 +115,9 @@ export async function db(): Promise<Store> {
   const backend = process.env.DATA_BACKEND ?? (process.env.K_SERVICE ? "firestore" : "local");
   if (backend === "turso") {
     const { TursoStore } = await import("./turso");
-    store = new CachedStore(new TursoStore(), (col) => (col === "channels" ? 60_000 : 2_000));
+    // Meetings are always read fresh: a recording's transcript is rewritten by one request (speakers)
+    // and read straight after by another (minutes), possibly on another server instance.
+    store = new CachedStore(new TursoStore(), (col) => (col === "channels" ? 60_000 : col === "meetings" ? 0 : 2_000));
   } else if (backend === "firestore") {
     const { FirestoreStore } = await import("./firestore");
     store = new CachedStore(new FirestoreStore());

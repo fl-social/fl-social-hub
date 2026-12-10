@@ -58,17 +58,28 @@ export async function gladiaStart(audio: Blob, name: string): Promise<string> {
 type Word = { word: string; start: number; end: number };
 type Utterance = { start: number; end: number; text: string; speaker?: number; words?: Word[] };
 
-/** Gladia's utterances → lines of one speaker each, at most ~40 words. */
+/**
+ * Gladia's utterances (often a few words each) → lines of one speaker each: neighbouring pieces by the
+ * same speaker are joined up to a sentence end or ~40 words; very long pieces are split by their words.
+ */
 function toLines(utterances: Utterance[], maxWords = 40): MeetingLine[] {
-  const out: MeetingLine[] = [];
+  const pieces: MeetingLine[] = [];
   for (const u of utterances) {
     const speaker = `s${u.speaker ?? 0}`;
     const words = u.words ?? [];
-    if (words.length <= maxWords) { if (u.text.trim()) out.push({ start: u.start, end: u.end, text: u.text.trim(), speaker }); continue; }
+    if (words.length <= maxWords) { if (u.text.trim()) pieces.push({ start: u.start, end: u.end, text: u.text.trim(), speaker }); continue; }
     for (let i = 0; i < words.length; i += maxWords) {
       const part = words.slice(i, i + maxWords);
-      out.push({ start: part[0].start, end: part[part.length - 1].end, text: part.map((w) => w.word).join("").replace(/\s+/g, " ").trim(), speaker });
+      pieces.push({ start: part[0].start, end: part[part.length - 1].end, text: part.map((w) => w.word).join("").replace(/\s+/g, " ").trim(), speaker });
     }
+  }
+  const count = (t: string) => t.split(/\s+/).length;
+  const out: MeetingLine[] = [];
+  for (const p of pieces) {
+    const last = out[out.length - 1];
+    const join = last && last.speaker === p.speaker && p.start - last.end < 1.5
+      && count(last.text) + count(p.text) <= maxWords && !(count(last.text) >= 8 && /[.?!]$/.test(last.text));
+    if (join) { last.text = `${last.text} ${p.text}`; last.end = p.end; } else out.push({ ...p });
   }
   return out;
 }
