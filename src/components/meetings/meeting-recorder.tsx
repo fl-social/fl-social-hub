@@ -2,16 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { FileAudio, Loader2, Mic, MonitorUp, Pause, Play, Square, Upload } from "lucide-react";
+import { ExternalLink, FileAudio, Link2, Loader2, Mic, MonitorUp, Pause, Play, Square, Upload } from "lucide-react";
 import { canRecord, canShareTab, filePieces, MeetingRecorder, transcribePiece, type Piece } from "@/lib/meetings/recorder";
 import { hms, type MeetingLine } from "@/lib/meetings/types";
+import { openCallWindow, parseCallLink } from "@/lib/meetings/links";
 
 type Mode = "room" | "online" | "upload";
 type Phase = "setup" | "recording" | "finishing" | "done" | "error";
 
 const MODES: { id: Mode; icon: typeof Mic; title: string; text: string }[] = [
   { id: "room", icon: Mic, title: "In the room", text: "Records through this device's microphone. Put it in the middle of the table." },
-  { id: "online", icon: MonitorUp, title: "Google Meet or Zoom call", text: "Open the call in Chrome in another tab. You'll pick that tab and Tables records everyone, plus your microphone." },
+  { id: "online", icon: MonitorUp, title: "Google Meet or Zoom call", text: "Paste the call link and Tables opens it beside this tab, then records everyone, plus your microphone." },
   { id: "upload", icon: Upload, title: "Upload a recording", text: "An audio or video file of a meeting that's already happened." },
 ];
 
@@ -36,6 +37,8 @@ export function MeetingRecorderPanel({ aiEnabled }: { aiEnabled: boolean }) {
   const [supports, setSupports] = useState({ record: true, share: true });
   const [file, setFile] = useState<File | null>(null);
   const [recording, setRecording] = useState<string | null>(null);
+  const [link, setLink] = useState("");
+  const [joined, setJoined] = useState<string | null>(null);
 
   const id = useRef<string | null>(null);
   const rec = useRef<MeetingRecorder | null>(null);
@@ -149,6 +152,15 @@ export function MeetingRecorderPanel({ aiEnabled }: { aiEnabled: boolean }) {
     router.push(`/meetings/${meetingId}`);
   }
 
+  const call = parseCallLink(link);
+
+  function joinCall() {
+    if (!call) return;
+    const w = openCallWindow(call.url);
+    if (!w) window.open(call.url, "_blank"); // popup blocked: a normal tab works too
+    setJoined(call.url);
+  }
+
   function togglePause() {
     const r = rec.current;
     if (!r) return;
@@ -179,12 +191,30 @@ export function MeetingRecorderPanel({ aiEnabled }: { aiEnabled: boolean }) {
           })}
         </div>
         {mode === "online" && (
-          <ol className="card list-decimal space-y-1 p-4 pl-8 text-sm">
-            <li>Join the call in Chrome (Meet at meet.google.com, Zoom at app.zoom.us or with &quot;Join from your browser&quot;).</li>
-            <li>Come back here and press <b>Start recording</b>.</li>
-            <li>Choose the <b>Chrome tab</b> with the call, switch on <b>Also share tab audio</b>, then press Share.</li>
-            <li>Use headphones if you can, so your voice isn&apos;t recorded twice.</li>
-          </ol>
+          <div className="card space-y-3 p-4">
+            <label className="block">
+              <span className="text-sm font-semibold">Meet or Zoom link</span>
+              <div className="mt-1 flex gap-2">
+                <div className="relative min-w-0 flex-1">
+                  <Link2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+                  <input className="input pl-9" value={link} placeholder="https://meet.google.com/abc-defg-hij or a zoom.us/j/… link" inputMode="url"
+                    onChange={(e) => { setLink(e.target.value); setJoined(null); }} />
+                </div>
+                <button type="button" className={joined ? "btn-ghost" : "btn-lime"} disabled={!call} onClick={joinCall}>
+                  <ExternalLink className="h-4 w-4" /> {joined ? "Open again" : "Join the call"}
+                </button>
+              </div>
+              {link.trim() && !call && <span className="mt-1 block text-xs text-accent">That doesn&apos;t look like a Google Meet, Zoom or Teams link.</span>}
+              {call && !joined && <span className="mt-1 block text-xs text-muted">{call.service} opens in a window beside this one{call.service === "Zoom" ? ", in the browser rather than the Zoom app" : ""}.</span>}
+            </label>
+            <ol className="list-decimal space-y-1 pl-5 text-sm">
+              <li className={joined ? "text-muted line-through" : ""}>Press <b>Join the call</b> and join it in the window that opens{call?.service === "Google Meet" ? " (wait to be let in if asked)" : ""}.</li>
+              <li>Come back to this window and press <b>Start recording</b>.</li>
+              <li>Choose the <b>Chrome tab</b> with the call, keep <b>Also share tab audio</b> on, then press Share.</li>
+              <li>Use headphones if you can, so your voice isn&apos;t recorded twice. When the meeting ends, press <b>Finish</b> here.</li>
+            </ol>
+            <p className="text-xs text-muted">No link? Join the call in another Chrome tab yourself, then press Start recording.</p>
+          </div>
         )}
         {mode === "upload" && (
           <label className="card flex cursor-pointer items-center gap-3 p-4">
@@ -196,7 +226,7 @@ export function MeetingRecorderPanel({ aiEnabled }: { aiEnabled: boolean }) {
         )}
         <p className="text-xs text-muted">Please tell everyone at the start that the meeting is being recorded for the minutes. The sound is turned into text and isn&apos;t stored in Tables; you can download the recording at the end.</p>
         {error && <p className="text-sm text-accent">{error}</p>}
-        <button type="button" className="btn-lime" onClick={begin}>
+        <button type="button" className={mode === "online" && call && !joined ? "btn-ghost" : "btn-lime"} onClick={begin}>
           {mode === "upload" ? <><Upload className="h-4 w-4" /> Write it out</> : <><Mic className="h-4 w-4" /> Start recording</>}
         </button>
       </div>
