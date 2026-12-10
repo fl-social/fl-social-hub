@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { MemberAvatar } from "@/components/member-avatar";
+import { TablesMark, TablesWord } from "@/components/brand";
 import { displayName } from "@/lib/member-name";
 import { Plus, LogOut } from "lucide-react";
 import { requireMember } from "@/lib/session";
@@ -68,11 +69,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <SidebarFrame initialCollapsed={sidebarCollapsed}>
         <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-3 md:px-5 md:pt-6 md:pb-5 md:group-data-[collapsed=true]/sb:justify-center md:group-data-[collapsed=true]/sb:px-3">
           <Link href="/" className="group flex items-center gap-2.5">
-            <span className="grid h-10 w-10 place-items-center rounded-2xl bg-lime p-1 transition group-hover:rotate-12">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/logo-mark-bold.png" alt="" className="h-full w-full" />
-            </span>
-            <span className="font-display text-lg font-extrabold tracking-tight md:group-data-[collapsed=true]/sb:hidden">Tables</span>
+            <TablesMark className="h-10 w-10 shrink-0 transition group-hover:-rotate-6" />
+            <TablesWord className="text-xl md:group-data-[collapsed=true]/sb:hidden" />
           </Link>
           <span className="flex items-center gap-1 md:group-data-[collapsed=true]/sb:hidden">
             <NotificationBell items={notifications} />

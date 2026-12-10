@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { auth, providerIds } from "@/auth";
 import { PLATFORMS } from "@/lib/platforms";
 import { Burst, Flower, PlatformIcon, Sparkle } from "@/components/ui";
+import { TablesIntro } from "@/components/brand-intro";
 import { devSignIn, signInWithGoogle } from "../actions";
 
 const ERRORS: Record<string, string> = {
@@ -26,15 +27,10 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <Sparkle className="pointer-events-none absolute left-[20%] bottom-[16%] h-5 w-5 text-accent animate-twinkle" style={{ animationDelay: ".8s" }} />
 
       <div className="card relative w-full max-w-md overflow-hidden p-8 animate-pop">
-        <div className="mb-6 flex items-center gap-3">
-          <div className="grid h-14 w-14 place-items-center rounded-2xl bg-lime p-1.5 animate-float">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo-mark-bold.png" alt="Tables logo" className="h-full w-full" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-extrabold">Tables</h1>
-            <p className="text-sm text-muted">First Love Church media team</p>
-          </div>
+        <div className="mb-6">
+          <h1 className="sr-only">Tables</h1>
+          <TablesIntro className="-mx-4 -mt-4 block h-auto w-[calc(100%+2rem)]" />
+          <p className="mt-1 text-center text-sm text-muted">First Love Church media team</p>
         </div>
 
         <p className="mb-5 font-display text-3xl leading-tight font-extrabold">

@@ -193,3 +193,12 @@ h1, h2, h3, .font-display { font-family: var(--font-display), var(--font-body), 
 @media screen {
   .slide { margin: 0 auto 24px; box-shadow: var(--shadow); border-radius: 24px; }
 }
+
+/* ---------- Tables wordmark: "make it plain" highlighter ---------- */
+:root { --hl: #ddf24c; }
+@media (prefers-color-scheme: dark) { :root { --hl: rgb(212 232 66 / .38); } }
+.tables-hl { fill: var(--hl); }
+.tables-word {
+  padding: 0 .12em;
+  background: linear-gradient(176deg, transparent 52%, var(--hl) 52%, var(--hl) 92%, transparent 92%);
+}

@@ -1,6 +1,6 @@
 // Tables service worker: lets the app install on phones and shows a friendly page when offline.
 // It never stores your data: every page and request still comes fresh from the server.
-const CACHE = "fl-shell-v2";
+const CACHE = "fl-shell-v3";
 const SHELL = ["/offline.html", "/icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { requireMember } from "@/lib/session";
+import { TablesMark, TablesWord } from "@/components/brand";
 import { analyticsFor, pctChange, rangeParams } from "@/lib/analytics";
 import { geminiConfigured } from "@/lib/gemini";
 import { platformById } from "@/lib/platforms";
@@ -23,8 +24,7 @@ function SlideFooter({ n, label }: { n: number; label: string }) {
   return (
     <div className="absolute inset-x-14 bottom-7 flex items-center justify-between text-[11px] text-muted">
       <span className="flex items-center gap-2">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo-mark-bold.png" alt="" className="h-4 w-4" /> Tables · {label}
+        <TablesMark className="h-4 w-4" /> Tables · {label}
       </span>
       <span className="tabular-nums">{n}</span>
     </div>
@@ -93,9 +93,8 @@ export default async function AnalyticsReport({
           <Sparkle className="absolute right-72 bottom-40 h-10 w-10 text-accent" />
           <Doodle name="chart" size={120} tone="none" className="absolute right-24 bottom-24 rotate-6" />
           <div className="flex items-center gap-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo-mark-bold.png" alt="" className="h-12 w-12 rounded-2xl bg-lime p-1.5" />
-            <span className="font-display text-xl font-extrabold">Tables</span>
+            <TablesMark className="h-12 w-12" />
+            <TablesWord className="text-2xl" />
           </div>
           <div className="mt-28 max-w-[60%]">
             <div className="text-sm font-bold uppercase tracking-[0.25em] text-accent">Social media report</div>
