@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Download, Loader2, Send, UploadCloud, X } from "lucide-react";
-import { render, type Source } from "@/lib/studio/engine";
+import { render } from "@/lib/studio/engine";
+import type { Asset } from "@/lib/studio/assets";
 import type { Project } from "@/lib/studio/types";
-import { clockTime, outputLength } from "@/lib/studio/types";
+import { clockTime, projectLength } from "@/lib/studio/types";
 import { uploadOne } from "@/components/uploader";
 import { fmtSize } from "@/components/ui";
 
@@ -19,8 +20,8 @@ type State =
   | { kind: "error"; message: string };
 
 /** Export button, progress, and what to do with the finished file. */
-export function ExportBox({ source, project, label = "Export video", draft, canUpload, autoStart }: {
-  source: Source; project: Project; label?: string; canUpload: boolean; autoStart?: boolean;
+export function ExportBox({ assets, project, name, label = "Export video", draft, canUpload, autoStart }: {
+  assets: Map<string, Asset>; project: Project; name?: string; label?: string; canUpload: boolean; autoStart?: boolean;
   /** Title and caption to pre-fill when making a post from this video. */
   draft?: { title?: string; caption?: string };
 }) {
@@ -41,7 +42,7 @@ export function ExportBox({ source, project, label = "Export video", draft, canU
     const startedAt = Date.now();
     setState({ kind: "rendering", done: 0, stage: "Getting ready", startedAt });
     try {
-      const file = await render(source, project, (p) => { if (current()) setState({ kind: "rendering", done: p.done, stage: p.stage, startedAt }); }, mine.signal);
+      const file = await render(project, assets, (p) => { if (current()) setState({ kind: "rendering", done: p.done, stage: p.stage, startedAt }); }, mine.signal, name);
       if (current()) setState({ kind: "ready", file, url: URL.createObjectURL(file) });
     } catch (e) {
       const err = e as Error;
@@ -75,7 +76,7 @@ export function ExportBox({ source, project, label = "Export video", draft, canU
     if (draft) sessionStorage.setItem(STUDIO_DRAFT_KEY, JSON.stringify(draft));
   }
 
-  const length = outputLength(project);
+  const length = projectLength(project);
 
   if (state.kind === "rendering") {
     const secs = (Date.now() - state.startedAt) / 1000;

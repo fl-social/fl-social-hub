@@ -1,27 +1,69 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Loader2, Pencil, Play, Sparkles, Zap } from "lucide-react";
-import type { Source } from "@/lib/studio/engine";
-import { transcribe, saveTranscript } from "@/lib/studio/transcribe";
-import { captionsFor, clockTime, newProject, uid, type ClipIdea, type Line, type Project } from "@/lib/studio/types";
+import type { Asset, LibraryItem } from "@/lib/studio/assets";
+import { studioSupported } from "@/lib/studio/assets";
+import type { PickerConfig } from "@/lib/studio/picker";
+import { cachedTranscript, transcribe, saveTranscript } from "@/lib/studio/transcribe";
+import { sendToEditor } from "@/lib/studio/handoff";
+import { captionsFor, clockTime, emptyProject, newClip, uid, type ClipIdea, type Line, type Project } from "@/lib/studio/types";
+import { AddMedia } from "./add-media";
 import { CopyButton } from "@/components/copy-button";
 import { ExportBox } from "./export-box";
 
-/** The ready-made edit for a suggested clip: vertical, captions on, hook as a title for the first seconds. */
-export function clipProject(source: Source, idea: ClipIdea, lines: Line[] | null): Project {
-  const p = newProject(source.duration, { start: idea.start, end: idea.end });
-  const segs = p.segments;
+/** The ready-made edit for a suggested clip: vertical, captions on, hook as a title for the first seconds, logo. */
+export function clipProject(source: Asset, idea: ClipIdea, lines: Line[] | null): Project {
+  const len = idea.end - idea.start;
   return {
-    ...p,
-    captions: lines ? captionsFor(lines, segs) : [],
-    texts: idea.hook ? [{ id: uid(), text: idea.hook, start: idea.start, end: Math.min(idea.end, idea.start + 3.5), pos: "top", size: "m", style: "lime" }] : [],
+    ...emptyProject(),
+    clips: [newClip(source.id, idea.start, idea.end)],
+    captions: lines ? captionsFor(lines, idea.start, idea.end, 0) : [],
+    texts: idea.hook ? [{ id: uid(), text: idea.hook, start: 0, end: Math.min(len, 3.5), pos: "top", size: "m", style: "lime" }] : [],
     logo: "tr",
   };
 }
 
+/** The AI clip cutter page: pick one long recording, then let the AI find the clips. */
+export function ClipCutter({ library, picker, aiEnabled, canUpload }: { library: LibraryItem[]; picker: PickerConfig | null; aiEnabled: boolean; canUpload: boolean }) {
+  const router = useRouter();
+  const [supported, setSupported] = useState(true);
+  const [source, setSource] = useState<Asset | null>(null);
+  const [lines, setLines] = useState<Line[] | null>(null);
+  const [ideas, setIdeas] = useState<ClipIdea[]>([]);
+  const handedOff = useRef(false);
+  useEffect(() => setSupported(studioSupported()), []);
+  useEffect(() => () => { if (!handedOff.current) source?.dispose(); }, [source]);
+
+  if (!supported) return <p className="card p-6 text-sm">This browser can&apos;t edit video. Please open Tables in a recent Chrome, Edge or Safari, ideally on a laptop.</p>;
+  if (!source) {
+    return (
+      <AddMedia single videosOnly library={library} picker={picker}
+        onAdd={([a]) => { setSource(a); setLines(cachedTranscript(a)); setIdeas([]); }} />
+    );
+  }
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-extrabold">{source.name}</p>
+          <p className="text-xs text-muted">{clockTime(source.duration)} · {source.width}×{source.height}{source.hasAudio ? "" : " · no sound"}</p>
+        </div>
+        <button type="button" className="btn-ghost" onClick={() => setSource(null)}>Open another video</button>
+      </div>
+      <ClipFinder source={source} lines={lines} onLines={setLines} ideas={ideas} onIdeas={setIdeas} aiEnabled={aiEnabled} canUpload={canUpload}
+        onEdit={(idea) => {
+          handedOff.current = true;
+          sendToEditor({ assets: [source], project: clipProject(source, idea, lines), draft: { title: idea.title, caption: idea.caption }, transcripts: lines ? { [source.id]: lines } : undefined });
+          router.push("/studio/editor");
+        }} />
+    </div>
+  );
+}
+
 export function ClipFinder({ source, lines, onLines, ideas, onIdeas, onEdit, aiEnabled, canUpload }: {
-  source: Source;
+  source: Asset;
   lines: Line[] | null;
   onLines: (l: Line[]) => void;
   ideas: ClipIdea[];
@@ -39,6 +81,7 @@ export function ClipFinder({ source, lines, onLines, ideas, onIdeas, onEdit, aiE
   const [previewing, setPreviewing] = useState<number | null>(null);
   const player = useRef<HTMLVideoElement>(null);
   const minutes = Math.ceil(source.duration / 60);
+  const assetMap = useMemo(() => new Map([[source.id, source]]), [source]);
 
   async function find() {
     setError(undefined);
@@ -149,7 +192,7 @@ export function ClipFinder({ source, lines, onLines, ideas, onIdeas, onEdit, aiE
                 </div>
                 {quick[i] && (
                   <div className="mt-3">
-                    <ExportBox source={source} project={clipProject(source, c, lines)} canUpload={canUpload} autoStart draft={{ title: c.title, caption: c.caption }} />
+                    <ExportBox assets={assetMap} project={clipProject(source, c, lines)} name={c.title} canUpload={canUpload} autoStart draft={{ title: c.title, caption: c.caption }} />
                   </div>
                 )}
               </li>

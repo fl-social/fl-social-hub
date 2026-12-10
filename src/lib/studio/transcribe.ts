@@ -1,5 +1,6 @@
 /** Browser-only: sends the video's sound to the AI a few minutes at a time and collects a timed transcript. */
-import { audioChunk, type Source } from "./engine";
+import { audioChunk } from "./engine";
+import type { Asset as Source } from "./assets";
 import type { Line } from "./types";
 
 const PIECE = 300; // seconds per request: small enough to upload quickly and answer within the time limit

@@ -2,7 +2,7 @@
  * Browser-only drawing for the Studio. The live preview and the exported video both go through
  * these functions, so what you see while editing is what you get in the file.
  */
-import type { Aspect, Project, TextPos, TextStyle } from "./types";
+import type { Aspect, Clip, Project, TextPos, TextStyle } from "./types";
 
 const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
 
@@ -23,7 +23,7 @@ export function outputSize(aspect: Aspect, quality: Project["quality"], srcW: nu
 }
 
 /** Which part of the source frame (display pixels) ends up in the output. */
-export function cropRect(p: Pick<Project, "framing" | "zoom">, srcW: number, srcH: number, outW: number, outH: number) {
+export function cropRect(p: Pick<Clip, "framing" | "zoom">, srcW: number, srcH: number, outW: number, outH: number) {
   const a = outW / outH;
   let cw = Math.min(srcW, srcH * a) / p.zoom;
   let ch = cw / a;
@@ -107,7 +107,7 @@ export function drawText(ctx: Ctx, text: string, W: number, H: number, o: { pos:
 
 const SIZES = { s: 0.045, m: 0.065, l: 0.09 } as const;
 
-/** Text, captions and logo for the moment `t` (source seconds), on top of a frame already drawn. */
+/** Text, captions and logo for output time `t`, on top of a frame already drawn. */
 export function drawOverlays(ctx: Ctx, p: Project, t: number, W: number, H: number) {
   const unit = Math.min(W, H);
   for (const o of p.texts) {
@@ -129,11 +129,24 @@ export function drawOverlays(ctx: Ctx, p: Project, t: number, W: number, H: numb
   }
 }
 
-/** One finished frame: the cropped source picture, then overlays. */
-export function drawFrame(ctx: Ctx, src: CanvasImageSource, srcW: number, srcH: number, p: Project, t: number, W: number, H: number) {
-  const r = cropRect(p, srcW, srcH, W, H);
+const FADE = 0.3;
+/** How dark the picture should be at output time `t` for "fade" transitions (0 = normal). */
+export function fadeAmount(p: Project, starts: number[], t: number, total: number) {
+  if (p.transition !== "fade" || p.clips.length < 2) return 0;
+  let d = Infinity;
+  for (let i = 1; i < starts.length; i++) d = Math.min(d, Math.abs(t - starts[i]));
+  d = Math.min(d, total - t); // fade out at the very end too
+  return d < FADE ? 1 - d / FADE : 0;
+}
+
+/** One finished frame: the clip's cropped picture, a fade if any, then overlays. */
+export function drawFrame(ctx: Ctx, src: CanvasImageSource | null, srcW: number, srcH: number, clip: Clip | null, p: Project, t: number, W: number, H: number, fade = 0) {
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, W, H);
-  ctx.drawImage(src, r.left, r.top, r.width, r.height, 0, 0, W, H);
+  if (src && clip && srcW && srcH) {
+    const r = cropRect(clip, srcW, srcH, W, H);
+    ctx.drawImage(src, r.left, r.top, r.width, r.height, 0, 0, W, H);
+  }
+  if (fade > 0) { ctx.fillStyle = `rgba(0,0,0,${fade})`; ctx.fillRect(0, 0, W, H); }
   drawOverlays(ctx, p, t, W, H);
 }
