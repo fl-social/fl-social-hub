@@ -4,6 +4,7 @@ import { currentMember } from "@/lib/session";
 import { atLeast, can } from "@/lib/permissions";
 import { deleteMeeting, getMeeting, logActivity, saveMeeting } from "@/lib/data";
 import { nowIso } from "@/lib/db";
+import { driveDelete } from "@/lib/drive";
 
 const Line = z.object({ start: z.number(), end: z.number(), text: z.string().max(2000), speaker: z.string().max(20).optional() });
 const Minutes = z.object({
@@ -42,6 +43,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   const m = await getMeeting((await params).id);
   if (!m) return NextResponse.json({ ok: true });
   if (!(atLeast(me, "admin") || (can.plan(me) && m.createdBy === me!.id))) return NextResponse.json({ error: "Only the person who recorded it or an admin can delete it." }, { status: 403 });
+  if (m.recording) await driveDelete(m.recording.fileId).catch((e) => console.error("[meetings] couldn't delete recording", m.recording?.fileId, e));
   await deleteMeeting(m.id);
   await logActivity(me!.id, "deleted a meeting record", m.title);
   return NextResponse.json({ ok: true });

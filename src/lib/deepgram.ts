@@ -1,23 +1,52 @@
 import "server-only";
+import type { MeetingLine } from "./meetings/types";
 
 /**
  * Deepgram tells speakers apart in a meeting recording when Gladia (see gladia.ts) can't. Optional:
- * needs DEEPGRAM_API_KEY; its one-off sign-up credit covers many hours. The browser sends the
- * recording straight to Deepgram with a short-lived token from here, so the key never leaves the
- * server and large files skip the app's upload limit.
+ * needs DEEPGRAM_API_KEY; its one-off sign-up credit covers many hours. The server sends the
+ * recording from the church Drive, so the key never leaves the server.
  */
 export const deepgramConfigured = () => !!process.env.DEEPGRAM_API_KEY;
 
-export async function deepgramToken(): Promise<string> {
-  const res = await fetch("https://api.deepgram.com/v1/auth/grant", {
-    method: "POST",
-    headers: { Authorization: `Token ${process.env.DEEPGRAM_API_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ ttl_seconds: 300 }),
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!res.ok) {
-    console.error("[deepgram] grant", res.status, (await res.text()).slice(0, 300));
-    throw new Error([400, 401, 403].includes(res.status) ? "The Deepgram key isn't accepted. An admin needs to check it." : "Deepgram didn't answer.");
+type DgWord = { word: string; punctuated_word?: string; start: number; end: number; speaker?: number };
+
+/** Deepgram's words → lines of one speaker each, broken at sentence ends, long pauses or ~40 words. */
+export function deepgramLines(words: DgWord[], maxWords = 40): MeetingLine[] {
+  const out: MeetingLine[] = [];
+  let cur: { words: DgWord[]; speaker: number } | null = null;
+  const flush = () => {
+    if (cur?.words.length) out.push({
+      start: cur.words[0].start, end: cur.words[cur.words.length - 1].end,
+      text: cur.words.map((w) => w.punctuated_word ?? w.word).join(" "), speaker: `s${cur.speaker}`,
+    });
+    cur = null;
+  };
+  for (const w of words) {
+    const spk = w.speaker ?? 0;
+    if (cur && (cur.speaker !== spk || w.start - cur.words[cur.words.length - 1].end > 1.5)) flush();
+    cur ??= { words: [], speaker: spk };
+    cur.words.push(w);
+    if (cur.words.length >= maxWords || (cur.words.length >= 8 && /[.?!]$/.test(w.punctuated_word ?? ""))) flush();
   }
-  return ((await res.json()) as { access_token: string }).access_token;
+  flush();
+  return out;
+}
+
+/** The whole recording → lines labelled s0, s1… */
+export async function deepgramSpeakers(audio: Blob): Promise<MeetingLine[]> {
+  const q = new URLSearchParams({ model: "nova-3", language: "en", diarize: "true", smart_format: "true", punctuate: "true" });
+  const res = await fetch(`https://api.deepgram.com/v1/listen?${q}`, {
+    method: "POST",
+    headers: { Authorization: `Token ${process.env.DEEPGRAM_API_KEY}`, "Content-Type": audio.type || "audio/webm" },
+    body: audio,
+    signal: AbortSignal.timeout(280_000),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    console.error("[deepgram]", res.status, JSON.stringify(data).slice(0, 300));
+    throw new Error(res.status === 402 ? "Deepgram's free credit has run out."
+      : [400, 401, 403].includes(res.status) && /credential|auth|key/i.test(JSON.stringify(data)) ? "The Deepgram key isn't accepted. An admin needs to check it."
+      : `Deepgram didn't manage it (${res.status}).`);
+  }
+  return deepgramLines(data.results?.channels?.[0]?.alternatives?.[0]?.words ?? []);
 }

@@ -3,6 +3,7 @@ import { requireCan } from "@/lib/session";
 import { atLeast, can } from "@/lib/permissions";
 import { getMeeting } from "@/lib/data";
 import { speechConfigured } from "@/lib/speech";
+import { speakersConfigured } from "@/lib/meetings/split";
 import { PageHeader } from "@/components/ui";
 import { MeetingView } from "@/components/meetings/meeting-view";
 import { hms } from "@/lib/meetings/types";
@@ -20,7 +21,7 @@ export default async function MeetingPage({ params }: { params: Promise<{ id: st
   return (
     <>
       <PageHeader back={{ href: "/meetings", label: "Meetings" }} title={meeting.title} subtitle={`${when} · ${hms(meeting.duration)} recorded`} />
-      <MeetingView meeting={meeting} canEdit={can.plan(me)} canDelete={atLeast(me, "admin") || meeting.createdBy === me.id} aiEnabled={speechConfigured()} />
+      <MeetingView key={meeting.updatedAt} meeting={meeting} speakersEnabled={speakersConfigured()} canEdit={can.plan(me)} canDelete={atLeast(me, "admin") || meeting.createdBy === me.id} aiEnabled={speechConfigured()} />
     </>
   );
 }

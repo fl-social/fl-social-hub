@@ -3,7 +3,7 @@ import { getSetting, putSetting } from "./data";
 import type { MeetingLine } from "./meetings/types";
 
 /**
- * Gladia tells speakers apart in a meeting recording. Optional: needs GLADIA_API_KEY. Its free plan
+ * Gladia tells speakers apart in a meeting's saved recording. Optional: needs GLADIA_API_KEY. Its free plan
  * gives a number of hours each month, so it's tried first; when the month's hours are used up,
  * Tables rests it until the 1st and Deepgram (if set up) takes over.
  */

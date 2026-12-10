@@ -102,22 +102,30 @@ async function findOrCreateFolder(name: string, parentId?: string): Promise<stri
   return (await res.json()).id;
 }
 
+async function rootFolder(): Promise<string> {
+  const s = await driveSettings();
+  if (s.rootFolderId) return s.rootFolderId;
+  const root = await findOrCreateFolder(ROOT_FOLDER_NAME);
+  await putSetting("drive", { ...s, rootFolderId: root });
+  return root;
+}
+
+/** FL Social Hub / Meeting recordings */
+export async function meetingRecordingsFolder(): Promise<string> {
+  return findOrCreateFolder("Meeting recordings", await rootFolder());
+}
+
 /** FL Social Hub / 2026 / 11-Nov */
 export async function monthFolder(date = new Date()): Promise<string> {
-  const s = await driveSettings();
-  let root = s.rootFolderId;
-  if (!root) {
-    root = await findOrCreateFolder(ROOT_FOLDER_NAME);
-    await putSetting("drive", { ...s, rootFolderId: root });
-  }
+  const root = await rootFolder();
   const year = await findOrCreateFolder(String(date.getFullYear()), root);
   const month = `${String(date.getMonth() + 1).padStart(2, "0")}-${date.toLocaleString("en", { month: "short" })}`;
   return findOrCreateFolder(month, year);
 }
 
 /** Start a resumable upload; returns the session URL the browser PUTs the file to. */
-export async function startResumableUpload(opts: { name: string; mimeType: string; size: number; origin: string }) {
-  const folderId = await monthFolder();
+export async function startResumableUpload(opts: { name: string; mimeType: string; size: number; origin: string; folderId?: string }) {
+  const folderId = opts.folderId ?? (await monthFolder());
   const res = await driveFetch(`/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true`, {
     method: "POST",
     headers: {

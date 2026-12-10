@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Copy, Loader2, Plus, Printer, RefreshCw, Save, Search, Trash2, Users, X } from "lucide-react";
+import { Check, Copy, Download, Loader2, Plus, Printer, RefreshCw, Save, Search, Trash2, Users, X } from "lucide-react";
+import { splitSpeakers } from "@/lib/meetings/cloud";
 import { emptyMinutes, hms, minutesText, speakerKeys, speakerName, type Meeting, type Minutes } from "@/lib/meetings/types";
 
 function ListEditor({ label, items, onChange, placeholder }: { label: string; items: string[]; onChange: (v: string[]) => void; placeholder: string }) {
@@ -24,7 +25,7 @@ function ListEditor({ label, items, onChange, placeholder }: { label: string; it
 }
 
 /** A meeting's minutes (editable), its transcript, and copy / print / redo / delete. */
-export function MeetingView({ meeting, canEdit, canDelete, aiEnabled }: { meeting: Meeting; canEdit: boolean; canDelete: boolean; aiEnabled: boolean }) {
+export function MeetingView({ meeting, canEdit, canDelete, aiEnabled, speakersEnabled }: { meeting: Meeting; canEdit: boolean; canDelete: boolean; aiEnabled: boolean; speakersEnabled: boolean }) {
   const router = useRouter();
   const [title, setTitle] = useState(meeting.title);
   const [minutes, setMinutes] = useState<Minutes>(meeting.minutes ?? emptyMinutes());
@@ -38,6 +39,28 @@ export function MeetingView({ meeting, canEdit, canDelete, aiEnabled }: { meetin
   const [namesDirty, setNamesDirty] = useState(false);
   const keys = speakerKeys(meeting.transcript);
   const who = (k?: string) => speakerName(k, names);
+  const audio = useRef<HTMLAudioElement>(null);
+  const [now, setNow] = useState(-1);
+  const src = meeting.recording ? `/api/meetings/${meeting.id}/recording` : null;
+
+  function playFrom(t: number) {
+    const a = audio.current;
+    if (!a) return;
+    a.currentTime = t;
+    void a.play().catch(() => {});
+  }
+
+  async function resplit() {
+    setBusy("split"); setMsg("Telling the speakers apart… this can take a few minutes for a long meeting.");
+    try {
+      await splitSpeakers(meeting.id);
+      setMsg(canEdit && aiEnabled ? "Speakers found. Name them below, then write the minutes again." : "Speakers found.");
+      router.refresh();
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+    setBusy(null);
+  }
   const has = !!meeting.minutes || dirty;
 
   const edit = (patch: Partial<Minutes>) => { setMinutes((m) => ({ ...m, ...patch })); setDirty(true); };
@@ -109,6 +132,18 @@ export function MeetingView({ meeting, canEdit, canDelete, aiEnabled }: { meetin
         </>}
         {canEdit && dirty && <button type="button" className="btn-lime text-sm" onClick={save} disabled={busy === "save"}>{busy === "save" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save changes</button>}
       </div>
+
+      {src && (
+        <div className="card flex flex-wrap items-center gap-3 p-3">
+          <audio ref={audio} src={src} controls preload="metadata" className="h-10 min-w-0 flex-1" onTimeUpdate={(e) => setNow(e.currentTarget.currentTime)} />
+          <a href={`${src}?download=1`} className="btn-ghost text-sm"><Download className="h-4 w-4" /> Download</a>
+          {canEdit && speakersEnabled && (
+            <button type="button" className="btn-ghost text-sm" onClick={resplit} disabled={!!busy}>
+              {busy === "split" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Users className="h-4 w-4" />} {keys.some((k) => k.startsWith("s")) ? "Find speakers again" : "Find the speakers"}
+            </button>
+          )}
+        </div>
+      )}
 
       {tab === "minutes" ? (
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
@@ -208,7 +243,7 @@ export function MeetingView({ meeting, canEdit, canDelete, aiEnabled }: { meetin
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {keys.map((k) => (
                   <label key={k} className="block">
-                    <span className="text-xs text-muted">{speakerName(k, undefined)} · {meeting.transcript.filter((l) => l.speaker === k).length} lines</span>
+                    <span className="text-xs text-muted">{speakerName(k, undefined)} · {((n) => `${n} line${n === 1 ? "" : "s"}`)(meeting.transcript.filter((l) => l.speaker === k).length)}</span>
                     <input className="input mt-0.5 py-1.5 text-sm" value={names[k] ?? ""} placeholder="Name" maxLength={80} disabled={!canEdit}
                       onChange={(e) => { setNames((n) => ({ ...n, [k]: e.target.value })); setNamesDirty(true); }} />
                   </label>
@@ -220,7 +255,15 @@ export function MeetingView({ meeting, canEdit, canDelete, aiEnabled }: { meetin
           )}
           {meeting.transcript.length ? (
             <div className="max-h-[70vh] space-y-2 overflow-y-auto pr-2 text-sm">
-              {shown.map((l, i) => <p key={i}><span className="mr-2 font-mono text-xs text-muted">{hms(l.start)}</span>{l.speaker && l.speaker !== shown[i - 1]?.speaker && <b className="mr-1.5">{who(l.speaker)}:</b>}{l.text}</p>)}
+              {shown.map((l, i) => {
+                const playing = now >= l.start && now < (shown[i + 1]?.start ?? l.end + 1);
+                return (
+                  <p key={i} onClick={src ? () => playFrom(l.start) : undefined} title={src ? "Play from here" : undefined}
+                    className={`rounded-lg px-1.5 py-0.5 ${src ? "cursor-pointer hover:bg-surface-2" : ""} ${playing ? "bg-lavender text-lavender-ink" : ""}`}>
+                    <span className="mr-2 font-mono text-xs text-muted">{hms(l.start)}</span>{l.speaker && l.speaker !== shown[i - 1]?.speaker && <b className="mr-1.5">{who(l.speaker)}:</b>}{l.text}
+                  </p>
+                );
+              })}
               {!shown.length && <p className="text-muted">Nothing matches.</p>}
             </div>
           ) : (

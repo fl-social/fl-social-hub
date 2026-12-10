@@ -25,6 +25,8 @@ export interface Meeting {
   /** Seconds of audio. */
   duration: number;
   transcript: MeetingLine[];
+  /** The sound, kept in the church Google Drive ("Meeting recordings" folder). */
+  recording?: { fileId: string; mimeType: string; size: number };
   /** Names given to speakers, by speaker key (see MeetingLine). */
   speakers?: Record<string, string>;
   minutes: Minutes | null;

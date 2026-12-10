@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ExternalLink, FileAudio, Link2, Loader2, Mic, MonitorUp, Pause, Play, Square, Upload } from "lucide-react";
 import { canRecord, canShareTab, filePieces, MeetingRecorder, transcribePiece, type Piece } from "@/lib/meetings/recorder";
 import { hms, speakerName, type MeetingLine } from "@/lib/meetings/types";
-import { findSpeakers } from "@/lib/meetings/speakers";
+import { saveRecording, splitSpeakers } from "@/lib/meetings/cloud";
 import { openCallWindow, parseCallLink } from "@/lib/meetings/links";
 
 type Mode = "room" | "online" | "upload";
@@ -132,12 +132,10 @@ export function MeetingRecorderPanel({ aiEnabled, speakersEnabled }: { aiEnabled
     if (finishing.current) return;
     finishing.current = true;
     setPhase("finishing");
-    let kept = false;
     let whole: Blob | null = uploadParts.current.length ? new Blob(uploadParts.current, { type: "audio/mpeg" }) : null;
     if (rec.current) {
       setStatus("Stopping the recording…");
       whole = await rec.current.stop();
-      if (whole.size) { setRecording(URL.createObjectURL(whole)); kept = true; }
       rec.current = null;
       wake.current?.release().catch(() => {});
     }
@@ -145,20 +143,34 @@ export function MeetingRecorderPanel({ aiEnabled, speakersEnabled }: { aiEnabled
     await chain.current;
     await chain.current; // pieces handed over while waiting
     const meetingId = id.current!;
+
+    // Keep the sound in the church Drive; if that fails, offer it as a download instead.
+    let saved = false, warned = false;
+    if (whole?.size) {
+      setStatus("Saving the recording…");
+      try {
+        await saveRecording(meetingId, whole, (p) => setStatus(`Saving the recording… ${Math.round(p * 100)}%`));
+        saved = true;
+      } catch (e) {
+        warned = true;
+        setRecording(URL.createObjectURL(whole));
+        setNote(`The recording couldn't be kept in Drive (${(e as Error).message}). Download it below so it isn't lost.`);
+      }
+    }
+
     if (!linesRef.current.length) {
       await patch(meetingId, { status: "ready", duration: durationRef.current }).catch(() => {});
       setError("Nothing was heard in the recording, so there are no minutes to write. Check the microphone or that the call's tab audio was shared.");
       setPhase("error");
       return;
     }
-    let warned = false;
-    if (speakersEnabled && whole?.size) {
+    if (speakersEnabled && saved) {
       setStatus("Telling the speakers apart…");
       try {
-        const lines = await findSpeakers(whole, setStatus);
+        const lines = await splitSpeakers(meetingId);
         if (lines.length) {
           // The speaker who was mostly on this device's microphone is the person recording.
-          const speakers: Record<string, string> = {};
+          const speakers: Record<string, string> = myName.current ? { you: myName.current } : {};
           const who = labeler.current;
           if (who && myName.current) {
             const mine = new Map<string, [number, number]>();
@@ -172,11 +184,11 @@ export function MeetingRecorderPanel({ aiEnabled, speakersEnabled }: { aiEnabled
           }
           linesRef.current = lines;
           setLines(lines);
-          await patch(meetingId, { transcript: lines, speakers });
+          await patch(meetingId, { speakers });
         }
       } catch (e) {
         warned = true;
-        setNote(`Speakers couldn't be told apart (${(e as Error).message}), so the transcript isn't split by speaker.`);
+        setNote(`Speakers couldn't be told apart (${(e as Error).message}). You can try again from the meeting's page.`);
       }
     }
     setStatus("Writing the minutes…");
@@ -187,8 +199,8 @@ export function MeetingRecorderPanel({ aiEnabled, speakersEnabled }: { aiEnabled
       setPhase("error");
       return;
     }
-    // Stay here when there's a recording to download or a part went missing; otherwise straight to the minutes.
-    if (kept || failures.current || warned) { setPhase("done"); return; }
+    // Stay here when something needs reading (a part went missing, the recording wasn't kept); otherwise straight to the minutes.
+    if (failures.current || warned) { setPhase("done"); return; }
     router.push(`/meetings/${meetingId}`);
   }
 
@@ -264,7 +276,7 @@ export function MeetingRecorderPanel({ aiEnabled, speakersEnabled }: { aiEnabled
             <input type="file" accept="audio/*,video/*" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
           </label>
         )}
-        <p className="text-xs text-muted">Please tell everyone at the start that the meeting is being recorded for the minutes. The sound is turned into text and isn&apos;t stored in Tables; you can download the recording at the end.</p>
+        <p className="text-xs text-muted">Please tell everyone at the start that the meeting is being recorded for the minutes. The recording is kept with the meeting in the church Google Drive, with its transcript and minutes.</p>
         {error && <p className="text-sm text-accent">{error}</p>}
         <button type="button" className={mode === "online" && call && !joined ? "btn-ghost" : "btn-lime"} onClick={begin}>
           {mode === "upload" ? <><Upload className="h-4 w-4" /> Write it out</> : <><Mic className="h-4 w-4" /> Start recording</>}
@@ -301,7 +313,7 @@ export function MeetingRecorderPanel({ aiEnabled, speakersEnabled }: { aiEnabled
           <p className="flex items-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin" /> {status || "Working…"}</p>
         )}
         {queue > 0 && <p className="flex items-center gap-2 text-xs text-muted"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Writing out {queue} part{queue > 1 ? "s" : ""}…</p>}
-        {recording && <a href={recording} download={`${title}.webm`} className="btn-ghost w-full text-sm">Download the recording</a>}
+        {recording && <a href={recording} download={`${title}.${uploadParts.current.length ? "mp3" : "webm"}`} className="btn-ghost w-full text-sm">Download the recording</a>}
         {error && phase !== "error" && <p className="text-xs text-accent">{error}</p>}
         {note && <p className="text-xs text-muted">{note}</p>}
       </div>
