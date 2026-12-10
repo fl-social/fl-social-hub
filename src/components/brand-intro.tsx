@@ -52,7 +52,7 @@ export function TablesIntro({ className }: { className?: string }) {
       set($("ground"), "y", 112 - 26 * rise - 86 * io(p(t, 2300, 3500)));
 
       let cx = 340, by = 208, w = 44, h = 44, rt = 22, rb = 22, rot = 0;
-      if (t < 2700) { const u = p(t, 2100, 2700); cx = 340 + 45 * u; by = 186 - 12 * u - 520 * u * (1 - u) + 22; }
+      if (t < 2700) { const u = p(t, 2100, 2700); cx = 340 + 45 * u; by = 186 - 12 * u - 400 * u * (1 - u) + 22; }
       else if (t < 2800) { const q = Math.sin(Math.PI * p(t, 2700, 2800)); cx = 385; by = 196; w = 44 * (1 + 0.25 * q); h = 44 * (1 - 0.25 * q); rt = rb = Math.min(w, h) / 2; }
       else if (t < 3100) { const u = p(t, 2800, 3100); cx = 385; by = 196 - 128 * u * (1 - u); }
       else if (t < 3180) { const q = Math.sin(Math.PI * p(t, 3100, 3180)); cx = 385; by = 196; w = 44 * (1 + 0.15 * q); h = 44 * (1 - 0.15 * q); rt = rb = Math.min(w, h) / 2; }
@@ -89,7 +89,7 @@ export function TablesIntro({ className }: { className?: string }) {
   }, []);
 
   return (
-    <svg ref={ref} viewBox="196 28 300 184" className={className} role="img" aria-label="Tables">
+    <svg ref={ref} viewBox="196 52 300 158" className={className} role="img" aria-label="Tables">
       <defs>
         <clipPath id="ti-arch"><path d={TABLET} /></clipPath>
         <clipPath id="ti-text"><rect data-k="reveal" x="300" y="90" width="0" height="120" /></clipPath>

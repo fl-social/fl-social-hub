@@ -73,10 +73,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           </div>
         </div>
 
-        <div className="relative grid min-h-56 place-items-center overflow-hidden rounded-[2rem] bg-lavender p-6 text-lavender-ink glass animate-pop">
+        <div className="relative self-center overflow-hidden rounded-[2rem] bg-lavender px-6 py-1 text-lavender-ink glass animate-pop">
           <Flower className="absolute -right-10 -top-10 h-44 w-44 text-surface/60 animate-spin-slow" />
           <Sparkle className="absolute left-6 top-6 h-6 w-6 text-accent animate-twinkle" />
-          <TablesIntro className="relative mx-auto block h-auto w-full max-w-md" />
+          <TablesIntro className="relative mx-auto block h-auto w-full max-w-xs" />
         </div>
       </section>
 
