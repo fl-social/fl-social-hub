@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { currentMember } from "@/lib/session";
 import { can } from "@/lib/permissions";
-import { geminiConfigured, geminiGenerate } from "@/lib/gemini";
+import { speechConfigured, writeJson } from "@/lib/speech";
 
 export const maxDuration = 300;
 
@@ -20,7 +20,7 @@ const LENGTHS = { short: [15, 30], medium: [30, 60], long: [60, 90] } as const;
 export async function POST(req: NextRequest) {
   const me = await currentMember();
   if (!can.createPost(me)) return NextResponse.json({ error: "You don't have permission to use the Studio." }, { status: 403 });
-  if (!geminiConfigured()) return NextResponse.json({ error: "The AI isn't switched on yet: an admin needs to add the free AI key." }, { status: 409 });
+  if (!speechConfigured()) return NextResponse.json({ error: "The AI isn't switched on yet: an admin needs to add the free AI key." }, { status: 409 });
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   const { lines, duration, count, length, focus } = parsed.data;
@@ -51,26 +51,21 @@ export async function POST(req: NextRequest) {
   };
 
   try {
-    const raw = await geminiGenerate({
+    const data = await writeJson<{ clips?: { start: number; end: number; title: string; hook: string; caption: string; why: string; score: number }[] }>({
       system:
         "You are the social media video editor for First Love Church. From a timed transcript of a service or sermon, pick the moments that will work best as short vertical clips (Reels, TikTok, Shorts). " +
         "A good clip stands on its own without context, starts with a strong first sentence (a hook, a bold statement, a question or a striking scripture), carries one clear idea, and ends on a complete thought. " +
         "Prefer powerful teaching points, memorable lines, testimonies, scripture explained simply, humour that lands, and calls to action. Avoid announcements, offering appeals, songs and moments that depend on visuals. " +
         "Clips must not overlap. Start and end exactly on transcript line boundaries, using the times shown in the brackets. " +
         "Hooks and captions must be faithful to what is actually said: never put words in the preacher's mouth. Write in a warm, faith-filled voice.",
-      turns: [{
-        role: "user",
-        text:
+      prompt:
           `The video is ${Math.round(duration / 60)} minutes long. Pick up to ${count} clips, each between ${min} and ${max} seconds long, best first.` +
           (focus.trim() ? `\nThe team especially wants: ${focus.trim()}` : "") +
           `\n\nTranscript (times in seconds):\n${transcript}`,
-      }],
-      json: { schema },
+      schema,
+      schemaHint: '{"clips":[{"start":number seconds,"end":number seconds,"title":"max 8 words","hook":"on-screen title, max 8 words","caption":"1-3 sentences then 2-4 hashtags","why":"one sentence","score":1-10}]}',
       temperature: 0.4,
-      smart: true,
-      timeoutMs: 100_000,
     });
-    const data = JSON.parse(raw) as { clips?: { start: number; end: number; title: string; hook: string; caption: string; why: string; score: number }[] };
     const clips = (data.clips ?? [])
       .filter((c) => Number.isFinite(c.start) && Number.isFinite(c.end) && c.end - c.start >= 5)
       .map((c) => ({ ...c, start: Math.max(0, c.start), end: Math.min(duration, c.end), score: Math.max(1, Math.min(10, Math.round(c.score || 5))) }))

@@ -12,7 +12,7 @@ import { clipLength, clipStarts, projectLength, type Project } from "./types";
 
 let encodersReady: Promise<void> | null = null;
 /** Falls back to built-in (WebAssembly) AAC/MP3 encoders where the browser has none. */
-function ensureEncoders() {
+export function ensureEncoders() {
   encodersReady ??= (async () => {
     if (!(await canEncodeAudio("aac"))) (await import("@mediabunny/aac-encoder")).registerAacEncoder();
     if (!(await canEncodeAudio("mp3"))) (await import("@mediabunny/mp3-encoder")).registerMp3Encoder();

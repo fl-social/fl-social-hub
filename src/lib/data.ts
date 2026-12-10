@@ -1,5 +1,6 @@
 import "server-only";
 import { db, newId, nowIso } from "./db";
+import type { Meeting } from "./meetings/types";
 import type { ActivityEntry, Campaign, ChurchEvent, MediaItem, Member, PlanItem, Post } from "./types";
 
 const bootstrapAdmins = () =>
@@ -138,4 +139,23 @@ export async function getSetting<T>(key: string) {
 
 export async function putSetting<T extends object>(key: string, value: T) {
   await (await db()).put("settings", key, value);
+}
+
+// ---------- Meetings ----------
+
+export async function listMeetings() {
+  const list = await (await db()).list<Meeting>("meetings");
+  return list.sort((a, b) => b.date.localeCompare(a.date));
+}
+
+export async function getMeeting(id: string) {
+  return (await db()).get<Meeting>("meetings", id);
+}
+
+export async function saveMeeting(m: Meeting) {
+  await (await db()).put("meetings", m.id, m);
+}
+
+export async function deleteMeeting(id: string) {
+  await (await db()).remove("meetings", id);
 }

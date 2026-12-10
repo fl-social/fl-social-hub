@@ -51,6 +51,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/zaza", label: "Zaza", icon: "zaza", show: true },
     { href: "/calendar", label: "Calendar", icon: "calendar", show: true },
     { href: "/planner", label: "Planner", icon: "planner", show: true },
+    { href: "/meetings", label: "Meetings", icon: "meetings", show: can.plan(me) },
     { href: "/inbox", label: "Inbox", icon: "inbox", show: true },
     { href: "/approvals", label: "Approvals", icon: "approvals", show: can.approve(me), badge: pending },
     { href: "/checklist", label: "Ready to post", icon: "publish", show: can.approve(me), badge: ready },
