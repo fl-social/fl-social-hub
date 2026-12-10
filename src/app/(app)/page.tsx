@@ -7,8 +7,8 @@ import { Doodle } from "@/components/doodles";
 import { readableOn } from "@/components/planner/shared";
 import { can } from "@/lib/permissions";
 import { listEvents, listMembers, listPostsByStatus, recentActivity } from "@/lib/data";
-import { PLATFORMS } from "@/lib/platforms";
-import { Burst, Empty, Flower, PlatformChip, PlatformIcon, Sparkle, StatusPill, fmtDate } from "@/components/ui";
+import { TablesIntro } from "@/components/brand-intro";
+import { Burst, Empty, Flower, PlatformChip, Sparkle, StatusPill, fmtDate } from "@/components/ui";
 import { channelAnalytics } from "@/lib/analytics";
 import { listInbox } from "@/lib/inbox";
 import { WeekSummary, platformWeek } from "@/components/week-summary";
@@ -73,22 +73,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           </div>
         </div>
 
-        <div className="relative min-h-56 overflow-hidden rounded-[2rem] bg-lavender p-6 text-lavender-ink glass animate-pop">
+        <div className="relative grid min-h-56 place-items-center overflow-hidden rounded-[2rem] bg-lavender p-6 text-lavender-ink glass animate-pop">
           <Flower className="absolute -right-10 -top-10 h-44 w-44 text-surface/60 animate-spin-slow" />
           <Sparkle className="absolute left-6 top-6 h-6 w-6 text-accent animate-twinkle" />
-          <div className="relative mx-auto mt-4 grid w-fit grid-cols-3 gap-3">
-            {PLATFORMS.map((p, i) => (
-              <span
-                key={p.id}
-                className="grid h-14 w-14 place-items-center rounded-2xl bg-surface text-ink shadow-soft animate-float"
-                style={{ animationDelay: `${i * 0.4}s` }}
-                title={p.name}
-              >
-                <PlatformIcon id={p.id} size={26} />
-              </span>
-            ))}
-          </div>
-          <p className="relative mt-5 text-center text-sm font-medium">{PLATFORMS.length} channels, one team, one hub.</p>
+          <TablesIntro className="relative mx-auto block h-auto w-full max-w-md" />
         </div>
       </section>
 
