@@ -73,10 +73,15 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           </div>
         </div>
 
-        <div className="relative self-center overflow-hidden rounded-[2rem] bg-lavender px-6 py-1 text-lavender-ink glass animate-pop">
-          <Flower className="absolute -right-10 -top-10 h-44 w-44 text-surface/60 animate-spin-slow" />
-          <Sparkle className="absolute left-6 top-6 h-6 w-6 text-accent animate-twinkle" />
-          <TablesIntro className="relative mx-auto block h-auto w-full max-w-xs" />
+        <div className="self-center">
+          <div className="relative overflow-hidden rounded-[2rem] bg-lavender px-6 py-1 text-lavender-ink glass animate-pop">
+            <Flower className="absolute -right-10 -top-10 h-44 w-44 text-surface/60 animate-spin-slow" />
+            <Sparkle className="absolute left-6 top-6 h-6 w-6 text-accent animate-twinkle" />
+            <TablesIntro className="relative mx-auto block h-auto w-full max-w-xs" />
+          </div>
+          <p className="mt-3 px-2 text-center text-xs italic text-muted">
+            &ldquo;Write the vision, and make it plain upon tables, that he may run that readeth it.&rdquo; Habakkuk 2:2
+          </p>
         </div>
       </section>
 
