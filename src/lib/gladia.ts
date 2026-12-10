@@ -7,7 +7,8 @@ import type { MeetingLine } from "./meetings/types";
  * gives a number of hours each month, so it's tried first; when the month's hours are used up,
  * Tables rests it until the 1st and Deepgram (if set up) takes over.
  */
-const API = "https://api.gladia.io/v2";
+// The church workspace is in Gladia's EU region; GLADIA_API_URL overrides (e.g. https://api.gladia.io).
+const API = `${(process.env.GLADIA_API_URL ?? "https://eu.api.gladia.io").replace(/\/$/, "")}/v2`;
 export const gladiaConfigured = () => !!process.env.GLADIA_API_KEY;
 const headers = () => ({ "x-gladia-key": process.env.GLADIA_API_KEY! });
 
