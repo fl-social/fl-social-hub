@@ -38,6 +38,10 @@ export class MeetingRecorder {
   private endPiece: ((at: number) => void) | null = null;
   analyser!: AnalyserNode;
   paused = false;
+  /** On calls: loudness of your microphone and of the call, ten times a second of recorded time. */
+  private micLv: number[] = [];
+  private callLv: number[] = [];
+  private sampler = 0;
 
   constructor(private onPiece: (p: Piece) => void, private onEnded: () => void) {}
 
@@ -74,11 +78,27 @@ export class MeetingRecorder {
     const dest = this.ctx.createMediaStreamDestination();
     this.analyser = this.ctx.createAnalyser();
     this.analyser.fftSize = 512;
+    const own: AnalyserNode[] = [];
     for (const s of this.streams) {
       if (!s.getAudioTracks().length) continue;
       const src = this.ctx.createMediaStreamSource(new MediaStream(s.getAudioTracks()));
       src.connect(dest);
       src.connect(this.analyser);
+      const a = this.ctx.createAnalyser();
+      a.fftSize = 1024;
+      src.connect(a);
+      own.push(a);
+    }
+    // On a call the microphone and the call's sound arrive apart, so each line can be marked "you" or "others".
+    if (own.length === 2) {
+      const buf = new Float32Array(1024);
+      const rms = (a: AnalyserNode) => { a.getFloatTimeDomainData(buf); let t = 0; for (const v of buf) t += v * v; return Math.sqrt(t / buf.length); };
+      this.sampler = window.setInterval(() => {
+        if (this.paused) return;
+        const i = Math.round(this.elapsed() * 10);
+        this.micLv[i] = rms(own[0]);
+        this.callLv[i] = rms(own[1]);
+      }, 100);
     }
     this.mixed = dest.stream;
     this.mime = pickMime();
@@ -138,6 +158,7 @@ export class MeetingRecorder {
   stop(): Promise<Blob> {
     this.stopping ??= new Promise<void>((resolve) => {
       clearInterval(this.timer);
+      clearInterval(this.sampler);
       if (this.paused) this.resume();
       const ends = [this.piece, this.full].filter((r): r is MediaRecorder => !!r && r.state !== "inactive")
         .map((r) => new Promise<void>((done) => r.addEventListener("stop", () => setTimeout(done, 0), { once: true })));
@@ -154,6 +175,15 @@ export class MeetingRecorder {
       });
     });
     return this.stopping.then(() => new Blob(this.fullChunks, { type: this.mime || "audio/webm" }));
+  }
+
+  /** Who was louder between start and end (seconds): the microphone ("you") or the call ("others"). */
+  whoSpoke(start: number, end: number): "you" | "others" | undefined {
+    if (!this.micLv.length) return undefined;
+    let mic = 0, call = 0;
+    for (let i = Math.floor(start * 10); i <= Math.ceil(end * 10); i++) { mic += this.micLv[i] ?? 0; call += this.callLv[i] ?? 0; }
+    if (mic + call < 1e-4) return undefined;
+    return mic > call ? "you" : "others";
   }
 
   /** 0..1 loudness right now, for the level meter. */

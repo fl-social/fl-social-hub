@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Copy, Loader2, Plus, Printer, RefreshCw, Save, Search, Trash2, X } from "lucide-react";
-import { emptyMinutes, hms, minutesText, type Meeting, type Minutes } from "@/lib/meetings/types";
+import { Check, Copy, Loader2, Plus, Printer, RefreshCw, Save, Search, Trash2, Users, X } from "lucide-react";
+import { emptyMinutes, hms, minutesText, speakerKeys, speakerName, type Meeting, type Minutes } from "@/lib/meetings/types";
 
 function ListEditor({ label, items, onChange, placeholder }: { label: string; items: string[]; onChange: (v: string[]) => void; placeholder: string }) {
   return (
@@ -34,6 +34,10 @@ export function MeetingView({ meeting, canEdit, canDelete, aiEnabled }: { meetin
   const [msg, setMsg] = useState<string>();
   const [notes, setNotes] = useState("");
   const [query, setQuery] = useState("");
+  const [names, setNames] = useState<Record<string, string>>(meeting.speakers ?? {});
+  const [namesDirty, setNamesDirty] = useState(false);
+  const keys = speakerKeys(meeting.transcript);
+  const who = (k?: string) => speakerName(k, names);
   const has = !!meeting.minutes || dirty;
 
   const edit = (patch: Partial<Minutes>) => { setMinutes((m) => ({ ...m, ...patch })); setDirty(true); };
@@ -54,7 +58,16 @@ export function MeetingView({ meeting, canEdit, canDelete, aiEnabled }: { meetin
     const data = await res.json().catch(() => ({}));
     setBusy(null);
     if (!res.ok) { setMsg(data.error ?? "The minutes couldn't be written."); return; }
-    setMinutes(data.minutes); setDirty(false); setTab("minutes"); setMsg("New minutes written."); router.refresh();
+    setMinutes(data.minutes); setDirty(false); if (data.speakers) setNames(data.speakers); setTab("minutes"); setMsg("New minutes written."); router.refresh();
+  }
+
+  async function saveNames() {
+    setBusy("names"); setMsg(undefined);
+    const clean = Object.fromEntries(Object.entries(names).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
+    const res = await fetch(`/api/meetings/${meeting.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ speakers: clean }) });
+    setBusy(null);
+    if (!res.ok) { setMsg((await res.json().catch(() => ({}))).error ?? "Couldn't save the names."); return; }
+    setNamesDirty(false); setMsg(canEdit && aiEnabled ? "Names saved. Write the minutes again to use them." : "Names saved."); router.refresh();
   }
 
   async function remove() {
@@ -187,11 +200,27 @@ export function MeetingView({ meeting, canEdit, canDelete, aiEnabled }: { meetin
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted" />
               <input className="input pl-9 text-sm" placeholder="Search what was said" value={query} onChange={(e) => setQuery(e.target.value)} />
             </label>
-            <button type="button" className="btn-ghost text-sm" disabled={!meeting.transcript.length} onClick={() => copy(meeting.transcript.map((l) => `[${hms(l.start)}] ${l.text}`).join("\n"), "Transcript")}><Copy className="h-4 w-4" /> Copy transcript</button>
+            <button type="button" className="btn-ghost text-sm" disabled={!meeting.transcript.length} onClick={() => copy(meeting.transcript.map((l) => `[${hms(l.start)}] ${l.speaker ? `${who(l.speaker)}: ` : ""}${l.text}`).join("\n"), "Transcript")}><Copy className="h-4 w-4" /> Copy transcript</button>
           </div>
+          {keys.length > 0 && (
+            <div className="mb-4 rounded-2xl bg-surface-2 p-3">
+              <p className="mb-2 flex items-center gap-1.5 text-sm font-extrabold"><Users className="h-4 w-4" /> Who&apos;s speaking</p>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {keys.map((k) => (
+                  <label key={k} className="block">
+                    <span className="text-xs text-muted">{speakerName(k, undefined)} · {meeting.transcript.filter((l) => l.speaker === k).length} lines</span>
+                    <input className="input mt-0.5 py-1.5 text-sm" value={names[k] ?? ""} placeholder="Name" maxLength={80} disabled={!canEdit}
+                      onChange={(e) => { setNames((n) => ({ ...n, [k]: e.target.value })); setNamesDirty(true); }} />
+                  </label>
+                ))}
+              </div>
+              {canEdit && namesDirty && <button type="button" className="btn-lime mt-2 text-sm" onClick={saveNames} disabled={busy === "names"}>{busy === "names" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save names</button>}
+              <p className="mt-2 text-xs text-muted">Speakers are told apart by their voices, so the split may not be perfect. Names you give here are used when the minutes are written again.</p>
+            </div>
+          )}
           {meeting.transcript.length ? (
             <div className="max-h-[70vh] space-y-2 overflow-y-auto pr-2 text-sm">
-              {shown.map((l, i) => <p key={i}><span className="mr-2 font-mono text-xs text-muted">{hms(l.start)}</span>{l.text}</p>)}
+              {shown.map((l, i) => <p key={i}><span className="mr-2 font-mono text-xs text-muted">{hms(l.start)}</span>{l.speaker && l.speaker !== shown[i - 1]?.speaker && <b className="mr-1.5">{who(l.speaker)}:</b>}{l.text}</p>)}
               {!shown.length && <p className="text-muted">Nothing matches.</p>}
             </div>
           ) : (

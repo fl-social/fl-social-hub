@@ -1,5 +1,6 @@
 /** A recorded meeting: its transcript and the minutes written from it. Shared by server and browser. */
-export type MeetingLine = { start: number; end: number; text: string };
+/** speaker: "you" (the person recording), "others" (everyone else on a call) or "s0", "s1"… (told apart by Deepgram). */
+export type MeetingLine = { start: number; end: number; text: string; speaker?: string };
 
 export type ActionItem = { task: string; owner: string; due: string; done?: boolean };
 
@@ -24,6 +25,8 @@ export interface Meeting {
   /** Seconds of audio. */
   duration: number;
   transcript: MeetingLine[];
+  /** Names given to speakers, by speaker key (see MeetingLine). */
+  speakers?: Record<string, string>;
   minutes: Minutes | null;
   /** "recording" while it's still being recorded or transcribed. */
   status: "recording" | "ready";
@@ -33,6 +36,20 @@ export interface Meeting {
 }
 
 export const emptyMinutes = (): Minutes => ({ summary: "", attendees: [], discussion: [], decisions: [], actions: [], prayer: [], nextMeeting: "" });
+
+/** What to call a speaker: their given name, else "You", "Others on the call" or "Speaker 2". */
+export function speakerName(key: string | undefined, names: Record<string, string> | undefined): string {
+  if (!key) return "";
+  const given = names?.[key]?.trim();
+  if (given) return given;
+  if (key === "you") return "You";
+  if (key === "others") return "Others on the call";
+  const n = Number(key.replace(/^s/, ""));
+  return Number.isFinite(n) ? `Speaker ${n + 1}` : key;
+}
+
+/** Speaker keys in the order they first speak. */
+export const speakerKeys = (lines: MeetingLine[]) => [...new Set(lines.map((l) => l.speaker).filter((s): s is string => !!s))];
 
 /** 75 → "1:15", 3725 → "1:02:05" */
 export function hms(s: number) {

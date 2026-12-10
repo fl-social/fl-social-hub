@@ -5,7 +5,7 @@ import { atLeast, can } from "@/lib/permissions";
 import { deleteMeeting, getMeeting, logActivity, saveMeeting } from "@/lib/data";
 import { nowIso } from "@/lib/db";
 
-const Line = z.object({ start: z.number(), end: z.number(), text: z.string().max(2000) });
+const Line = z.object({ start: z.number(), end: z.number(), text: z.string().max(2000), speaker: z.string().max(20).optional() });
 const Minutes = z.object({
   summary: z.string().max(10_000),
   attendees: z.array(z.string().max(120)).max(200),
@@ -20,6 +20,7 @@ const Patch = z.object({
   date: z.string().datetime().optional(),
   duration: z.number().min(0).max(24 * 3600).optional(),
   transcript: z.array(Line).max(40_000).optional(),
+  speakers: z.record(z.string().max(20), z.string().trim().max(80)).optional(),
   minutes: Minutes.nullable().optional(),
   status: z.enum(["recording", "ready"]).optional(),
 });

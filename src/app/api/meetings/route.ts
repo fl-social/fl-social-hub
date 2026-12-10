@@ -5,6 +5,7 @@ import { can } from "@/lib/permissions";
 import { logActivity, saveMeeting } from "@/lib/data";
 import { newId, nowIso } from "@/lib/db";
 import type { Meeting } from "@/lib/meetings/types";
+import { fullName } from "@/lib/member-name";
 
 const Body = z.object({
   title: z.string().trim().min(1).max(200),
@@ -21,9 +22,9 @@ export async function POST(req: NextRequest) {
   const now = nowIso();
   const m: Meeting = {
     id: newId(), title: parsed.data.title, kind: parsed.data.kind, date: parsed.data.date ?? now,
-    duration: 0, transcript: [], minutes: null, status: "recording", createdBy: me!.id, createdAt: now, updatedAt: now,
+    duration: 0, transcript: [], speakers: { you: fullName(me!) }, minutes: null, status: "recording", createdBy: me!.id, createdAt: now, updatedAt: now,
   };
   await saveMeeting(m);
   await logActivity(me!.id, "started a meeting record", m.title);
-  return NextResponse.json({ id: m.id });
+  return NextResponse.json({ id: m.id, me: fullName(me!) });
 }
