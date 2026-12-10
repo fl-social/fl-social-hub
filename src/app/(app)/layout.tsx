@@ -56,6 +56,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/checklist", label: "Ready to post", icon: "publish", show: can.approve(me), badge: ready },
     { href: "/analytics", label: "Analytics", icon: "analytics", show: true },
     { href: "/media", label: "Media", icon: "media", show: true },
+    { href: "/studio", label: "Studio", icon: "studio", show: can.createPost(me) },
     { href: "/team", label: "Team", icon: "team", show: true },
     { href: "/settings", label: "Settings", icon: "settings", show: can.manageSettings(me) },
   ];

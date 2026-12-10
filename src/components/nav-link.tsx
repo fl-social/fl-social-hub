@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  BarChart3, BadgeCheck, CalendarDays, Compass, Images, Inbox, LayoutDashboard, PenLine, Send, Settings, Users,
+  BarChart3, BadgeCheck, CalendarDays, Clapperboard, Compass, Images, Inbox, LayoutDashboard, PenLine, Send, Settings, Users,
 } from "lucide-react";
 import { ZazaAvatar } from "./zaza-avatar";
 
@@ -17,6 +17,7 @@ const ICONS = {
   publish: Send,
   analytics: BarChart3,
   media: Images,
+  studio: Clapperboard,
   team: Users,
   settings: Settings,
 } as const;

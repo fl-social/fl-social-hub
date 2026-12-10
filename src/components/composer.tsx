@@ -74,8 +74,10 @@ function Field({ f, value, onChange, id }: { f: SettingField; value: Options[str
 }
 
 export function Composer({
-  post, media, canApprove, canUpload, groups, defaultGroupId, zazaEnabled = false, initialDate, initialMode, history,
+  post, media, canApprove, canUpload, groups, defaultGroupId, zazaEnabled = false, initialDate, initialMode, history, initialMediaIds,
 }: {
+  /** Media to attach straight away, e.g. a video just made in the Studio. */
+  initialMediaIds?: string[];
   /** New post started from a calendar day (YYYY-MM-DD) and whether it should be scheduled. */
   initialDate?: string;
   initialMode?: "draft" | "schedule";
@@ -101,7 +103,7 @@ export function Composer({
   );
   const [tab, setTab] = useState<string>(selected[0] ?? "youtube");
   const [library, setLibrary] = useState<MediaItem[]>(media);
-  const [mediaIds, setMediaIds] = useState<string[]>(post?.mediaIds ?? []);
+  const [mediaIds, setMediaIds] = useState<string[]>(post?.mediaIds ?? initialMediaIds ?? []);
   const [showLibrary, setShowLibrary] = useState(false);
   const [thumbnail, setThumbnail] = useState<Post["thumbnail"]>(post?.thumbnail);
   const [mode, setMode] = useState<PublishMode>(post?.publishMode ?? (post?.scheduledAt ? "schedule" : initialMode ?? "draft"));
@@ -109,6 +111,19 @@ export function Composer({
   const [tz, setTz] = useState(0);
   const [clientError, setClientError] = useState<string>();
   useEffect(() => setTz(new Date().getTimezoneOffset()), []);
+  // Title and caption suggested in the Studio for a clip that's just been made.
+  useEffect(() => {
+    if (post || !initialMediaIds?.length) return;
+    try {
+      const raw = sessionStorage.getItem("tables:studio-draft");
+      if (!raw) return;
+      sessionStorage.removeItem("tables:studio-draft");
+      const d = JSON.parse(raw) as { title?: string; caption?: string };
+      if (d.caption) setCaption(d.caption);
+      const t = document.getElementById("title") as HTMLInputElement | null;
+      if (t && d.title && !t.value) t.value = d.title;
+    } catch { /* nothing to pre-fill */ }
+  }, [post, initialMediaIds]);
 
   // Zaza caption help
   const [zazaOpen, setZazaOpen] = useState(false);

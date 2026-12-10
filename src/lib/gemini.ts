@@ -34,6 +34,8 @@ export async function geminiGenerate(opts: {
    * Flash-Lite model goes first: it's faster and has a much larger free daily allowance.
    */
   smart?: boolean;
+  /** Per-call time limit (default 25 s). Longer for heavy jobs such as transcribing audio. */
+  timeoutMs?: number;
 }): Promise<string> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("Zaza isn't switched on yet: the free AI key hasn't been added.");
@@ -55,7 +57,7 @@ export async function geminiGenerate(opts: {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": key },
       body: build(thinking),
-      signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? CALL_TIMEOUT_MS),
     });
     if (!res.ok) throw new GeminiError(res.status, (await res.text()).slice(0, 4000));
     const data = await res.json();
