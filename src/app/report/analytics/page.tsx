@@ -9,6 +9,7 @@ import { Burst, PlatformIcon, Sparkle } from "@/components/ui";
 import { Doodle } from "@/components/doodles";
 import { ZazaAvatar } from "@/components/zaza-avatar";
 import { Editable, ReportToolbar, ZazaInsights } from "@/components/report-parts";
+import { assistantName } from "@/lib/assistant";
 
 export const metadata: Metadata = { title: "Analytics report · Tables" };
 
@@ -47,7 +48,7 @@ export default async function AnalyticsReport({
 }) {
   const me = await requireMember();
   const q = await searchParams;
-  const a = await analyticsFor(me, q);
+  const [a, aiName] = await Promise.all([analyticsFor(me, q), assistantName()]);
   const { range, totals } = a;
   const platformName = range.platform ? platformById(range.platform)?.name : "All platforms";
   const c = a.compare;
@@ -260,13 +261,14 @@ export default async function AnalyticsReport({
           <SlideFooter n={++n + 1} label={range.label} />
         </section>
 
-        {/* 5. Zaza insights */}
+        {/* 5. Assistant insights */}
         <section className="slide bg-surface p-14">
           <div className="flex items-start gap-5">
             <ZazaAvatar size={84} animated={false} />
-            <SlideTitle kicker="Insights by Zaza" title="What the numbers are telling us" />
+            <SlideTitle kicker={`Insights by ${aiName}`} title="What the numbers are telling us" />
           </div>
           <ZazaInsights
+            name={aiName}
             enabled={geminiConfigured()}
             storageKey={`report:${key}:insights`}
             context={{ kind: "analytics", ...rangeParams(range) }}

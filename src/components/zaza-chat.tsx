@@ -6,6 +6,7 @@ import { prepareFile, toWav, type OutgoingFile } from "@/lib/client-files";
 import { ProposalList, splitProposals, type Proposal } from "./zaza-proposals";
 import { ZazaAvatar } from "./zaza-avatar";
 import { Sparkle } from "./ui";
+import { useAssistantName } from "./assistant-name";
 
 type Shown = { name: string; kind: OutgoingFile["kind"]; preview?: string };
 type Msg = { role: "user" | "assistant"; content: string; files?: Shown[]; proposals?: Proposal[] };
@@ -23,7 +24,7 @@ export const ZAZA_SUGGESTIONS = [
   "Give me 5 content ideas for our next campaign",
 ];
 
-/** Renders Zaza's light formatting (**bold**, "- " bullets, line breaks) without using raw HTML. */
+/** Renders the assistant's light formatting (**bold**, "- " bullets, line breaks) without using raw HTML. */
 function Rich({ text }: { text: string }) {
   const inline = (s: string) =>
     s.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
@@ -58,13 +59,14 @@ export function ZazaChat({
   compact?: boolean;
   initialPrompt?: string;
   enabled: boolean;
-  /** Extra page context Zaza should answer from, e.g. { kind: "analytics", from, to, platform }. */
+  /** Extra page context the assistant should answer from, e.g. { kind: "analytics", from, to, platform }. */
   context?: Record<string, string>;
   storageKey?: string;
   suggestions?: string[];
   intro?: string;
   heightClass?: string;
 }) {
+  const aiName = useAssistantName();
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [files, setFiles] = useState<OutgoingFile[]>([]);
@@ -117,8 +119,8 @@ export function ZazaChat({
           : m.files?.length ? { attachmentNames: m.files.map((f) => f.name) } : {}),
       }));
       const res = await fetch("/api/zaza", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: payload, context }) });
-      const data = await res.json().catch(() => ({ error: res.status === 413 ? "Those files are too big for Zaza." : "Zaza couldn't answer just now." }));
-      if (!res.ok) throw new Error(data.error ?? "Zaza couldn't answer just now.");
+      const data = await res.json().catch(() => ({ error: res.status === 413 ? `Those files are too big for ${aiName}.` : `${aiName} couldn't answer just now.` }));
+      if (!res.ok) throw new Error(data.error ?? `${aiName} couldn't answer just now.`);
       const { text: reply, proposals } = splitProposals(data.reply);
       setMessages([...next, { role: "assistant", content: reply, proposals: proposals.length ? proposals : undefined }]);
     } catch (e) {
@@ -134,7 +136,7 @@ export function ZazaChat({
     try {
       const prepared = await Promise.all([...list].slice(0, 4 - files.length).map(prepareFile));
       const all = [...files, ...prepared];
-      if (all.reduce((s, f) => s + f.size, 0) > MAX_BYTES) return setError("That's a bit big for Zaza. Keep attachments under 3 MB in total.");
+      if (all.reduce((s, f) => s + f.size, 0) > MAX_BYTES) return setError(`That's a bit big for ${aiName}. Keep attachments under 3 MB in total.`);
       setFiles(all);
     } catch {
       setError("Couldn't read that file.");
@@ -148,7 +150,7 @@ export function ZazaChat({
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
-      return setError("Zaza needs microphone access to hear voice notes. Allow it in your browser and try again.");
+      return setError(`${aiName} needs microphone access to hear voice notes. Allow it in your browser and try again.`);
     }
     const rec = new MediaRecorder(stream);
     const chunks: Blob[] = [];
@@ -180,7 +182,7 @@ export function ZazaChat({
     return (
       <div className="flex flex-col items-center p-6 text-center">
         <ZazaAvatar size={compact ? 72 : 110} className="animate-float" />
-        <h3 className="mt-3 text-xl font-extrabold">Zaza is almost ready!</h3>
+        <h3 className="mt-3 text-xl font-extrabold">{aiName} is almost ready!</h3>
         <p className="mt-1 max-w-sm text-sm text-muted">
           She needs the free Google Gemini key to start talking. An admin adds it once, then she can write captions and catch you up on the team.
         </p>
@@ -214,7 +216,7 @@ export function ZazaChat({
               <ZazaAvatar size={compact ? 80 : 120} className="animate-float" />
               <Sparkle className="absolute -right-2 top-2 h-5 w-5 text-accent animate-twinkle" />
             </div>
-            <h3 className="mt-3 text-2xl font-extrabold">Hi, I&apos;m Zaza!</h3>
+            <h3 className="mt-3 text-2xl font-extrabold">Hi, I&apos;m {aiName}!</h3>
             <p className="mt-1 max-w-sm text-sm text-muted">{intro}</p>
             <div className="mt-4 flex max-w-xl flex-wrap justify-center gap-2">
               {suggestions.slice(0, compact ? 4 : 6).map((s) => (
@@ -249,7 +251,7 @@ export function ZazaChat({
         {busy && (
           <div className="flex items-center gap-2">
             <ZazaAvatar size={34} />
-            <div className="flex gap-1 rounded-3xl bg-surface-2 px-4 py-3" aria-label="Zaza is thinking">
+            <div className="flex gap-1 rounded-3xl bg-surface-2 px-4 py-3" aria-label={`${aiName} is thinking`}>
               {[0, 1, 2].map((d) => <span key={d} className="h-2 w-2 animate-bounce rounded-full bg-accent" style={{ animationDelay: `${d * 120}ms` }} />)}
             </div>
           </div>
@@ -287,8 +289,8 @@ export function ZazaChat({
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input); } }}
               onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); addFiles(e.clipboardData.files); } }}
               rows={1}
-              placeholder={files.length ? "Add a message (optional)…" : "Ask Zaza anything…"}
-              aria-label="Message Zaza"
+              placeholder={files.length ? "Add a message (optional)…" : `Ask ${aiName} anything…`}
+              aria-label={`Message ${aiName}`}
               className="input max-h-32 min-h-10 flex-1 resize-none py-2.5"
             />
             {input.trim() || files.length ? (

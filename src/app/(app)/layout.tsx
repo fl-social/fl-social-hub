@@ -24,6 +24,8 @@ import { geminiConfigured } from "@/lib/gemini";
 import { groupScope } from "@/lib/groups";
 import { notificationsFor } from "@/lib/notify";
 import { NotificationBell } from "@/components/notification-bell";
+import { AssistantNameProvider } from "@/components/assistant-name";
+import { assistantName } from "@/lib/assistant";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const me = await requireMember();
@@ -35,7 +37,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const scope = await groupScope(me);
   const sidebarCollapsed = (await cookies()).get(SIDEBAR_COOKIE)?.value === "1";
   // Only the posts the sidebar counts need (not every post ever made).
-  const [allPosts, notifications] = await Promise.all([listPostsByStatus("pending_approval", "approved"), notificationsFor(me.id, 20)]);
+  const [allPosts, notifications, aiName] = await Promise.all([listPostsByStatus("pending_approval", "approved"), notificationsFor(me.id, 20), assistantName()]);
   const posts = allPosts.filter(scope.inScope);
   const switcher = (
     <GroupSwitcher
@@ -49,7 +51,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   const nav: { href: string; label: string; icon: NavIcon; show: boolean; badge?: number }[] = [
     { href: "/", label: "Home", icon: "dashboard", show: true },
-    { href: "/zaza", label: "Zaza", icon: "zaza", show: true },
+    { href: "/zaza", label: aiName, icon: "zaza", show: true },
     { href: "/calendar", label: "Calendar", icon: "calendar", show: true },
     { href: "/planner", label: "Planner", icon: "planner", show: true },
     { href: "/meetings", label: "Meetings", icon: "meetings", show: can.plan(me) },
@@ -65,6 +67,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const items = nav.filter((n) => n.show);
 
   return (
+    <AssistantNameProvider name={aiName}>
     <div className="min-h-dvh md:flex">
       <SidebarFrame initialCollapsed={sidebarCollapsed}>
         <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-3 md:px-5 md:pt-6 md:pb-5 md:group-data-[collapsed=true]/sb:justify-center md:group-data-[collapsed=true]/sb:px-3">
@@ -131,5 +134,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       )}
       <ZazaFloating enabled={geminiConfigured()} />
     </div>
+    </AssistantNameProvider>
   );
 }

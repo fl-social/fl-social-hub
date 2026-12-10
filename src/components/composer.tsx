@@ -14,6 +14,7 @@ import { PlatformIcon } from "./ui";
 import { ZazaAvatar } from "./zaza-avatar";
 import { Doodle } from "./doodles";
 import { ThumbnailPicker } from "./thumbnail-picker";
+import { useAssistantName } from "./assistant-name";
 
 type PublishMode = "draft" | "now" | "schedule";
 
@@ -87,6 +88,7 @@ export function Composer({
   post?: Post; media: MediaItem[]; canApprove: boolean; canUpload: boolean;
   groups: { id: string; name: string; color: string }[]; defaultGroupId: string;
 }) {
+  const aiName = useAssistantName();
   const [groupId, setGroupId] = useState(post?.groupId && groups.some((g) => g.id === post.groupId) ? post.groupId : defaultGroupId);
   const group = groups.find((g) => g.id === groupId);
   const [state, action, pending] = useActionState<FormState, FormData>(savePostAction, undefined);
@@ -125,7 +127,7 @@ export function Composer({
     } catch { /* nothing to pre-fill */ }
   }, [post, initialMediaIds]);
 
-  // Zaza caption help
+  // Assistant caption help
   const [zazaOpen, setZazaOpen] = useState(false);
   const [zazaNote, setZazaNote] = useState("");
   const [zazaBusy, setZazaBusy] = useState(false);
@@ -141,7 +143,7 @@ export function Composer({
         body: JSON.stringify({ title, draft: caption, instructions: zazaNote, platforms: selected }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Zaza couldn't write that.");
+      if (!res.ok) throw new Error(data.error ?? `${aiName} couldn't write that.`);
       setCaption(data.caption);
       if (Object.keys(data.perPlatform ?? {}).length) {
         setOverrides((o) => ({ ...o, ...data.perPlatform }));
@@ -255,7 +257,7 @@ export function Composer({
               </div>
               {zazaEnabled && (
                 <button type="button" onClick={() => setZazaOpen((o) => !o)} className="pill border-2 border-line bg-surface py-1 transition hover:-translate-y-0.5 hover:border-accent hover:text-accent">
-                  <ZazaAvatar size={20} animated={false} /> Write with Zaza
+                  <ZazaAvatar size={20} animated={false} /> Write with {aiName}
                 </button>
               )}
             </div>

@@ -335,3 +335,16 @@ export async function disconnectDriveAction() {
   await logActivity(me.id, "disconnected Google Drive");
   revalidatePath("/settings");
 }
+
+/** Admins choose what the team's AI assistant is called (shown across the app and used in its prompts). */
+export async function setAssistantNameAction(formData: FormData) {
+  const me = await requireMember();
+  if (!can.manageSettings(me)) throw new Error("Admins only.");
+  const { ASSISTANT_NAME_MAX } = await import("@/lib/assistant");
+  const name = String(formData.get("name") ?? "").replace(/\s+/g, " ").trim().slice(0, ASSISTANT_NAME_MAX);
+  const { putSetting } = await import("@/lib/data");
+  await putSetting("assistant", { name });
+  await logActivity(me.id, "renamed the AI assistant", name || "Assistant");
+  revalidatePath("/", "layout");
+  redirect("/settings?assistant=saved");
+}

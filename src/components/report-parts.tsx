@@ -42,8 +42,8 @@ function Bold({ s }: { s: string }) {
   return <>{s.split(/(\*\*[^*]+\*\*)/g).map((p, i) => (p.startsWith("**") && p.endsWith("**") ? <strong key={i}>{p.slice(2, -2)}</strong> : <Fragment key={i}>{p}</Fragment>))}</>;
 }
 
-/** Zaza writes 4–6 insights from the same data as the report; editable afterwards. */
-export function ZazaInsights({ context, enabled, storageKey }: { context: Record<string, string>; enabled: boolean; storageKey: string }) {
+/** The assistant writes 4–6 insights from the same data as the report; editable afterwards. */
+export function ZazaInsights({ context, enabled, storageKey, name = "Assistant" }: { context: Record<string, string>; enabled: boolean; storageKey: string; name?: string }) {
   const [points, setPoints] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -61,7 +61,7 @@ export function ZazaInsights({ context, enabled, storageKey }: { context: Record
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Zaza couldn't write insights just now.");
+      if (!res.ok) throw new Error(data.error ?? `${name} couldn't write insights just now.`);
       const lines = String(data.reply).split("\n").map((l) => l.replace(/^\s*[-*•]\s*/, "").trim()).filter(Boolean).slice(0, 7);
       setPoints(lines);
       save(storageKey, JSON.stringify(lines));
@@ -79,12 +79,12 @@ export function ZazaInsights({ context, enabled, storageKey }: { context: Record
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storageKey, enabled]);
 
-  if (!enabled) return <p className="text-sm text-muted">Zaza&apos;s insights appear here once the AI key is added. You can write your own notes on the next page.</p>;
+  if (!enabled) return <p className="text-sm text-muted">{name}&apos;s insights appear here once the AI key is added. You can write your own notes on the next page.</p>;
 
   return (
     <div>
       {busy && points.length === 0 && (
-        <div className="space-y-3" aria-label="Zaza is writing insights">
+        <div className="space-y-3" aria-label={`${name} is writing insights`}>
           {[0, 1, 2, 3].map((i) => <div key={i} className="h-5 animate-pulse rounded-full bg-surface-2" style={{ width: `${90 - i * 12}%` }} />)}
         </div>
       )}
@@ -102,7 +102,7 @@ export function ZazaInsights({ context, enabled, storageKey }: { context: Record
       </ol>
       {points.length > 0 && (
         <button onClick={generate} disabled={busy} className="no-print mt-3 pill py-1 text-xs text-accent hover:bg-accent-soft disabled:opacity-50">
-          {busy ? <Sparkles className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} Ask Zaza again
+          {busy ? <Sparkles className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} Ask {name} again
         </button>
       )}
     </div>

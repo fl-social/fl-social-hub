@@ -4,10 +4,10 @@
 # and secrets AUTH_SECRET + AUTH_GOOGLE_SECRET stored in Secret Manager.
 set -euo pipefail
 
-PROJECT="${PROJECT:-dazzling-task-516309-a6}"
+PROJECT="${PROJECT:?Set PROJECT (your Google Cloud project ID)}"
 REGION="${REGION:-europe-west1}"
 SERVICE="${SERVICE:-fl-social-hub}"
-APP_URL="${APP_URL:?Set APP_URL, e.g. https://social.firstlovecenter.com}"
+APP_URL="${APP_URL:?Set APP_URL, e.g. https://social.example.com}"
 AUTH_GOOGLE_ID="${AUTH_GOOGLE_ID:?Set AUTH_GOOGLE_ID (OAuth client ID)}"
 ADMIN_EMAILS="${ADMIN_EMAILS:?Set ADMIN_EMAILS (comma-separated first admins)}"
 

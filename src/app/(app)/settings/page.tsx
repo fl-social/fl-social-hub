@@ -6,7 +6,9 @@ import { driveConfigured, driveSettings } from "@/lib/drive";
 import { mailerSettings } from "@/lib/mailer";
 import { PLATFORMS } from "@/lib/platforms";
 import { PageHeader, PlatformIcon, fmtDate } from "@/components/ui";
-import { disconnectDriveAction } from "../../actions";
+import { disconnectDriveAction, setAssistantNameAction } from "../../actions";
+import { assistantName, ASSISTANT_NAME_MAX } from "@/lib/assistant";
+import { ZazaAvatar } from "@/components/zaza-avatar";
 import { checkTelegramAction, linkTelegramChatAction } from "../../telegram-actions";
 import { telegramConfigured, telegramSettings } from "@/lib/telegram";
 import { listGroups } from "@/lib/groups";
@@ -24,13 +26,13 @@ import { getSetting } from "@/lib/data";
 
 const AUTO_READY = ["facebook", "instagram"];
 
-export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ drive?: string; mailer?: string; telegram?: string; checked?: string }> }) {
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ drive?: string; mailer?: string; telegram?: string; checked?: string; assistant?: string }> }) {
   const me = await requireCan((m) => can.manageSettings(m));
   // The database meter is for the app owner only (OWNER_EMAIL, else the first bootstrap admin).
   const owner = (process.env.OWNER_EMAIL ?? (process.env.ADMIN_EMAILS ?? "").split(",")[0] ?? "").trim().toLowerCase();
   const isOwner = !!owner && me.email.toLowerCase() === owner;
-  const { drive: driveMsg, mailer: mailerMsg, telegram: tgMsg, checked } = await searchParams;
-  const [drive, mailer, telegram, groups, conns] = await Promise.all([driveSettings(), mailerSettings(), telegramSettings(), listGroups(), listConnections()]);
+  const { drive: driveMsg, mailer: mailerMsg, telegram: tgMsg, checked, assistant: assistantMsg } = await searchParams;
+  const [drive, mailer, telegram, groups, conns, aiName] = await Promise.all([driveSettings(), mailerSettings(), telegramSettings(), listGroups(), listConnections(), assistantName()]);
   type Usage = { reads?: number; writes?: number; deletes?: number };
   const turso = dataBackend() === "turso";
   const dayKey = turso ? usageDayKey : usageKey;
@@ -72,6 +74,21 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </span>
         <span aria-hidden className="text-2xl transition group-hover:translate-x-1">→</span>
       </Link>
+
+      <section id="assistant" className="card mb-6 scroll-mt-6 p-5">
+        <h2 className="flex items-center gap-2 font-semibold"><ZazaAvatar size={22} animated={false} /> AI assistant</h2>
+        <p className="mt-1 text-sm text-muted">
+          Give the team&apos;s assistant a name. It appears in the sidebar, the chat, captions and reports, and the assistant introduces itself by it.
+        </p>
+        {assistantMsg === "saved" && <p className="mt-3 rounded-2xl bg-ok-soft px-4 py-2.5 text-sm text-ok">Saved. The assistant is now called {aiName}.</p>}
+        <form action={setAssistantNameAction} className="mt-4 flex flex-wrap items-end gap-3">
+          <div>
+            <label className="label" htmlFor="assistant-name">Name</label>
+            <input id="assistant-name" name="name" className="input" defaultValue={aiName} maxLength={ASSISTANT_NAME_MAX} placeholder="Assistant" />
+          </div>
+          <button className="btn-primary">Save name</button>
+        </form>
+      </section>
 
       <section className="card mb-6 p-5">
         <h2 className="font-semibold">Google Drive (media storage)</h2>

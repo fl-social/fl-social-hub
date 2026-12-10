@@ -38,7 +38,7 @@ export async function geminiGenerate(opts: {
   timeoutMs?: number;
 }): Promise<string> {
   const key = process.env.GEMINI_API_KEY;
-  if (!key) throw new Error("Zaza isn't switched on yet: the free AI key hasn't been added.");
+  if (!key) throw new Error("The AI assistant isn't switched on yet: the free AI key hasn't been added.");
   const build = (thinking: object | null) => JSON.stringify({
     systemInstruction: { parts: [{ text: opts.system }] },
     contents: opts.turns.map((t) => ({
@@ -96,7 +96,7 @@ export async function geminiGenerate(opts: {
     try {
       const text = await tryModel(model);
       console.log(`[gemini] ${model} ok in ${Date.now() - t0}ms${opts.fast ? ` (fast setting #${fastChoice.get(model)})` : ""}`);
-      if (!text) throw new Error("Zaza didn't have an answer that time. Try rephrasing?");
+      if (!text) throw new Error("The AI didn't have an answer that time. Try rephrasing?");
       return text;
     } catch (e) {
       last = e;
@@ -111,11 +111,11 @@ export async function geminiGenerate(opts: {
   }
 
   if (last instanceof GeminiError) {
-    if (last.status === 503 || last.status === 500) throw new Error("Zaza's AI service is very busy right now. Please try again in a minute.");
-    if (last.status === 429) throw new Error("Zaza's free daily allowance is used up for now. Try again in a little while.");
+    if (last.status === 503 || last.status === 500) throw new Error("The AI service is very busy right now. Please try again in a minute.");
+    if (last.status === 429) throw new Error("The AI's free daily allowance is used up for now. Try again in a little while.");
     throw new Error(`The AI service returned an error (${last.status}).`);
   }
   if (last instanceof Error && (last.name === "TimeoutError" || last.name === "AbortError"))
-    throw new Error("Zaza took too long to answer. Please try again.");
-  throw last instanceof Error ? last : new Error("Zaza couldn't answer just now.");
+    throw new Error("The AI took too long to answer. Please try again.");
+  throw last instanceof Error ? last : new Error("The AI couldn't answer just now.");
 }

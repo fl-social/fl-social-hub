@@ -4,6 +4,7 @@ import mammoth from "mammoth";
 import { currentMember } from "@/lib/session";
 import { geminiConfigured, geminiGenerate, type Turn } from "@/lib/gemini";
 import { teamSnapshot, ZAZA_SYSTEM } from "@/lib/zaza";
+import { assistantName } from "@/lib/assistant";
 import { analyticsBrief, analyticsFor, channelAnalytics } from "@/lib/analytics";
 
 export const maxDuration = 60;
@@ -45,7 +46,7 @@ async function toTurn(m: z.infer<typeof Body>["messages"][number], isLast: boole
       } else if (TEXTISH.test(mime)) {
         notes.push(`[Attached file "${a.name}":]\n${Buffer.from(a.data, "base64").toString("utf8").slice(0, 40_000)}`);
       } else {
-        throw new Error(`Zaza can't read ${a.name} yet. Try an image, PDF, Word document, text file or voice note.`);
+        throw new Error(`The assistant can't read ${a.name} yet. Try an image, PDF, Word document, text file or voice note.`);
       }
     }
   } else if (m.attachmentNames?.length) {
@@ -54,15 +55,16 @@ async function toTurn(m: z.infer<typeof Body>["messages"][number], isLast: boole
   return { role, text: [m.content, ...notes].filter(Boolean).join("\n\n"), files: files.length ? files : undefined };
 }
 
-/** Chat with Zaza. She answers from a live, permission-scoped snapshot of the team's work. */
+/** Chat with the assistant. It answers from a live, permission-scoped snapshot of the team's work. */
 export async function POST(req: NextRequest) {
   const me = await currentMember();
   if (!me) return NextResponse.json({ error: "Please sign in." }, { status: 401 });
-  if (!geminiConfigured()) return NextResponse.json({ error: "Zaza isn't switched on yet: an admin needs to add the free AI key." }, { status: 409 });
+  const name = await assistantName();
+  if (!geminiConfigured()) return NextResponse.json({ error: `${name} isn't switched on yet: an admin needs to add the free AI key.` }, { status: 409 });
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid message." }, { status: 400 });
   const size = parsed.data.messages.flatMap((m) => m.attachments ?? []).reduce((s, a) => s + a.data.length, 0);
-  if (size > MAX_B64) return NextResponse.json({ error: "Those files are too big for Zaza. Keep attachments under 3 MB in total." }, { status: 413 });
+  if (size > MAX_B64) return NextResponse.json({ error: `Those files are too big for ${name}. Keep attachments under 3 MB in total.` }, { status: 413 });
 
   try {
     const t0 = Date.now();
@@ -71,7 +73,7 @@ export async function POST(req: NextRequest) {
     const msgs = parsed.data.messages.slice(-20);
     const turns = await Promise.all(msgs.map((m, i) => toTurn(m, i === msgs.length - 1)));
     if (turns[0].role !== "user") turns.shift();
-    let system = ZAZA_SYSTEM(snapshot);
+    let system = ZAZA_SYSTEM(snapshot, name);
     const ctx = parsed.data.context;
     if (ctx?.kind === "analytics") {
       const aq = { from: ctx.from, to: ctx.to, range: ctx.range, platform: ctx.platform, cmp: ctx.cmp, cfrom: ctx.cfrom, cto: ctx.cto, group: ctx.group };

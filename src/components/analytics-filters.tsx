@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CalendarRange, Download, FileSpreadsheet, FileText, Presentation } from "lucide-react";
 import { PlatformIcon } from "./ui";
+import { useAssistantName } from "./assistant-name";
 
 const PRESETS = [
   { id: "7d", label: "7 days" },
@@ -35,6 +36,7 @@ export function AnalyticsFilters({
   /** URL params for exports and the report: exactly what's on screen. */
   query: string;
 }) {
+  const aiName = useAssistantName();
   const params = useSearchParams();
   const router = useRouter();
   const path = usePathname();
@@ -135,7 +137,7 @@ export function AnalyticsFilters({
           <div className="absolute right-0 z-40 mt-2 w-64 overflow-hidden rounded-3xl border border-line bg-surface p-1.5 shadow-2xl animate-pop">
             <a href={`/report/analytics?${q}`} target="_blank" rel="noreferrer" onClick={() => setExportOpen(false)} className="flex items-start gap-3 rounded-2xl p-3 hover:bg-surface-2">
               <Presentation className="mt-0.5 h-5 w-5 text-accent" />
-              <span><span className="block text-sm font-semibold">PDF report</span><span className="block text-xs text-muted">Presentation-style, with charts, Zaza&apos;s insights and your notes</span></span>
+              <span><span className="block text-sm font-semibold">PDF report</span><span className="block text-xs text-muted">Presentation-style, with charts, {aiName}&apos;s insights and your notes</span></span>
             </a>
             <a href={`/api/analytics/export?format=xlsx&${q}`} onClick={() => setExportOpen(false)} className="flex items-start gap-3 rounded-2xl p-3 hover:bg-surface-2">
               <FileSpreadsheet className="mt-0.5 h-5 w-5 text-ok" />

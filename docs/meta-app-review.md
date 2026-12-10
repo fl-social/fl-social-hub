@@ -90,7 +90,7 @@ Don't request the ads permissions (ads_management, ads_read). FL Social Hub does
 - Dashboard → **Publish** the app (switch to Live).
 - Nothing needs reconnecting. Webhooks start delivering everyone's comments and DMs, and Facebook comments show real names.
 - Remove the reviewer account from the Team page.
-- When the site moves to social.firstlovecenter.com, update in the Meta app: the Facebook Login redirect (`/api/meta/callback`), the Instagram Login redirect (`/api/instagram/callback`), the data deletion URL, and re-run `/api/meta/setup-webhooks` so webhooks point at the new address.
+- When the site moves to social.example.com, update in the Meta app: the Facebook Login redirect (`/api/meta/callback`), the Instagram Login redirect (`/api/instagram/callback`), the data deletion URL, and re-run `/api/meta/setup-webhooks` so webhooks point at the new address.
 
 ## Useful admin links (FL Social Hub)
 - Re-run webhook setup: https://fl-social-hub.vercel.app/api/meta/setup-webhooks

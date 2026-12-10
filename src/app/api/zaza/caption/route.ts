@@ -4,6 +4,7 @@ import { currentMember } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { geminiConfigured, geminiGenerate } from "@/lib/gemini";
 import { PLATFORMS } from "@/lib/platforms";
+import { assistantName } from "@/lib/assistant";
 
 export const maxDuration = 60;
 
@@ -14,15 +15,16 @@ const Body = z.object({
   platforms: z.array(z.string()).max(10).default([]),
 });
 
-/** Zaza writes (or improves) a caption, plus per-platform versions where length or style differ. */
+/** The assistant writes (or improves) a caption, plus per-platform versions where length or style differ. */
 export async function POST(req: NextRequest) {
   const me = await currentMember();
   if (!can.createPost(me)) return NextResponse.json({ error: "You don't have permission to write posts." }, { status: 403 });
-  if (!geminiConfigured()) return NextResponse.json({ error: "Zaza isn't switched on yet: an admin needs to add the free AI key." }, { status: 409 });
+  const name = await assistantName();
+  if (!geminiConfigured()) return NextResponse.json({ error: `${name} isn't switched on yet: an admin needs to add the free AI key.` }, { status: 409 });
   const parsed = Body.safeParse(await req.json());
   if (!parsed.success) return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   const { title, draft, instructions, platforms } = parsed.data;
-  if (!title.trim() && !draft.trim()) return NextResponse.json({ error: "Give the post a title or a rough caption first, so Zaza knows what it's about." }, { status: 400 });
+  if (!title.trim() && !draft.trim()) return NextResponse.json({ error: `Give the post a title or a rough caption first, so ${name} knows what it's about.` }, { status: 400 });
   const targets = PLATFORMS.filter((p) => platforms.includes(p.id));
 
   const schema = {
@@ -44,7 +46,7 @@ export async function POST(req: NextRequest) {
   try {
     const text = await geminiGenerate({
       smart: true,
-      system: `You are Zaza, the caption writer for First Love Church's media team. Write warm, faith-filled, engaging social captions that stay faithful to the message given. Use a strong first line, a clear call to action where it fits, and a few relevant hashtags. Emojis are welcome but don't overdo them.`,
+      system: `You are ${name}, the caption writer for First Love Church's media team. Write warm, faith-filled, engaging social captions that stay faithful to the message given. Use a strong first line, a clear call to action where it fits, and a few relevant hashtags. Emojis are welcome but don't overdo them.`,
       turns: [{
         role: "user",
         text: `Post title: ${title || "(none)"}

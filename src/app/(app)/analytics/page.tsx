@@ -9,6 +9,7 @@ import { Burst, PageHeader, PlatformIcon, Sparkle } from "@/components/ui";
 import { AnalyticsFilters } from "@/components/analytics-filters";
 import { ZazaChat } from "@/components/zaza-chat";
 import { ZazaAvatar } from "@/components/zaza-avatar";
+import { assistantName } from "@/lib/assistant";
 
 function Change({ value, was, label }: { value?: number | null; was?: number | string; label?: string }) {
   if (was === undefined) return null;
@@ -33,7 +34,7 @@ export default async function AnalyticsPage({
 }) {
   const me = await requireMember();
   const q = await searchParams;
-  const [a, ch, scope] = await Promise.all([analyticsFor(me, q), channelAnalytics(me, q), groupScope(me)]);
+  const [a, ch, scope, aiName] = await Promise.all([analyticsFor(me, q), channelAnalytics(me, q), groupScope(me), assistantName()]);
   const showGroups = scope.active === "all" && scope.groups.length > 1;
   const groupHref = (id?: string) => {
     const p = new URLSearchParams(rangeParams(a.range));
@@ -321,8 +322,8 @@ export default async function AnalyticsPage({
           <div className="flex items-center gap-3 border-b border-line bg-lavender/60 px-5 py-4">
             <ZazaAvatar size={44} />
             <div>
-              <h2 className="text-lg font-extrabold leading-tight">Ask Zaza about these numbers</h2>
-              <p className="text-xs text-muted">She sees exactly what&apos;s on this page: {range.label}{c ? ` vs ${c.label}` : ""}{platformName ? `, ${platformName}` : ""}{a.groupName !== "All groups" ? `, ${a.groupName}` : ""}.</p>
+              <h2 className="text-lg font-extrabold leading-tight">Ask {aiName} about these numbers</h2>
+              <p className="text-xs text-muted">It sees exactly what&apos;s on this page: {range.label}{c ? ` vs ${c.label}` : ""}{platformName ? `, ${platformName}` : ""}{a.groupName !== "All groups" ? `, ${a.groupName}` : ""}.</p>
             </div>
           </div>
           <ZazaChat
