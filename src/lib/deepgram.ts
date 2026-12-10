@@ -1,10 +1,10 @@
 import "server-only";
 
 /**
- * Deepgram tells speakers apart in a meeting recording. Optional: needs DEEPGRAM_API_KEY (its free
- * sign-up credit covers many hours). The browser sends the recording straight to Deepgram with a
- * short-lived token from here, so the key itself never leaves the server and large files skip
- * the app's upload limit.
+ * Deepgram tells speakers apart in a meeting recording when Gladia (see gladia.ts) can't. Optional:
+ * needs DEEPGRAM_API_KEY; its one-off sign-up credit covers many hours. The browser sends the
+ * recording straight to Deepgram with a short-lived token from here, so the key never leaves the
+ * server and large files skip the app's upload limit.
  */
 export const deepgramConfigured = () => !!process.env.DEEPGRAM_API_KEY;
 

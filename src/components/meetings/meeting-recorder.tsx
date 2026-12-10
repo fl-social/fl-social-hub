@@ -155,7 +155,7 @@ export function MeetingRecorderPanel({ aiEnabled, speakersEnabled }: { aiEnabled
     if (speakersEnabled && whole?.size) {
       setStatus("Telling the speakers apart…");
       try {
-        const lines = await findSpeakers(whole);
+        const lines = await findSpeakers(whole, setStatus);
         if (lines.length) {
           // The speaker who was mostly on this device's microphone is the person recording.
           const speakers: Record<string, string> = {};

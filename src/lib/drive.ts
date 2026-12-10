@@ -157,3 +157,9 @@ export async function driveFileStream(fileId: string, range?: string | null) {
     headers: range ? { Range: range } : {},
   });
 }
+
+/** Deletes a file the app made (used for temporary meeting recordings). */
+export async function driveDelete(fileId: string) {
+  const res = await driveFetch(`/drive/v3/files/${fileId}?supportsAllDrives=true`, { method: "DELETE" });
+  if (!res.ok && res.status !== 404) throw new Error(`Drive delete failed: ${await res.text()}`);
+}
