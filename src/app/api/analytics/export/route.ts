@@ -49,7 +49,7 @@ export async function GET(req: NextRequest) {
   }
 
   const wb = new ExcelJS.Workbook();
-  wb.creator = "FL Social Hub";
+  wb.creator = "Tables";
   wb.created = new Date();
   const headerRow = (ws: ExcelJS.Worksheet, row: number) => {
     const r = ws.getRow(row);
@@ -61,7 +61,7 @@ export async function GET(req: NextRequest) {
   const s = wb.addWorksheet("Summary", { views: [{ showGridLines: false }] });
   s.columns = [{ width: 34 }, { width: 22 }, { width: 24 }, { width: 14 }];
   s.mergeCells("A1:D1");
-  s.getCell("A1").value = "FL Social Hub · Analytics";
+  s.getCell("A1").value = "Tables · Analytics";
   s.getCell("A1").font = { bold: true, size: 18, color: { argb: ACCENT } };
   s.getCell("A2").value = `${a.range.label} · ${platformName} · ${a.groupName}`;
   s.getCell("A2").font = { italic: true, color: { argb: "FF666666" } };

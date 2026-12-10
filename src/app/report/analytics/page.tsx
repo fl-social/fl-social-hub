@@ -9,7 +9,7 @@ import { Doodle } from "@/components/doodles";
 import { ZazaAvatar } from "@/components/zaza-avatar";
 import { Editable, ReportToolbar, ZazaInsights } from "@/components/report-parts";
 
-export const metadata: Metadata = { title: "Analytics report · FL Social Hub" };
+export const metadata: Metadata = { title: "Analytics report · Tables" };
 
 const STATUS_COLORS: Record<string, string> = {
   draft: "#9b95b3",
@@ -24,7 +24,7 @@ function SlideFooter({ n, label }: { n: number; label: string }) {
     <div className="absolute inset-x-14 bottom-7 flex items-center justify-between text-[11px] text-muted">
       <span className="flex items-center gap-2">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo-mark-bold.png" alt="" className="h-4 w-4" /> FL Social Hub · {label}
+        <img src="/logo-mark-bold.png" alt="" className="h-4 w-4" /> Tables · {label}
       </span>
       <span className="tabular-nums">{n}</span>
     </div>
@@ -95,7 +95,7 @@ export default async function AnalyticsReport({
           <div className="flex items-center gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/logo-mark-bold.png" alt="" className="h-12 w-12 rounded-2xl bg-lime p-1.5" />
-            <span className="font-display text-xl font-extrabold">FL Social Hub</span>
+            <span className="font-display text-xl font-extrabold">Tables</span>
           </div>
           <div className="mt-28 max-w-[60%]">
             <div className="text-sm font-bold uppercase tracking-[0.25em] text-accent">Social media report</div>

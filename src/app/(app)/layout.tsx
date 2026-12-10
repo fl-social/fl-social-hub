@@ -70,7 +70,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/logo-mark-bold.png" alt="" className="h-full w-full" />
             </span>
-            <span className="font-display text-lg font-extrabold tracking-tight md:group-data-[collapsed=true]/sb:hidden">FL Social Hub</span>
+            <span className="font-display text-lg font-extrabold tracking-tight md:group-data-[collapsed=true]/sb:hidden">Tables</span>
           </Link>
           <span className="flex items-center gap-1 md:group-data-[collapsed=true]/sb:hidden">
             <NotificationBell items={notifications} />

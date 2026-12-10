@@ -79,13 +79,13 @@ export async function sendMail(to: string, subject: string, text: string, link?:
   const url = link ? `${appUrl()}${link}` : appUrl();
   const html = `<!doctype html><html><body style="margin:0;background:#f7f5fb;font-family:Arial,Helvetica,sans-serif;color:#1e1b2e">
 <div style="max-width:520px;margin:0 auto;padding:28px 20px">
-  <div style="font-weight:800;font-size:18px;margin-bottom:16px"><span style="display:inline-block;background:#ddf24c;border-radius:10px;padding:4px 8px;margin-right:6px">&#9829;</span>FL Social Hub</div>
+  <div style="font-weight:800;font-size:18px;margin-bottom:16px"><span style="display:inline-block;background:#ddf24c;border-radius:10px;padding:4px 8px;margin-right:6px">&#9829;</span>Tables</div>
   <div style="background:#ffffff;border:1px solid #e6ddf3;border-radius:20px;padding:22px">
     <div style="font-size:18px;font-weight:700;margin-bottom:8px">${esc(subject)}</div>
     <div style="font-size:14px;line-height:1.55;color:#4a4560;white-space:pre-line">${esc(text)}</div>
-    <a href="${esc(url)}" style="display:inline-block;margin-top:18px;background:#6c63ff;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:11px 18px;border-radius:999px">${esc(opts.button ?? "Open in FL Social Hub")}</a>
+    <a href="${esc(url)}" style="display:inline-block;margin-top:18px;background:#6c63ff;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:11px 18px;border-radius:999px">${esc(opts.button ?? "Open in Tables")}</a>
   </div>
-  <div style="font-size:11px;color:#6b6585;margin-top:14px">${esc(opts.footer ?? "You're getting this because of your notification settings in FL Social Hub. Change them under My settings.")}</div>
+  <div style="font-size:11px;color:#6b6585;margin-top:14px">${esc(opts.footer ?? "You're getting this because of your notification settings in Tables. Change them under My settings.")}</div>
 </div></body></html>`;
   const raw = [
     `To: ${to}`,

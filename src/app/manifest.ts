@@ -1,11 +1,11 @@
 import type { MetadataRoute } from "next";
 
-/** Lets phones install FL Social Hub from "Add to Home Screen" and open it like an app. */
+/** Lets phones install Tables from "Add to Home Screen" and open it like an app. */
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "FL Social Hub",
-    short_name: "Social Hub",
+    name: "Tables",
+    short_name: "Tables",
     description: "First Love Church's social media workspace",
     start_url: "/",
     scope: "/",

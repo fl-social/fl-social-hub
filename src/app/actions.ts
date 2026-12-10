@@ -67,11 +67,11 @@ const ROLE_WORDS: Record<string, string> = {
 async function sendInvite(m: Member, by: Member) {
   return sendMail(
     m.email,
-    "You're invited to FL Social Hub",
-    `${displayName(by)} added you to FL Social Hub, First Love Church's social media workspace, as ${ROLE_WORDS[m.role] ?? m.role}.\n\n` +
+    "You're invited to Tables",
+    `${displayName(by)} added you to Tables, First Love Church's social media workspace, as ${ROLE_WORDS[m.role] ?? m.role}.\n\n` +
       `Sign in with your Google account ${m.email} to get started. You'll find the content calendar, the planner, the shared inbox and analytics for the church's channels.`,
     "/login",
-    { button: "Sign in to FL Social Hub", footer: "You're getting this because someone on First Love Church's media team invited you. If you weren't expecting it, you can ignore this email." },
+    { button: "Sign in to Tables", footer: "You're getting this because someone on First Love Church's media team invited you. If you weren't expecting it, you can ignore this email." },
   );
 }
 

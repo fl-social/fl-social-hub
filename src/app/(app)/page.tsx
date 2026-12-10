@@ -62,7 +62,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             Welcome{first ? "," : ""} <span className="inline-flex items-center gap-1 align-middle text-accent">
               {[0, 1, 2, 3].map((i) => <span key={i} className="inline-block h-0 w-0 border-y-[9px] border-l-[13px] border-y-transparent border-l-current animate-pulse" style={{ animationDelay: `${i * 150}ms` }} />)}
             </span>
-            <br />{first ?? "to FL Social Hub"}
+            <br />{first ?? "to Tables"}
           </h1>
           <p className="mt-4 max-w-lg text-muted sm:text-lg">
             Plan, approve and share First Love&apos;s message across every channel, together. Here&apos;s what&apos;s happening today.

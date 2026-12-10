@@ -5,9 +5,9 @@ import { Burst, Flower, PlatformIcon, Sparkle } from "@/components/ui";
 import { devSignIn, signInWithGoogle } from "../actions";
 
 const ERRORS: Record<string, string> = {
-  not_invited: "That Google account hasn't been invited to FL Social Hub. Ask an admin to add your email on the Team page.",
+  not_invited: "That Google account hasn't been invited to Tables. Ask an admin to add your email on the Team page.",
   AccessDenied: "Sign-in was refused. If you're sure you've been invited, try again or contact an admin.",
-  server: "FL Social Hub couldn't reach its database just now. Please try again in a minute.",
+  server: "Tables couldn't reach its database just now. Please try again in a minute.",
   CredentialsSignin: "No team member with that email.",
 };
 
@@ -29,16 +29,19 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <div className="mb-6 flex items-center gap-3">
           <div className="grid h-14 w-14 place-items-center rounded-2xl bg-lime p-1.5 animate-float">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo-mark-bold.png" alt="FL Social Hub logo" className="h-full w-full" />
+            <img src="/logo-mark-bold.png" alt="Tables logo" className="h-full w-full" />
           </div>
           <div>
-            <h1 className="text-2xl font-extrabold">FL Social Hub</h1>
+            <h1 className="text-2xl font-extrabold">Tables</h1>
             <p className="text-sm text-muted">First Love Church media team</p>
           </div>
         </div>
 
         <p className="mb-5 font-display text-3xl leading-tight font-extrabold">
-          Share the message, <span className="rounded-xl bg-lavender px-2 text-lavender-ink">together</span>.
+          Write the vision, make it <span className="rounded-xl bg-lavender px-2 text-lavender-ink">plain</span>.
+        </p>
+        <p className="-mt-3 mb-5 text-xs italic text-muted">
+          &ldquo;Write the vision, and make it plain upon tables, that he may run that readeth it.&rdquo; Habakkuk 2:2
         </p>
 
         <div className="mb-6 flex gap-2">

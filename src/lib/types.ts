@@ -95,7 +95,7 @@ export interface PlatformTarget {
   /** Automated publish state (Phase 2). */
   state?: "pending" | "posted" | "failed";
   error?: string;
-  /** Set when FL Social Hub published it automatically (rather than someone marking it posted). */
+  /** Set when Tables published it automatically (rather than someone marking it posted). */
   auto?: boolean;
 }
 
@@ -285,6 +285,6 @@ export interface InboxMessage {
   source?: { chatId: string; messageId: number };
   /** Facebook/Instagram: what to reply to (connection id, item type, platform id, and the person for DMs). */
   ref?: { conn: string; type: "fb_comment" | "ig_comment" | "fb_dm" | "ig_dm" | "yt_comment"; id: string; to?: string };
-  /** Replies the team sent from FL Social Hub. */
+  /** Replies the team sent from Tables. */
   replies?: { by: string; text: string; at: string }[];
 }

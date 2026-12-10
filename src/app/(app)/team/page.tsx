@@ -20,14 +20,14 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
     <>
       <PageHeader
         title="Team" doodle="team"
-        subtitle={admin ? "Invite people by email and choose what they can do." : "People with access to FL Social Hub."}
+        subtitle={admin ? "Invite people by email and choose what they can do." : "People with access to Tables."}
       />
 
       {q.invite && q.to && (
         <p role="status" className={`mb-4 rounded-2xl px-4 py-2.5 text-sm ${q.invite === "sent" ? "bg-ok-soft text-ok" : "bg-warn-soft text-warn"}`}>
           {q.invite === "sent"
             ? `Invitation emailed to ${q.to}.`
-            : `${q.to} can now sign in, but the invitation email couldn't be sent${mailer.refreshToken ? "" : " because no email sender is connected (Settings → Email notifications)"}. Let them know to sign in at ${process.env.APP_URL ?? "the FL Social Hub address"} with that Google account.`}
+            : `${q.to} can now sign in, but the invitation email couldn't be sent${mailer.refreshToken ? "" : " because no email sender is connected (Settings → Email notifications)"}. Let them know to sign in at ${process.env.APP_URL ?? "the Tables address"} with that Google account.`}
         </p>
       )}
 

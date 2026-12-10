@@ -7,11 +7,11 @@ const display = Bricolage_Grotesque({ variable: "--font-display", subsets: ["lat
 const body = DM_Sans({ variable: "--font-body", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "FL Social Hub",
+  title: "Tables",
   description: "First Love Church's social media workspace",
-  applicationName: "FL Social Hub",
+  applicationName: "Tables",
   // Opens full screen, without the browser bar, when saved to an iPhone's home screen.
-  appleWebApp: { capable: true, title: "Social Hub", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "Tables", statusBarStyle: "default" },
   formatDetection: { telephone: false },
 };
 

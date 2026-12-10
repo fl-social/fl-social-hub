@@ -76,7 +76,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       <section className="card mb-6 p-5">
         <h2 className="font-semibold">Google Drive (media storage)</h2>
         <p className="mt-1 text-sm text-muted">
-          Uploads are stored in a &ldquo;FL Social Hub&rdquo; folder, organised by year and month. Connect the church&apos;s Google
+          Uploads are stored in an &ldquo;FL Social Hub&rdquo; folder (its name from before the app became Tables), organised by year and month. Connect the church&apos;s Google
           account. The app can only see files it creates.
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -187,7 +187,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           <div>
             <h2 className="font-semibold">Publishing connections</h2>
             <p className="mt-1 max-w-2xl text-sm text-muted">
-              Every account FL Social Hub can publish to, and the profile groups using it. Connect accounts on each group in{" "}
+              Every account Tables can publish to, and the profile groups using it. Connect accounts on each group in{" "}
               <Link href="/groups" className="font-semibold text-accent hover:underline">Profile groups</Link>. Platforms without a connection stay on the &ldquo;Ready to post&rdquo; checklist.
             </p>
           </div>

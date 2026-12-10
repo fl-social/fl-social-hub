@@ -1,5 +1,5 @@
 /**
- * Zaza, FL Social Hub's assistant: a friendly robot girl drawn in the app's ink-doodle style.
+ * Zaza, Tables's assistant: a friendly robot girl drawn in the app's ink-doodle style.
  * Uses fixed colours so she looks the same in light and dark mode.
  */
 export function ZazaAvatar({ size = 48, animated = true, className = "" }: { size?: number; animated?: boolean; className?: string }) {

@@ -43,7 +43,7 @@ type Entry = {
   campaign?: Campaign;
   groupColor?: string;
   groupName?: string;
-  /** Published directly on the platform (not through FL Social Hub): opens a preview. */
+  /** Published directly on the platform (not through Tables): opens a preview. */
   native?: boolean;
   /** Can be dragged to another day to reschedule. */
   drag?: { kind: "plan" | "post"; id: string; at?: string; from: string; title: string };
@@ -160,7 +160,7 @@ export default async function CalendarPage({
         });
       }
       for (const cp of merged) {
-        if (cp.permalink && appUrls.has(cp.permalink)) continue; // already shown as the FL Social Hub post
+        if (cp.permalink && appUrls.has(cp.permalink)) continue; // already shown as the Tables post
         const id = `${c.id}|${cp.id}`;
         nativeById.set(id, { ...cp, platform: c.platform, account: c.name, accountUrl: c.url, groupColor: g?.color, groupName: g?.name });
         const d = new Date(cp.date);

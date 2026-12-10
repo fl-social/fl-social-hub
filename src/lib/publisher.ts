@@ -13,7 +13,7 @@ import { listGroups } from "./groups";
 import { notify } from "./notify";
 import type { PlatformTarget, Post } from "./types";
 
-/** Platforms FL Social Hub can publish to by itself. The rest stay on the "Ready to post" checklist. */
+/** Platforms Tables can publish to by itself. The rest stay on the "Ready to post" checklist. */
 const AUTO: Record<string, { ready: () => boolean; send: typeof publishTelegram }> = {
   telegram: { ready: telegramConfigured, send: publishTelegram },
   facebook: { ready: metaConfigured, send: publishFacebook },
@@ -56,7 +56,7 @@ export async function publishPost(postId: string, opts: { retry?: boolean; by?: 
     let update: Partial<PlatformTarget>;
     try {
       const r = await auto.send(post, t);
-      update = { state: "posted", auto: true, postedUrl: r.url, postedAt: nowIso(), postedBy: opts.by ?? "FL Social Hub", error: undefined };
+      update = { state: "posted", auto: true, postedUrl: r.url, postedAt: nowIso(), postedBy: opts.by ?? "Tables", error: undefined };
       sent++;
     } catch (e) {
       update = { state: "failed", error: (e as Error).message.slice(0, 500) };

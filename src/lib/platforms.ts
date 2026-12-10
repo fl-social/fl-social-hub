@@ -3,7 +3,7 @@ import {
 } from "simple-icons";
 
 /**
- * Only platforms FL Social Hub can connect to through an official API are offered anywhere in the app.
+ * Only platforms Tables can connect to through an official API are offered anywhere in the app.
  * (X, Snapchat, WhatsApp Channels and Medium were removed: no usable free API.)
  */
 export interface PlatformInfo {

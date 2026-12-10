@@ -57,7 +57,7 @@ function Tracker({ title, sub, what, usage, limits, compare }: { title: string; 
 }
 
 /**
- * Settings (owner only): how much of the free database allowance FL Social Hub has used.
+ * Settings (owner only): how much of the free database allowance Tables has used.
  * On Turso the monthly allowance is split into a daily and a 7-day share, so a heavy day stands out
  * long before the month runs out. On Firestore it's the plain daily allowance.
  */
@@ -72,8 +72,8 @@ export function UsageMeter({ today, yesterday, turso }: { today: Usage; yesterda
       <h2 className="font-semibold">Database use</h2>
       <p className="mt-1 max-w-2xl text-sm text-muted">
         {turso
-          ? `FL Social Hub runs on Turso's free plan, which gives a monthly allowance that resets on the 1st. To make it easy to read, the allowance is split evenly across the ${daysInMonth} days of ${monthName}: the daily and weekly figures are that share, an estimate of a fair pace rather than a hard limit.`
-          : "FL Social Hub runs on Google's free database allowance. If a limit is reached the app pauses until it resets at about 08:00 Ghana time."}
+          ? `Tables runs on Turso's free plan, which gives a monthly allowance that resets on the 1st. To make it easy to read, the allowance is split evenly across the ${daysInMonth} days of ${monthName}: the daily and weekly figures are that share, an estimate of a fair pace rather than a hard limit.`
+          : "Tables runs on Google's free database allowance. If a limit is reached the app pauses until it resets at about 08:00 Ghana time."}
       </p>
 
       {turso ? (
@@ -89,7 +89,7 @@ export function UsageMeter({ today, yesterday, turso }: { today: Usage; yesterda
       )}
 
       <p className="mt-3 text-xs text-muted">
-        Counted by FL Social Hub itself and saved about once a minute, so it can trail slightly behind the database provider&apos;s own figure.
+        Counted by Tables itself and saved about once a minute, so it can trail slightly behind the database provider&apos;s own figure.
         {turso ? " Daily records started on 2 December 2026, so the 7-day total fills in over the first week." : ""}
       </p>
     </section>

@@ -71,7 +71,7 @@ export default async function AnalyticsPage({
     published: "var(--ok)",
   };
 
-  // Real channel numbers lead the page; FL Social Hub's own workflow follows further down.
+  // Real channel numbers lead the page; Tables's own workflow follows further down.
   const chTile = (key: "followers" | "reach" | "views" | "engagement") => ch.totals.find((t) => t.key === key)!;
   const growth = ch.totals.find((t) => t.key === "followerGrowth");
   const headline = [
@@ -250,10 +250,10 @@ export default async function AnalyticsPage({
 
       <div className="mb-8 grid items-start gap-6 lg:grid-cols-[1.6fr_1fr]">
         <section className="card p-6 animate-rise">
-          <h2 className="text-xl font-extrabold">Made in FL Social Hub</h2>
+          <h2 className="text-xl font-extrabold">Made in Tables</h2>
           <p className="text-sm text-muted">Posts the team planned, approved and published through this app.</p>
           {!appActive ? (
-            <p className="mt-4 rounded-2xl bg-surface-2 p-4 text-sm text-muted">No posts made in FL Social Hub in this period yet. Once the team posts from here, approval times, statuses and contributors show up here.</p>
+            <p className="mt-4 rounded-2xl bg-surface-2 p-4 text-sm text-muted">No posts made in Tables in this period yet. Once the team posts from here, approval times, statuses and contributors show up here.</p>
           ) : (
             <>
               <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">

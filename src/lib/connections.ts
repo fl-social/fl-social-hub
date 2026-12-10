@@ -3,7 +3,7 @@ import { db } from "./db";
 import { getGroup, listGroups, saveGroup } from "./groups";
 
 /**
- * An account FL Social Hub can act on (publish, read messages, read stats), e.g. a Facebook Page or
+ * An account Tables can act on (publish, read messages, read stats), e.g. a Facebook Page or
  * an Instagram professional account. One account can serve several profile groups.
  * Tokens stay on the server and are never sent to the browser.
  */

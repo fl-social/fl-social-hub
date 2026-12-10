@@ -7,7 +7,7 @@ import { classifyMessages, getInboxSettings } from "./inbox";
 import { storeFound, type Found } from "./inbox-sync";
 
 /**
- * Meta webhooks: Meta pushes each new comment and DM to FL Social Hub the moment it happens
+ * Meta webhooks: Meta pushes each new comment and DM to Tables the moment it happens
  * (no polling, any inbox size). Messenger/Facebook and Instagram-through-a-Page events are signed with
  * META_APP_SECRET; Instagram Login events with INSTAGRAM_APP_SECRET.
  * While the Meta app is in Testing, Meta only sends events caused by people with a role on the app.
@@ -89,7 +89,7 @@ export async function handleWebhook(body: { object?: string; entry?: Entry[] }) 
   return created.length;
 }
 
-/** Points the Meta app's webhooks at FL Social Hub (Page + Instagram objects). */
+/** Points the Meta app's webhooks at Tables (Page + Instagram objects). */
 export async function setupAppWebhooks() {
   const results: string[] = [];
   const subscribe = async (appId: string | undefined, secret: string | undefined, object: string, fields: string, base = GRAPH_BASE) => {

@@ -27,7 +27,7 @@ export function ZazaFloating({ enabled }: { enabled: boolean }) {
             <ZazaAvatar size={36} />
             <div className="flex-1">
               <div className="font-display font-bold">Zaza</div>
-              <div className="text-xs opacity-80">Your FL Social Hub assistant</div>
+              <div className="text-xs opacity-80">Your Tables assistant</div>
             </div>
             <Link href="/zaza" aria-label="Open full screen" title="Open full screen" className="grid h-8 w-8 place-items-center rounded-full hover:bg-surface/60"><Maximize2 className="h-4 w-4" /></Link>
             <button onClick={() => setOpen(false)} aria-label="Close" className="grid h-8 w-8 place-items-center rounded-full transition hover:rotate-90 hover:bg-surface/60"><X className="h-4 w-4" /></button>
