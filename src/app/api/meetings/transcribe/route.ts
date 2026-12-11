@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { currentMember } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { speechConfigured, transcribeAudio } from "@/lib/speech";
+import { checkAiAllowance } from "@/lib/gemini";
 
 export const maxDuration = 300;
 
@@ -15,6 +16,8 @@ export async function POST(req: NextRequest) {
   const offset = Number(form?.get("offset")), duration = Number(form?.get("duration"));
   if (!(audio instanceof Blob) || audio.size < 100 || audio.size > 4_300_000 || !(offset >= 0) || !(duration > 0 && duration <= 900))
     return NextResponse.json({ error: "That piece of audio was too big or not readable." }, { status: 400 });
+  const limited = await checkAiAllowance(me!.id);
+  if (limited) return NextResponse.json({ error: limited }, { status: 429 });
   try {
     const ext = audio.type.includes("mpeg") ? "mp3" : audio.type.includes("mp4") ? "m4a" : audio.type.includes("ogg") ? "ogg" : "webm";
     const lines = await transcribeAudio(audio, { name: `piece.${ext}`, duration, offset, purpose: "church leadership and team meetings for minutes", maxWords: 40 });

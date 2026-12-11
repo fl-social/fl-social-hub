@@ -37,7 +37,9 @@ Set these as environment variables. Every platform is optional: leave its keys o
 
 | Area | Variables |
 |---|---|
-| Core | `APP_URL`, `AUTH_SECRET`, `ADMIN_EMAILS`, `OWNER_EMAIL`, `CRON_SECRET` |
+| Core | `APP_URL`, `AUTH_SECRET` (required), `ADMIN_EMAILS`, `OWNER_EMAIL`, `CRON_SECRET` (an outside scheduler calling `/api/publish` sends it as `Authorization: Bearer <CRON_SECRET>`) |
+| Time zone | `CHURCH_TIME_ZONE`: the church's time zone as an IANA name (default `Africa/Accra`). Dates shown by the server, emails and notifications use it. People scheduling posts pick times in their own browser's zone. |
+| Token encryption | `TOKEN_ENC_KEY`: a long random string used to encrypt saved account tokens (Drive, email sender, connected platforms). If it's missing, `AUTH_SECRET` is used. Keep it once set: changing it means reconnecting the accounts. |
 | Google sign-in and Drive | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` |
 | Data | `DATA_BACKEND` (`local`, `firestore` or `turso`), `GOOGLE_CLOUD_PROJECT`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` |
 | Facebook and Instagram | `META_APP_ID`, `META_APP_SECRET`, `META_CONFIG_ID`, `META_GRAPH_VERSION`, `META_SCOPES`, `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`, `INSTAGRAM_SCOPES` |

@@ -2,7 +2,7 @@ import { NextResponse, after, type NextRequest } from "next/server";
 import { currentMember } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { youtubeAccountFromCode } from "@/lib/youtube";
-import { linkToGroup } from "@/lib/connections";
+import { connectFailedMessage, linkToGroup, oauthDeniedMessage } from "@/lib/connections";
 import { appUrl } from "@/lib/drive";
 import { logActivity } from "@/lib/data";
 import { getGroup } from "@/lib/groups";
@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
     res.cookies.delete("yt_oauth");
     return res;
   };
-  if (q.get("error")) return back("yt=" + encodeURIComponent(q.get("error") === "access_denied" ? "YouTube sign-in was cancelled." : q.get("error")!));
+  if (q.get("error")) return back("yt=" + encodeURIComponent(oauthDeniedMessage("YouTube", q.get("error"))));
   if (!q.get("code") || !saved.state || q.get("state") !== saved.state || !saved.group) return back("yt=" + encodeURIComponent("The connection request expired. Please try again."));
   try {
     const a = await youtubeAccountFromCode(q.get("code")!);
@@ -34,6 +34,6 @@ export async function GET(req: NextRequest) {
     after(firstSync);
     return back("yt=connected");
   } catch (e) {
-    return back("yt=" + encodeURIComponent((e as Error).message));
+    return back("yt=" + encodeURIComponent(connectFailedMessage("YouTube", e)));
   }
 }

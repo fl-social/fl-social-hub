@@ -1,12 +1,13 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "crypto";
+import { authSecret } from "./secret-compare";
 import { appUrl } from "./drive";
 
 /**
  * Short-lived public links to media, for platforms that fetch files from a URL (Instagram,
  * Facebook videos). The link is signed and expires, so nothing becomes permanently public.
  */
-const key = () => process.env.AUTH_SECRET ?? "fl-social-hub";
+const key = () => authSecret();
 const sign = (id: string, exp: number, f = "") => createHmac("sha256", key()).update(`${id}.${exp}${f ? `.${f}` : ""}`).digest("base64url");
 
 /** jpeg: serve images converted to JPEG (Instagram only accepts JPEG). */

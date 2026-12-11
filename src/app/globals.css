@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Desktop screens that aren't very tall (e.g. 1280×800 laptops): tighter sidebar spacing. */
+@custom-variant short (@media (min-width: 48rem) and (max-height: 56rem));
+
 /* ---------- design tokens ---------- */
 :root {
   --bg: #f7f5fb;
@@ -8,7 +11,8 @@
   --line: #e6ddf3;
   --ink: #1e1b2e;
   --muted: #6b6585;
-  --accent: #6c63ff;          /* periwinkle: primary actions */
+  --accent: #6c63ff;          /* periwinkle: decoration (borders, rings, sparkles) */
+  --accent-strong: #5a50e6;   /* deeper periwinkle for text and filled buttons: AA on white, page and accent-soft */
   --accent-ink: #ffffff;
   --accent-soft: #ece9ff;
   --lavender: #e8d5fa;
@@ -34,6 +38,7 @@
     --ink: #f2f2f3;
     --muted: #a3a3a8;
     --accent: #9d97ff;
+    --accent-strong: #9d97ff;
     --accent-ink: #111112;
     --accent-soft: #2a2a2e;
     --lavender: #2b2b2f;
@@ -58,6 +63,7 @@
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
   --color-accent-ink: var(--accent-ink);
   --color-accent-soft: var(--accent-soft);
   --color-lavender: var(--lavender);
@@ -128,14 +134,39 @@ h1, h2, h3, .font-display { font-family: var(--font-display), var(--font-body), 
 
 /* ---------- building blocks ---------- */
 @utility card { @apply rounded-3xl border border-line bg-surface shadow-soft; }
-@utility card-hover { @apply transition duration-300 hover:-translate-y-1 hover:shadow-lg; }
-@utility btn { @apply inline-flex items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold transition duration-200 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50; }
-@utility btn-primary { @apply btn bg-accent text-accent-ink shadow-soft hover:-translate-y-0.5 hover:brightness-110; }
+@utility card-hover { @apply transition duration-300 hover:-translate-y-1 hover:shadow-lg focus-visible:-translate-y-1 focus-visible:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-strong; }
+@utility btn { @apply inline-flex items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold transition duration-200 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-strong; }
+@utility btn-primary { @apply btn bg-accent-strong text-accent-ink shadow-soft hover:-translate-y-0.5 hover:brightness-110; }
+@utility btn-danger { @apply btn bg-danger text-white shadow-soft hover:-translate-y-0.5 hover:brightness-110; }
 @utility btn-lime { @apply btn bg-lime text-lime-ink hover:-translate-y-0.5 hover:brightness-105; }
 @utility btn-ghost { @apply btn border border-line bg-surface text-ink hover:-translate-y-0.5 hover:bg-surface-2; }
 @utility input { @apply w-full rounded-2xl border border-line bg-surface px-4 py-2.5 text-sm text-ink outline-none transition placeholder:text-muted focus:border-accent focus:ring-4 focus:ring-accent/15; }
 @utility label { @apply mb-1.5 block text-xs font-semibold tracking-wide text-muted uppercase; }
 @utility pill { @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold; }
+
+/* ---------- accessibility ---------- */
+/* A clear focus ring for keyboard users on anything focusable (utilities can still override it). */
+@layer base {
+  :where(a, button, summary, select, [role="button"], [role="tab"], [role="radio"], [role="option"], [tabindex]):focus-visible {
+    outline: 2px solid var(--accent-strong);
+    outline-offset: 2px;
+  }
+}
+
+/* Periwinkle text and periwinkle fills behind white text use the stronger shade so they pass AA contrast.
+   Plain #6c63ff stays for borders, rings, tints and decoration. */
+@layer utilities {
+  .text-accent, .hover\:text-accent:hover, .group:hover .group-hover\:text-accent { color: var(--accent-strong); }
+  .bg-accent:where(.text-accent-ink, .text-white), .hover\:bg-accent:hover:where(.text-accent-ink, .hover\:text-accent-ink, .text-white, .hover\:text-white) { background-color: var(--accent-strong); }
+}
+
+/* Visually hidden until focused (skip link). */
+.skip-link {
+  position: fixed; left: 1rem; top: -100px; z-index: 100;
+  border-radius: 9999px; background: var(--ink); color: var(--bg);
+  padding: .6rem 1rem; font-size: .875rem; font-weight: 600;
+}
+.skip-link:focus { top: 1rem; }
 
 /* Decorative wavy line used behind hero/banner sections */
 @utility squiggle {
@@ -167,7 +198,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display), var(--font-body), 
 /* ---------- printable reports: always light, one slide per page ---------- */
 .report-light {
   --bg: #f7f5fb; --surface: #ffffff; --surface-2: #f2edf9; --line: #e6ddf3; --ink: #1e1b2e; --muted: #6b6585;
-  --accent: #6c63ff; --accent-ink: #ffffff; --accent-soft: #ece9ff; --lavender: #e8d5fa; --lavender-ink: #3f2a63;
+  --accent: #6c63ff; --accent-strong: #5a50e6; --accent-ink: #ffffff; --accent-soft: #ece9ff; --lavender: #e8d5fa; --lavender-ink: #3f2a63;
   --lime: #ddf24c; --lime-ink: #1e1b2e; --ok: #1f7a4d; --ok-soft: #e3f5ea; --warn: #9a5b00; --warn-soft: #fdf1dc;
   --danger: #c2334b; --danger-soft: #fde8ec;
   color-scheme: light;

@@ -2,7 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { currentMember } from "@/lib/session";
 import { can } from "@/lib/permissions";
-import { geminiConfigured, geminiGenerate } from "@/lib/gemini";
+import { checkAiAllowance, geminiConfigured, geminiGenerate } from "@/lib/gemini";
+import { parseAiJson } from "@/lib/safe-json";
 import { PLATFORMS } from "@/lib/platforms";
 import { assistantName } from "@/lib/assistant";
 
@@ -21,11 +22,13 @@ export async function POST(req: NextRequest) {
   if (!can.createPost(me)) return NextResponse.json({ error: "You don't have permission to write posts." }, { status: 403 });
   const name = await assistantName();
   if (!geminiConfigured()) return NextResponse.json({ error: `${name} isn't switched on yet: an admin needs to add the free AI key.` }, { status: 409 });
-  const parsed = Body.safeParse(await req.json());
+  const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   const { title, draft, instructions, platforms } = parsed.data;
   if (!title.trim() && !draft.trim()) return NextResponse.json({ error: `Give the post a title or a rough caption first, so ${name} knows what it's about.` }, { status: 400 });
   const targets = PLATFORMS.filter((p) => platforms.includes(p.id));
+  const limited = await checkAiAllowance(me!.id);
+  if (limited) return NextResponse.json({ error: limited }, { status: 429 });
 
   const schema = {
     type: "OBJECT",
@@ -59,10 +62,11 @@ Write the main caption. Only add a perPlatform entry for a platform when it genu
       json: { schema },
       temperature: 0.8,
     });
-    const out = JSON.parse(text) as { caption: string; perPlatform?: { platform: string; caption: string }[] };
+    const out = parseAiJson<{ caption?: string; perPlatform?: { platform: string; caption: string }[] }>(text, `${name}'s reply couldn't be read. Please try again.`);
+    if (!out.caption) throw new Error(`${name} didn't write a caption that time. Please try again.`);
     const perPlatform = Object.fromEntries(
       (out.perPlatform ?? [])
-        .filter((p) => targets.some((t) => t.id === p.platform))
+        .filter((p) => p && typeof p.caption === "string" && targets.some((t) => t.id === p.platform))
         .map((p) => [p.platform, p.caption.slice(0, PLATFORMS.find((x) => x.id === p.platform)!.captionLimit)]),
     );
     return NextResponse.json({ caption: out.caption, perPlatform });

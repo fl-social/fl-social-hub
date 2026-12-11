@@ -1,7 +1,7 @@
 import "server-only";
 import fs from "fs";
 import path from "path";
-import type { Collection, Store } from "./index";
+import { applyQuery, type Collection, type Query, type Store } from "./index";
 
 /** File-backed store for local development only. Production uses Firestore. */
 type Data = Record<string, Record<string, unknown>>;
@@ -43,11 +43,26 @@ export class LocalStore implements Store {
     data[col][id] = doc;
     save(data);
   }
-  async query<T>(col: Collection, q: { where?: [string, string]; newest?: { field: string; limit: number } }) {
-    let all = Object.values(load()[col] ?? {}) as Record<string, unknown>[];
-    if (q.where) all = all.filter((x) => x[q.where![0]] === q.where![1]);
-    else if (q.newest) all = all.sort((a, b) => String(b[q.newest!.field]).localeCompare(String(a[q.newest!.field]))).slice(0, q.newest.limit);
-    return all as T[];
+  async query<T>(col: Collection, q: Query) {
+    return applyQuery(Object.values(load()[col] ?? {}) as T[], q);
+  }
+  async putIf<T extends object>(col: Collection, id: string, value: T, cond: { field: string; expected: string | undefined }) {
+    const data = load();
+    const cur = data[col]?.[id] as Record<string, unknown> | undefined;
+    if (!cur || cur[cond.field] !== cond.expected) return false;
+    data[col][id] = value;
+    save(data);
+    return true;
+  }
+  async prune(col: Collection, field: string, before: string, idPrefix?: string) {
+    const data = load();
+    let n = 0;
+    for (const [id, doc] of Object.entries(data[col] ?? {})) {
+      const v = (doc as Record<string, unknown>)[field];
+      if ((!idPrefix || id.startsWith(idPrefix)) && typeof v === "string" && v < before) { delete data[col][id]; n++; }
+    }
+    if (n) save(data);
+    return n;
   }
   async create<T extends object>(col: Collection, id: string, value: T) {
     const data = load();

@@ -1,5 +1,6 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "crypto";
+import { authSecret } from "./secret-compare";
 import { appUrl } from "./drive";
 import { GRAPH_BASE, IG_GRAPH, baseFor, graph } from "./meta";
 import { listConnections, saveConnection, type Connection } from "./connections";
@@ -13,7 +14,7 @@ import { storeFound, type Found } from "./inbox-sync";
  * While the Meta app is in Testing, Meta only sends events caused by people with a role on the app.
  */
 export const webhookUrl = () => `${appUrl()}/api/meta/webhook`;
-export const verifyToken = () => createHmac("sha256", process.env.AUTH_SECRET ?? "fl").update("meta-webhook-verify").digest("hex").slice(0, 32);
+export const verifyToken = () => createHmac("sha256", authSecret()).update("meta-webhook-verify").digest("hex").slice(0, 32);
 
 export function signatureOk(raw: string, header: string | null) {
   if (!header?.startsWith("sha256=")) return false;
@@ -85,7 +86,7 @@ export async function handleWebhook(body: { object?: string; entry?: Entry[] }) 
     }
     created.push(...(await storeFound(c, found)));
   }
-  if (created.length && (await getInboxSettings()).autoGroup) await classifyMessages(created).catch(() => undefined);
+  if (created.length && (await getInboxSettings()).autoGroup) await classifyMessages(created).catch((e) => console.warn("[inbox] auto-group failed", e));
   return created.length;
 }
 

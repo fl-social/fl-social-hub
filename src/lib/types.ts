@@ -92,11 +92,34 @@ export interface PlatformTarget {
   postedBy?: string;
   /** Platform-specific settings, e.g. YouTube format/title, TikTok privacy. */
   options?: Record<string, string | boolean | undefined>;
-  /** Automated publish state (Phase 2). */
-  state?: "pending" | "posted" | "failed";
+  /**
+   * Automated publish state. "sending" (with sendingSince) is written before a send starts, so a run
+   * that's cut off mid-upload shows up and is reported as failed after a while.
+   */
+  state?: "pending" | "sending" | "posted" | "failed";
   error?: string;
   /** Set when Tables published it automatically (rather than someone marking it posted). */
   auto?: boolean;
+  /** When the current send started (state "sending"). */
+  sendingSince?: string;
+  /** How many times "Try again" was pressed; each attempt has its own claim. */
+  retries?: number;
+  /** Checks on an Instagram video that's still processing. */
+  checks?: number;
+  /** An Instagram video container still processing; the next run checks it instead of re-uploading. */
+  igContainer?: string;
+  igContainerAt?: string;
+}
+
+/** One entry in a post's review thread. */
+export interface PostComment {
+  id: string;
+  /** Member id (email). */
+  by: string;
+  at: string;
+  text: string;
+  /** "changes" / "approved" come from a review, "edited" when the post is sent again after changes. */
+  kind?: "comment" | "changes" | "approved" | "edited";
 }
 
 export interface Post {
@@ -120,7 +143,12 @@ export interface Post {
   updatedAt: string;
   approvedBy?: string;
   approvedAt?: string;
+  /** The latest review note (older posts only have this; newer ones also keep the full thread in comments). */
   reviewNote?: string;
+  /** Review thread: comments, requested changes, approvals and edits, oldest first. */
+  comments?: PostComment[];
+  /** Set on posts created by a repeating series (src/lib/recurring.ts). */
+  recurringSeriesId?: string;
 }
 
 export interface MediaItem {

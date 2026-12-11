@@ -2,9 +2,10 @@ import Link from "next/link";
 import { AudioLines, ClipboardList, Mic, MonitorUp, Search, Upload } from "lucide-react";
 import { requireCan } from "@/lib/session";
 import { can } from "@/lib/permissions";
-import { listMeetings } from "@/lib/data";
+import { getMeeting, listMeetingSummaries } from "@/lib/data";
 import { Empty, PageHeader } from "@/components/ui";
 import { hms } from "@/lib/meetings/types";
+import { visibleMeetings } from "@/lib/meetings/access";
 
 export const metadata = { title: "Meetings · Tables" };
 
@@ -14,23 +15,28 @@ const monthKey = (iso: string) => iso.slice(0, 7);
 const monthLabel = (key: string) => new Date(`${key}-01T12:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
 
 export default async function MeetingsPage({ searchParams }: { searchParams: Promise<{ q?: string; month?: string; kind?: string }> }) {
-  await requireCan((m) => can.plan(m));
+  const me = await requireCan((m) => can.plan(m));
   const { q = "", month = "", kind = "" } = await searchParams;
-  const all = await listMeetings();
+  // The list reads meetings without their transcripts (they can be long); a search reads the transcripts too.
+  const all = await visibleMeetings(me, await listMeetingSummaries());
   const months = [...new Set(all.map((m) => monthKey(m.date)))];
   const words = q.trim().toLowerCase();
+  const candidates = all.filter((m) => (!month || monthKey(m.date) === month) && (!kind || m.kind === kind));
   // What matched in what was said, to show under the meeting.
   const said = new Map<string, string>();
-  const meetings = all.filter((m) => {
-    if (month && monthKey(m.date) !== month) return false;
-    if (kind && m.kind !== kind) return false;
+  if (words) {
+    const full = await Promise.all(candidates.map((m) => getMeeting(m.id).catch(() => null)));
+    for (const f of full) {
+      const line = f?.transcript.find((l) => l.text.toLowerCase().includes(words));
+      if (f && line) said.set(f.id, `${hms(line.start)} · “${line.text.length > 140 ? `${line.text.slice(0, 140)}…` : line.text}”`);
+    }
+  }
+  const meetings = candidates.filter((m) => {
     if (!words) return true;
     const mins = m.minutes;
     const inText = [m.title, mins?.summary, ...(mins?.attendees ?? []), ...(mins?.decisions ?? []), ...(mins?.actions.map((a) => `${a.task} ${a.owner}`) ?? []), ...(mins?.discussion.map((d) => `${d.topic} ${d.notes}`) ?? []), ...Object.values(m.speakers ?? {})]
       .some((t) => t?.toLowerCase().includes(words));
-    const line = m.transcript.find((l) => l.text.toLowerCase().includes(words));
-    if (line) said.set(m.id, `${hms(line.start)} · “${line.text.length > 140 ? `${line.text.slice(0, 140)}…` : line.text}”`);
-    return inText || !!line;
+    return inText || said.has(m.id);
   });
   const filtering = !!(words || month || kind);
   return (

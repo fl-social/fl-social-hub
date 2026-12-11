@@ -3,6 +3,7 @@ import { z } from "zod";
 import { currentMember } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { speechConfigured, writeJson } from "@/lib/speech";
+import { checkAiAllowance } from "@/lib/gemini";
 
 export const maxDuration = 300;
 
@@ -18,11 +19,14 @@ const LENGTHS = { short: [15, 30], medium: [30, 60], long: [60, 90] } as const;
 
 /** Studio: reads a sermon/service transcript and picks the moments most worth sharing as short clips. */
 export async function POST(req: NextRequest) {
+  const deadline = Date.now() + 270_000;
   const me = await currentMember();
   if (!can.createPost(me)) return NextResponse.json({ error: "You don't have permission to use the Studio." }, { status: 403 });
   if (!speechConfigured()) return NextResponse.json({ error: "The AI isn't switched on yet: an admin needs to add the free AI key." }, { status: 409 });
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  const limited = await checkAiAllowance(me!.id);
+  if (limited) return NextResponse.json({ error: limited }, { status: 429 });
   const { lines, duration, count, length, focus } = parsed.data;
   const [min, max] = LENGTHS[length];
 
@@ -65,6 +69,7 @@ export async function POST(req: NextRequest) {
       schema,
       schemaHint: '{"clips":[{"start":number seconds,"end":number seconds,"title":"max 8 words","hook":"on-screen title, max 8 words","caption":"1-3 sentences then 2-4 hashtags","why":"one sentence","score":1-10}]}',
       temperature: 0.4,
+      deadline,
     });
     const clips = (data.clips ?? [])
       .filter((c) => Number.isFinite(c.start) && Number.isFinite(c.end) && c.end - c.start >= 5)

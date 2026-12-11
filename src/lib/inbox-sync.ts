@@ -44,7 +44,7 @@ async function recentMessages(path: string, token: string, platform: "messenger"
   const out: Msg[] = [];
   for (const cv of (list.data ?? []).filter((x) => !x.updated_time || Date.parse(x.updated_time) > since)) {
     const msgs = await graph<{ data: Msg[] }>(`${cv.id}/messages`, { access_token: token, limit: "5", fields: "id,message,created_time,from" }, "GET", base)
-      .catch(() => ({ data: [] as Msg[] }));
+      .catch((e) => { console.warn("[inbox] messages fetch failed", cv.id, e); return { data: [] as Msg[] }; });
     out.push(...(msgs.data ?? []));
   }
   return out;
@@ -58,7 +58,7 @@ async function facebookPage(c: Connection, since: number, warn: (m: string) => v
   );
   for (const p of (posts.data ?? []).filter((p) => (p.comments?.summary?.total_count ?? 1) > 0).slice(0, 12)) {
     const comments = await graph<{ data: Comment[] }>(`${p.id}/comments`, { access_token: c.token, limit: "50", order: "reverse_chronological", fields: "id,message,created_time,from,permalink_url" })
-      .catch(() => ({ data: [] as Comment[] }));
+      .catch((e) => { console.warn("[inbox] comments fetch failed", p.id, e); return { data: [] as Comment[] }; });
     for (const cm of comments.data ?? []) {
       if (!after(cm.created_time, since) || cm.from?.id === c.externalId || !cm.message) continue;
       out.push({
@@ -92,7 +92,7 @@ async function instagram(c: Connection, since: number, warn: (m: string) => void
   );
   for (const p of (media.data ?? []).filter((p) => (p.comments_count ?? 0) > 0).slice(0, 12)) {
     const comments = await graph<{ data: Comment[] }>(`${p.id}/comments`, { access_token: c.token, limit: "50", fields: "id,text,timestamp,username,from" }, "GET", B)
-      .catch(() => ({ data: [] as Comment[] }));
+      .catch((e) => { console.warn("[inbox] comments fetch failed", p.id, e); return { data: [] as Comment[] }; });
     for (const cm of comments.data ?? []) {
       const who = cm.username ?? cm.from?.username;
       if (!after(cm.timestamp, since) || who?.toLowerCase() === me || !cm.text) continue;
@@ -152,7 +152,7 @@ async function youtube(c: Connection, since: number): Promise<Found[]> {
 
 /** Checks every connected account once. Returns how many new messages arrived. */
 export async function syncInbox() {
-  await (await import("./connections")).repairConnections().catch(() => undefined);
+  await (await import("./connections")).repairConnections().catch((e) => console.warn("[inbox] repairConnections failed", e));
   const conns = (await listConnections()).filter((c) => ["facebook", "instagram", "youtube"].includes(c.platform));
   const created: InboxMessage[] = [];
   for (const c of conns) {

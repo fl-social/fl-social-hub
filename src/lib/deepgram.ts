@@ -32,13 +32,16 @@ export function deepgramLines(words: DgWord[], maxWords = 40): MeetingLine[] {
   return out;
 }
 
-/** The whole recording → lines labelled s0, s1… */
-export async function deepgramSpeakers(audio: Blob): Promise<MeetingLine[]> {
+/** The whole recording → lines labelled s0, s1… Takes a Blob, or a stream (sent on without holding it in memory). */
+export async function deepgramSpeakers(audio: Blob | { stream: ReadableStream<Uint8Array>; type: string }): Promise<MeetingLine[]> {
+  const isBlob = audio instanceof Blob;
   const q = new URLSearchParams({ model: "nova-3", language: "en", diarize: "true", smart_format: "true", punctuate: "true" });
   const res = await fetch(`https://api.deepgram.com/v1/listen?${q}`, {
     method: "POST",
     headers: { Authorization: `Token ${process.env.DEEPGRAM_API_KEY}`, "Content-Type": audio.type || "audio/webm" },
-    body: audio,
+    body: isBlob ? audio : audio.stream,
+    // Needed by Node's fetch to send a streamed body.
+    ...(isBlob ? {} : { duplex: "half" }),
     signal: AbortSignal.timeout(280_000),
   });
   const data = await res.json().catch(() => ({}));

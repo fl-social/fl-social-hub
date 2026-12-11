@@ -1,5 +1,6 @@
 import "server-only";
 import { createHmac } from "crypto";
+import { authSecret } from "./secret-compare";
 import { getSetting, putSetting, getMedia } from "./data";
 import { appUrl, driveFileStream } from "./drive";
 import type { MediaItem, Post, PlatformTarget } from "./types";
@@ -35,7 +36,7 @@ export const saveTelegramSettings = (s: TelegramSettings) => putSetting("telegra
 
 /** Secret Telegram sends back on every webhook call; derived so there's no extra key to manage. */
 export const webhookSecret = () =>
-  createHmac("sha256", process.env.AUTH_SECRET ?? "fl-social-hub").update(process.env.TELEGRAM_BOT_TOKEN ?? "").digest("hex").slice(0, 48);
+  createHmac("sha256", authSecret()).update(process.env.TELEGRAM_BOT_TOKEN ?? "").digest("hex").slice(0, 48);
 
 export class TelegramError extends Error {
   constructor(public code: number, message: string) { super(message); }
@@ -153,7 +154,7 @@ export async function publishTelegram(post: Post, target: PlatformTarget): Promi
   }
   if (!first) throw new Error("There's nothing to send: add a message or media.");
   if (target.options?.pin) {
-    await tg("pinChatMessage", { chat_id: chat.id, message_id: first, disable_notification: true }).catch(() => undefined);
+    await tg("pinChatMessage", { chat_id: chat.id, message_id: first, disable_notification: true }).catch((e) => console.warn("[telegram] pin failed", e));
   }
   return { url: messageLink(chat, first) };
 }

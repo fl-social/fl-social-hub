@@ -3,6 +3,7 @@ import { currentMember } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { aiConfigured, suggestPlanFromMinutes } from "@/lib/ai";
 import { getCampaign } from "@/lib/data";
+import { checkAiAllowance } from "@/lib/gemini";
 
 export const maxDuration = 60;
 
@@ -38,6 +39,9 @@ export async function POST(req: NextRequest) {
     }
   }
   if (!text && !pdfBase64) return NextResponse.json({ error: "Upload the minutes or paste them in first." }, { status: 400 });
+
+  const limited = await checkAiAllowance(me!.id);
+  if (limited) return NextResponse.json({ error: limited }, { status: 429 });
 
   try {
     const campaign = campaignId ? await getCampaign(campaignId) : null;

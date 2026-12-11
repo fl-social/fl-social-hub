@@ -34,7 +34,7 @@ export type ZazaProposal = z.input<typeof Proposal>;
 
 /**
  * Create a plan item, draft or scheduled post that Zaza suggested. Only runs when a person clicks
- * Create on the card; scheduled posts still go through the normal approval flow.
+ * Create on the card; scheduled posts are always sent for approval, never approved here.
  */
 export async function applyZazaProposalAction(input: ZazaProposal): Promise<{ error?: string; href?: string; label?: string }> {
   const me = await requireMember();
@@ -74,7 +74,9 @@ export async function applyZazaProposalAction(input: ZazaProposal): Promise<{ er
   }
 
   const scheduling = p.type === "schedule";
-  const status: Post["status"] = scheduling ? (can.approve(me) ? "approved" : "pending_approval") : "draft";
+  // The assistant's posts always wait for a person to approve them on the post page (where
+  // per-platform publishing rights are checked), even when a publisher made them.
+  const status: Post["status"] = scheduling ? "pending_approval" : "draft";
   const post: Post = {
     id: newId(),
     groupId: newItemGroup(scope),
@@ -89,8 +91,6 @@ export async function applyZazaProposalAction(input: ZazaProposal): Promise<{ er
     createdBy: me.id,
     createdAt: nowIso(),
     updatedAt: nowIso(),
-    approvedBy: status === "approved" ? me.id : undefined,
-    approvedAt: status === "approved" ? nowIso() : undefined,
   };
   await savePost(post);
   if (status === "pending_approval") {
@@ -100,10 +100,10 @@ export async function applyZazaProposalAction(input: ZazaProposal): Promise<{ er
       link: `/posts/${post.id}`,
     }, me.id);
   }
-  await logActivity(me.id, scheduling ? (status === "approved" ? "scheduled" : "sent for approval") : "drafted", post.title, `with ${await assistantName()}`);
+  await logActivity(me.id, scheduling ? "sent for approval" : "drafted", post.title, `with ${await assistantName()}`);
   revalidatePath("/", "layout");
   return {
     href: `/posts/${post.id}`,
-    label: status === "draft" ? "Open the draft" : status === "approved" ? "Open (add media before it goes out)" : "Open (sent for approval)",
+    label: status === "draft" ? "Open the draft" : "Open (sent for approval)",
   };
 }

@@ -1,6 +1,7 @@
 import "server-only";
 import { getSetting, putSetting } from "./data";
 import { appUrl } from "./drive";
+import { isSealed, sealToken, tryOpenToken } from "./crypto-tokens";
 
 /**
  * Sends notification emails from the church's Google account via the Gmail API (free).
@@ -17,7 +18,15 @@ export interface MailerSettings {
 const SCOPES = ["https://www.googleapis.com/auth/gmail.send", "openid", "email"];
 const redirectUri = () => `${appUrl()}/api/mailer/callback`;
 
-export const mailerSettings = async () => (await getSetting<MailerSettings>("mailer")) ?? {};
+/** Mailer settings with the refresh token unlocked (it's stored encrypted; see crypto-tokens.ts). */
+export const mailerSettings = async (): Promise<MailerSettings> => {
+  const s = (await getSetting<MailerSettings>("mailer")) ?? {};
+  // A token saved before encryption is encrypted now.
+  if (s.refreshToken && !isSealed(s.refreshToken)) {
+    try { await putSetting("mailer", { ...s, refreshToken: sealToken(s.refreshToken) }); } catch (e) { console.warn("[mailer] re-saving token encrypted failed", e); /* stays as it was */ }
+  }
+  return s.refreshToken ? { ...s, refreshToken: tryOpenToken(s.refreshToken) ?? s.refreshToken } : s;
+};
 
 export function mailerAuthUrl(state: string) {
   const p = new URLSearchParams({
@@ -45,7 +54,7 @@ export async function connectMailer(code: string, by: string) {
   const tok = (await res.json()) as { access_token: string; refresh_token?: string };
   if (!tok.refresh_token) throw new Error("Google didn't return a long-term token. Remove the app's access at myaccount.google.com/permissions and connect again.");
   const info = await (await fetch("https://www.googleapis.com/oauth2/v3/userinfo", { headers: { Authorization: `Bearer ${tok.access_token}` } })).json();
-  await putSetting("mailer", { refreshToken: tok.refresh_token, email: info.email, connectedAt: new Date().toISOString(), connectedBy: by });
+  await putSetting("mailer", { refreshToken: sealToken(tok.refresh_token), email: info.email, connectedAt: new Date().toISOString(), connectedBy: by });
   return info.email as string;
 }
 

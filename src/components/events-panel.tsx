@@ -3,9 +3,13 @@
 import { useEffect, useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { CalendarPlus, ExternalLink, MapPin, Trash2, X } from "lucide-react";
+import { CalendarPlus, ExternalLink, MapPin, Trash2 } from "lucide-react";
+import { Modal } from "./modal";
+import { ConfirmButton } from "./confirm-button";
 import type { ChurchEvent } from "@/lib/types";
-import { createCampaignFromEventAction, deleteEventAction, saveEventAction } from "@/app/event-actions";
+import {
+  createCampaignFromEventAction, createNewCampaignFromEventAction, deleteEventAction, linkEventToCampaignAction, saveEventAction, similarCampaignsForEventAction,
+} from "@/app/event-actions";
 import { Doodle } from "./doodles";
 import { PRESET_COLORS, fmtDay, toKey } from "./planner/shared";
 import { clock } from "@/lib/clock";
@@ -81,6 +85,7 @@ function EventDialog({ event, canPlan, groups, defaultGroupId, onClose, onSaved 
   const [error, setError] = useState<string>();
   const [pending, start] = useTransition();
   const readOnly = !canPlan;
+  const similar = useSimilarCampaigns(event && !event.campaignId && canPlan ? event.id : undefined);
 
   const save = () => start(async () => {
     const r = await saveEventAction({ id: event?.id, title, date, endDate, time, location, notes, color, groupId });
@@ -93,75 +98,117 @@ function EventDialog({ event, canPlan, groups, defaultGroupId, onClose, onSaved 
   });
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-end bg-ink/40 backdrop-blur-sm sm:place-items-center" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={event ? event.title : "New event"} onClick={(e) => e.stopPropagation()} className="max-h-[92dvh] w-full overflow-y-auto rounded-t-[2rem] bg-surface p-6 shadow-2xl animate-pop sm:max-w-lg sm:rounded-[2rem]">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="flex items-center gap-2 text-2xl font-extrabold"><Doodle name="party" size={34} tone="lavender" /> {event ? (readOnly ? event.title : "Edit event") : "New event"}</h2>
-          <button onClick={onClose} aria-label="Close" className="grid h-9 w-9 place-items-center rounded-full bg-surface-2 transition hover:rotate-90"><X className="h-4 w-4" /></button>
+    <Modal
+      title={<><Doodle name="party" size={34} tone="lavender" /> {event ? (readOnly ? event.title : "Edit event") : "New event"}</>}
+      label={event ? (readOnly ? event.title : `Edit event: ${event.title}`) : "New event"}
+      onClose={onClose}
+    >
+      {event && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-2xl p-3 text-sm" style={{ background: `${event.color}22` }}>
+          <strong>{countdown(event.date)}</strong>
+          <span className="text-muted">· {fmtDay(event.date)}{event.endDate ? ` – ${fmtDay(event.endDate)}` : ""}</span>
+          {event.location && <span className="flex items-center gap-1 text-muted"><MapPin className="h-3.5 w-3.5" /> {event.location}</span>}
+          <span className="ml-auto">
+            {event.campaignId ? (
+              <Link href={`/planner?campaign=${event.campaignId}`} className="btn-primary py-1.5"><ExternalLink className="h-4 w-4" /> Open campaign</Link>
+            ) : canPlan && !similar.length ? (
+              <form action={createCampaignFromEventAction.bind(null, event.id)}>
+                <button className="btn-primary py-1.5"><Doodle name="compass" size={18} tone="none" /> Create campaign</button>
+              </form>
+            ) : null}
+          </span>
+          {!event.campaignId && canPlan && <SimilarCampaigns eventId={event.id} found={similar} />}
         </div>
+      )}
 
-        {event && (
-          <div className="mb-4 flex flex-wrap items-center gap-2 rounded-2xl p-3 text-sm" style={{ background: `${event.color}22` }}>
-            <strong>{countdown(event.date)}</strong>
-            <span className="text-muted">· {fmtDay(event.date)}{event.endDate ? ` – ${fmtDay(event.endDate)}` : ""}</span>
-            {event.location && <span className="flex items-center gap-1 text-muted"><MapPin className="h-3.5 w-3.5" /> {event.location}</span>}
-            <span className="ml-auto">
-              {event.campaignId ? (
-                <Link href={`/planner?campaign=${event.campaignId}`} className="btn-primary py-1.5"><ExternalLink className="h-4 w-4" /> Open campaign</Link>
-              ) : canPlan ? (
-                <form action={createCampaignFromEventAction.bind(null, event.id)}>
-                  <button className="btn-primary py-1.5"><Doodle name="compass" size={18} tone="none" /> Create campaign</button>
-                </form>
-              ) : null}
-            </span>
+      {readOnly ? (
+        event?.notes && <p className="whitespace-pre-wrap text-sm">{event.notes}</p>
+      ) : (
+        <div className="space-y-4">
+          {error && <p className="rounded-2xl bg-danger-soft px-4 py-2.5 text-sm text-danger">{error}</p>}
+          <div>
+            <label className="label" htmlFor="ev-title">Event</label>
+            <input id="ev-title" autoFocus className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Christmas Convention" />
           </div>
-        )}
-
-        {readOnly ? (
-          event?.notes && <p className="whitespace-pre-wrap text-sm">{event.notes}</p>
-        ) : (
-          <div className="space-y-4">
-            {error && <p className="rounded-2xl bg-danger-soft px-4 py-2.5 text-sm text-danger">{error}</p>}
-            <div>
-              <label className="label" htmlFor="ev-title">Event</label>
-              <input id="ev-title" autoFocus className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Christmas Convention" />
-            </div>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div><label className="label" htmlFor="ev-date">Date</label><input id="ev-date" type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} /></div>
-              <div><label className="label" htmlFor="ev-end">Ends (optional)</label><input id="ev-end" type="date" className="input" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></div>
-              <div><label className="label" htmlFor="ev-time">Time</label><input id="ev-time" type="time" className="input" value={time} onChange={(e) => setTime(e.target.value)} /></div>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div><label className="label" htmlFor="ev-loc">Location</label><input id="ev-loc" className="input" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="e.g. First Love Center" /></div>
-              {groups.length > 1 && (
-                <div>
-                  <label className="label" htmlFor="ev-group">Profile group</label>
-                  <select id="ev-group" className="input" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
-                    {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-                  </select>
-                </div>
-              )}
-            </div>
-            <div>
-              <span className="label">Colour</span>
-              <div className="flex flex-wrap items-center gap-2">
-                {PRESET_COLORS.map((c) => (
-                  <button type="button" key={c} aria-label={`Use colour ${c}`} aria-pressed={color === c} onClick={() => setColor(c)} className={`h-8 w-8 rounded-full border-2 transition hover:scale-110 ${color === c ? "scale-110 border-ink" : "border-transparent"}`} style={{ background: c }} />
-                ))}
-                <label className="relative grid h-8 w-8 cursor-pointer place-items-center overflow-hidden rounded-full border-2 border-dashed border-line text-xs font-bold text-muted" title="Custom colour">
-                  +<input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" aria-label="Custom colour" />
-                </label>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div><label className="label" htmlFor="ev-date">Date</label><input id="ev-date" type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} /></div>
+            <div><label className="label" htmlFor="ev-end">Ends (optional)</label><input id="ev-end" type="date" className="input" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></div>
+            <div><label className="label" htmlFor="ev-time">Time</label><input id="ev-time" type="time" className="input" value={time} onChange={(e) => setTime(e.target.value)} /></div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div><label className="label" htmlFor="ev-loc">Location</label><input id="ev-loc" className="input" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="e.g. First Love Center" /></div>
+            {groups.length > 1 && (
+              <div>
+                <label className="label" htmlFor="ev-group">Profile group</label>
+                <select id="ev-group" className="input" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+                  {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                </select>
               </div>
-            </div>
-            <div><label className="label" htmlFor="ev-notes">Notes</label><textarea id="ev-notes" rows={2} className="input resize-y" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Speakers, theme, anything the media team should know" /></div>
-            <div className="flex items-center gap-2 pt-1">
-              <button onClick={save} disabled={pending} className="btn-primary">{pending ? "Saving…" : event ? "Save event" : "Add event"}</button>
-              {event && <button onClick={remove} disabled={pending} className="btn ml-auto text-danger hover:bg-danger-soft"><Trash2 className="h-4 w-4" /> Remove</button>}
-            </div>
-            {!event && <p className="text-xs text-muted">After saving, open the event to turn it into a campaign with a two-week promo window.</p>}
+            )}
           </div>
-        )}
-      </div>
+          <div>
+            <span className="label">Colour</span>
+            <div className="flex flex-wrap items-center gap-2">
+              {PRESET_COLORS.map((c) => (
+                <button type="button" key={c} aria-label={`Use colour ${c}`} aria-pressed={color === c} onClick={() => setColor(c)} className={`h-8 w-8 rounded-full border-2 transition hover:scale-110 ${color === c ? "scale-110 border-ink" : "border-transparent"}`} style={{ background: c }} />
+              ))}
+              <label className="relative grid h-8 w-8 cursor-pointer place-items-center overflow-hidden rounded-full border-2 border-dashed border-line text-xs font-bold text-muted" title="Custom colour">
+                +<input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" aria-label="Custom colour" />
+              </label>
+            </div>
+          </div>
+          <div><label className="label" htmlFor="ev-notes">Notes</label><textarea id="ev-notes" rows={2} className="input resize-y" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Speakers, theme, anything the media team should know" /></div>
+          <div className="flex items-center gap-2 pt-1">
+            <button onClick={save} disabled={pending} className="btn-primary">{pending ? "Saving…" : event ? "Save event" : "Add event"}</button>
+            {event && (
+              <ConfirmButton danger disabled={pending} onConfirm={remove} title="Remove this event?" message={`"${event.title}" comes off the calendar for everyone. A campaign made from it stays.`} confirmLabel="Remove event" className="btn ml-auto text-danger hover:bg-danger-soft">
+                <Trash2 className="h-4 w-4" /> Remove
+              </ConfirmButton>
+            )}
+          </div>
+          {!event && <p className="text-xs text-muted">After saving, open the event to turn it into a campaign with a two-week promo window.</p>}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+type Similar = Awaited<ReturnType<typeof similarCampaignsForEventAction>>;
+
+function useSimilarCampaigns(eventId?: string) {
+  const [found, setFound] = useState<{ for?: string; list: Similar }>({ list: [] });
+  useEffect(() => {
+    if (!eventId) return;
+    let live = true;
+    similarCampaignsForEventAction(eventId).then((list) => { if (live) setFound({ for: eventId, list }); }).catch(() => {});
+    return () => { live = false; };
+  }, [eventId]);
+  return eventId && found.for === eventId ? found.list : [];
+}
+
+/** "There's already a campaign called …": link to it instead of making a second one. */
+function SimilarCampaigns({ eventId, found }: { eventId: string; found: Similar }) {
+  if (!found.length) return null;
+  return (
+    <div className="mt-1 basis-full rounded-xl bg-surface p-3">
+      <p className="text-sm">
+        {found.length === 1 ? "There's already a campaign that looks like this event:" : "There are already campaigns that look like this event:"}
+      </p>
+      <ul className="mt-2 space-y-1.5">
+        {found.map((c) => (
+          <li key={c.id}>
+            <form action={linkEventToCampaignAction.bind(null, eventId, c.id)} className="flex flex-wrap items-center gap-2">
+              <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: c.color }} />
+              <span className="font-semibold">{c.name}</span>
+              <span className="text-xs text-muted">{c.items} plan item{c.items === 1 ? "" : "s"}</span>
+              <button className="btn-lime ml-auto py-1 text-xs">Link to this one</button>
+            </form>
+          </li>
+        ))}
+      </ul>
+      <form action={createNewCampaignFromEventAction.bind(null, eventId)} className="mt-2">
+        <button className="text-xs font-semibold text-muted underline hover:text-ink">No, create a new campaign anyway</button>
+      </form>
     </div>
   );
 }

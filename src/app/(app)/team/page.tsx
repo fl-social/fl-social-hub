@@ -6,6 +6,8 @@ import { listMembers } from "@/lib/data";
 import { PLATFORMS } from "@/lib/platforms";
 import { ROLES } from "@/lib/types";
 import { PageHeader, PlatformIcon, fmtDate } from "@/components/ui";
+import { ConfirmButton } from "@/components/confirm-button";
+import { ActionForm, SubmitButton } from "@/components/action-form";
 import { listGroups } from "@/lib/groups";
 import { inviteMember, removeMemberAction, resendInviteAction, updateMember } from "../../actions";
 import { mailerSettings } from "@/lib/mailer";
@@ -31,8 +33,9 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
         </p>
       )}
 
+      {/* The invite redirects back here; a new key per invite starts the form empty again. */}
       {admin && (
-        <form action={inviteMember} className="card mb-6 grid gap-3 p-4 sm:grid-cols-[1fr_180px_auto] sm:items-end">
+        <ActionForm key={q.to ?? "invite"} action={inviteMember} resetOnSuccess className="card mb-6 grid gap-3 p-4 sm:grid-cols-[1fr_180px_auto] sm:items-end" messageClassName="text-sm sm:col-span-3">
           <div>
             <label className="label" htmlFor="invite-email">Email</label>
             <input id="invite-email" name="email" type="email" required placeholder="teammate@gmail.com" className="input" />
@@ -43,12 +46,12 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
               {ROLES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
             </select>
           </div>
-          <button className="btn-primary">Invite</button>
+          <SubmitButton pendingLabel="Inviting…">Invite</SubmitButton>
           <p className="text-xs text-muted sm:col-span-3">
             They get an invitation email{mailer.refreshToken ? ` from ${mailer.email}` : ""} and sign in with Google using this exact email.
             {!mailer.refreshToken && " Connect an email sender in Settings so invitations can be emailed."}
           </p>
-        </form>
+        </ActionForm>
       )}
 
       <div className="mb-6 grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
@@ -78,7 +81,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
 
             {admin && (
               <div className="mt-3 border-t border-line pt-3">
-                <form action={updateMember} className="space-y-3">
+                <ActionForm action={updateMember} className="space-y-3">
                   <input type="hidden" name="id" value={m.id} />
                   <div className="flex flex-wrap items-center gap-3">
                     <select name="role" defaultValue={m.role} className="input w-40" aria-label={`Role for ${m.email}`}>
@@ -113,21 +116,23 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
                     </div>
                   </fieldset>
                   <div className="flex gap-2">
-                    <button className="btn-ghost">Save</button>
+                    <SubmitButton className="btn-ghost" pendingLabel="Saving…">Save</SubmitButton>
                   </div>
-                </form>
+                </ActionForm>
                 {m.id !== me.id && (
                   <div className="mt-2 flex flex-wrap gap-4">
                     {!m.lastSeenAt && (
-                      <form action={resendInviteAction}>
+                      <ActionForm action={resendInviteAction} messageClassName="text-xs">
                         <input type="hidden" name="id" value={m.id} />
-                        <button className="text-xs font-semibold text-accent hover:underline">Resend invitation email</button>
-                      </form>
+                        <SubmitButton className="text-xs font-semibold text-accent hover:underline pointer-coarse:min-h-10" pendingLabel="Sending…">Resend invitation email</SubmitButton>
+                      </ActionForm>
                     )}
-                    <form action={removeMemberAction}>
+                    <ActionForm action={removeMemberAction} messageClassName="text-xs">
                       <input type="hidden" name="id" value={m.id} />
-                      <button className="text-xs text-accent hover:underline">Remove {m.email}</button>
-                    </form>
+                      <ConfirmButton danger className="text-xs font-semibold text-danger hover:underline pointer-coarse:min-h-10" title={`Remove ${displayName(m)}?`} message={`${m.email} will lose access to Tables. Their posts and plans stay.`} confirmLabel="Remove member">
+                        Remove {m.email}
+                      </ConfirmButton>
+                    </ActionForm>
                   </div>
                 )}
               </div>

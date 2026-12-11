@@ -2,7 +2,9 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ExternalLink, Pencil, Plus, Star, Trash2, X } from "lucide-react";
+import { ExternalLink, Pencil, Plus, Star, Trash2 } from "lucide-react";
+import { Modal } from "./modal";
+import { ConfirmButton } from "./confirm-button";
 import { PLAN_PLATFORMS, PLANNING_ONLY } from "@/lib/platforms";
 import type { ProfileGroup } from "@/lib/types";
 import { deleteGroupAction, saveGroupAction, setDefaultGroupAction } from "@/app/group-actions";
@@ -169,12 +171,7 @@ function GroupDialog({ group, onClose, onSaved }: { group?: ProfileGroup; onClos
     });
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-end bg-ink/40 backdrop-blur-sm sm:place-items-center" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={group ? "Edit profile group" : "New profile group"} onClick={(e) => e.stopPropagation()} className="max-h-[92dvh] w-full overflow-y-auto rounded-t-[2rem] bg-surface p-6 shadow-2xl animate-pop sm:max-w-2xl sm:rounded-[2rem]">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-2xl font-extrabold">{group ? "Edit profile group" : "New profile group"}</h2>
-          <button onClick={onClose} aria-label="Close" className="grid h-9 w-9 place-items-center rounded-full bg-surface-2 transition hover:rotate-90"><X className="h-4 w-4" /></button>
-        </div>
+    <Modal title={group ? "Edit profile group" : "New profile group"} onClose={onClose} size="lg">
         <div className="space-y-4">
           {error && <p className="rounded-2xl bg-danger-soft px-4 py-2.5 text-sm text-danger">{error}</p>}
           <div className="grid gap-3 sm:grid-cols-2">
@@ -222,13 +219,12 @@ function GroupDialog({ group, onClose, onSaved }: { group?: ProfileGroup; onClos
           <div className="flex items-center gap-2 pt-1">
             <button onClick={save} disabled={pending} className="btn-primary"><Plus className="h-4 w-4" /> {pending ? "Saving…" : group ? "Save group" : "Create group"}</button>
             {group && !group.isDefault && (
-              <button onClick={remove} disabled={pending} className="btn ml-auto text-danger hover:bg-danger-soft"><Trash2 className="h-4 w-4" /> Delete group</button>
+              <ConfirmButton danger disabled={pending} onConfirm={remove} title={`Delete ${group.name}?`} message="Its posts and plans move to the main group." confirmLabel="Delete group" className="btn ml-auto text-danger hover:bg-danger-soft"><Trash2 className="h-4 w-4" /> Delete group</ConfirmButton>
             )}
           </div>
           {group && !group.isDefault && <p className="text-xs text-muted">Deleting a group moves its posts and plans to the main group.</p>}
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -236,8 +232,7 @@ function GroupDialog({ group, onClose, onSaved }: { group?: ProfileGroup; onClos
 function Connections({ group, connections, metaReady, igReady, ttReady, ytReady, pinReady, onError }: { group: ProfileGroup; connections: PublicConnection[]; metaReady: boolean; igReady: boolean; ttReady: boolean; ytReady: boolean; pinReady: boolean; onError: (e?: string) => void }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const disconnect = (platform: string, name: string) => {
-    if (!confirm(`Stop publishing to ${name} from ${group.name}?`)) return;
+  const disconnect = (platform: string) => {
     start(async () => { const r = await disconnectAccountAction(group.id, platform); onError(r.error); router.refresh(); });
   };
   return (
@@ -252,7 +247,17 @@ function Connections({ group, connections, metaReady, igReady, ttReady, ytReady,
               {c.via === "instagram" && <span className="pill bg-surface-2 py-0 text-[10px] text-muted" title="Connected with Instagram Login, without a Facebook Page">Instagram only</span>}
               {c.error && <span className="pill bg-danger-soft py-0 text-danger" title={c.error}>needs reconnecting</span>}
             </span>
-            <button disabled={pending} onClick={() => disconnect(c.platform, c.name)} className="shrink-0 text-xs font-semibold text-muted hover:text-danger">Disconnect</button>
+            <ConfirmButton
+              danger
+              disabled={pending}
+              onConfirm={() => disconnect(c.platform)}
+              title={`Disconnect ${c.name}?`}
+              message={`${group.name} stops publishing to ${c.name} automatically. You can connect it again any time.`}
+              confirmLabel="Disconnect"
+              className="shrink-0 text-xs font-semibold text-muted hover:text-danger"
+            >
+              Disconnect
+            </ConfirmButton>
           </li>
         ))}
       </ul>

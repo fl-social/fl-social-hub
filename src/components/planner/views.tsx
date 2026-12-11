@@ -78,7 +78,8 @@ function ItemCard({ item, campaigns, members, onOpen, onMakePost, draggable, onD
 export function BoardView({ items, campaigns, members, onOpen, onMakePost, onMove }: Common & { onMove: (id: string, s: PlanStatus) => void }) {
   const [over, setOver] = useState<PlanStatus | null>(null);
   return (
-    <div className="-mx-4 flex gap-4 overflow-x-auto px-4 pb-4 md:mx-0 md:px-0">
+    <div>
+      <div className="-mx-4 flex gap-4 overflow-x-auto px-4 pb-4 md:mx-0 md:px-0">
       {PLAN_STATUSES.map((s) => {
         const col = items.filter((i) => i.status === s.id);
         return (
@@ -102,6 +103,8 @@ export function BoardView({ items, campaigns, members, onOpen, onMakePost, onMov
           </section>
         );
       })}
+      </div>
+      <p className="mt-1 text-xs text-muted">Drag cards between columns, or open a card (Enter) and change its status or date there.</p>
     </div>
   );
 }
@@ -138,7 +141,7 @@ export function CalendarView({ items, campaigns, onOpen, onAddOn }: Omit<Common,
                 <>
                   <div className="mb-1 flex items-center justify-between">
                     <span className={`grid h-6 w-6 place-items-center rounded-full text-xs ${key === today ? "bg-lime font-bold text-lime-ink" : "text-muted"}`}>{d.getDate()}</span>
-                    <button onClick={() => onAddOn(key)} aria-label={`Add item on ${key}`} className="grid h-6 w-6 place-items-center rounded-full text-sm text-muted opacity-0 transition hover:bg-accent hover:text-accent-ink group-hover:opacity-100 focus:opacity-100">+</button>
+                    <button onClick={() => onAddOn(key)} aria-label={`Add item on ${key}`} className="grid h-6 w-6 place-items-center rounded-full text-sm text-muted opacity-0 transition hover:bg-accent hover:text-accent-ink group-hover:opacity-100 focus:opacity-100 pointer-coarse:h-10 pointer-coarse:w-10 pointer-coarse:opacity-100">+</button>
                   </div>
                   <div className="space-y-1">
                     {dayItems.map((it) => {
@@ -266,7 +269,9 @@ export function ListView({ items, campaigns, members, onOpen, onMakePost }: Comm
             const c = campaigns.find((x) => x.id === i.campaignId);
             return (
               <tr key={i.id} onClick={() => onOpen(i)} className="cursor-pointer transition hover:bg-surface-2">
-                <td className="px-4 py-3 font-semibold">{i.title}</td>
+                <td className="px-4 py-3 font-semibold">
+                  <button type="button" onClick={(e) => { e.stopPropagation(); onOpen(i); }} className="text-left hover:text-accent hover:underline">{i.title}</button>
+                </td>
                 <td className="px-3 py-3">{c ? <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ background: c.color }} />{c.name}</span> : <span className="text-muted">—</span>}</td>
                 <td className="px-3 py-3 whitespace-nowrap">{fmtDay(i.publishDate)}</td>
                 <td className="px-3 py-3 whitespace-nowrap">{fmtDay(i.dueDate)}</td>

@@ -2,8 +2,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { currentMember } from "@/lib/session";
 import { can } from "@/lib/permissions";
-import { getMeeting, saveMeeting } from "@/lib/data";
-import { nowIso } from "@/lib/db";
+import { getMeeting, updateMeeting } from "@/lib/data";
+import { checkAiAllowance } from "@/lib/gemini";
+import { canEditMeeting, canSeeMeeting } from "@/lib/meetings/access";
 import { speechConfigured, writeJson } from "@/lib/speech";
 import { emptyMinutes, hms, speakerKeys, speakerName, type Minutes } from "@/lib/meetings/types";
 
@@ -17,9 +18,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!can.plan(me)) return NextResponse.json({ error: "You don't have permission to edit meetings." }, { status: 403 });
   if (!speechConfigured()) return NextResponse.json({ error: "The AI isn't switched on yet: an admin needs to add the free Groq key." }, { status: 409 });
   const m = await getMeeting((await params).id);
-  if (!m) return NextResponse.json({ error: "That meeting no longer exists." }, { status: 404 });
+  if (!m || !(await canSeeMeeting(me, m))) return NextResponse.json({ error: "That meeting no longer exists." }, { status: 404 });
+  if (!(await canEditMeeting(me, m))) return NextResponse.json({ error: "Only the person who recorded it or a publisher can write its minutes." }, { status: 403 });
   if (!m.transcript.length) return NextResponse.json({ error: "There's no transcript yet, so there's nothing to write minutes from." }, { status: 400 });
-  const { notes } = Body.parse(await req.json().catch(() => ({})));
+  const parsedBody = Body.safeParse(await req.json().catch(() => ({})));
+  if (!parsedBody.success) return NextResponse.json({ error: "Notes can be up to 2,000 characters." }, { status: 400 });
+  const { notes } = parsedBody.data;
+  const limited = await checkAiAllowance(me!.id);
+  if (limited) return NextResponse.json({ error: limited }, { status: 429 });
 
   // A new line for each change of speaker, with a time mark about once a minute; this keeps the
   // transcript short (the free models have per-minute limits).
@@ -84,13 +90,20 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       nextMeeting: str(got.nextMeeting),
     };
     // Names the AI could tell from the transcript fill in speakers nobody has named yet.
-    const speakers = { ...(m.speakers ?? {}) };
+    const guessed: Record<string, string> = {};
     for (const g of Array.isArray(got.speakerNames) ? got.speakerNames : []) {
       const key = keys.find((k) => k.startsWith("s") && label(k) === str(g?.speaker));
       const name = str(g?.name).slice(0, 80);
-      if (key && name && !speakers[key]?.trim()) speakers[key] = name;
+      if (key && name) guessed[key] = name;
     }
-    await saveMeeting({ ...m, minutes, speakers, status: "ready", updatedAt: nowIso() });
+    // Saved onto the latest copy (writing minutes takes a while; someone may have named a speaker meanwhile).
+    let speakers: Record<string, string> = {};
+    const saved = await updateMeeting(m.id, (fresh) => {
+      speakers = { ...(fresh.speakers ?? {}) };
+      for (const [k, name] of Object.entries(guessed)) if (!speakers[k]?.trim()) speakers[k] = name;
+      return { ...fresh, minutes, speakers, status: "ready" };
+    });
+    if (!saved) return NextResponse.json({ error: "That meeting was deleted while the minutes were being written." }, { status: 404 });
     return NextResponse.json({ minutes, speakers });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 502 });

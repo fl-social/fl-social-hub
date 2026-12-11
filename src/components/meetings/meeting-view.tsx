@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Copy, Download, Loader2, Plus, Printer, RefreshCw, Save, Search, Trash2, Users, X } from "lucide-react";
 import { splitSpeakers } from "@/lib/meetings/cloud";
+import { ConfirmButton } from "@/components/confirm-button";
 import { emptyMinutes, hms, minutesText, speakerKeys, speakerName, type Meeting, type Minutes } from "@/lib/meetings/types";
 
 function ListEditor({ label, items, onChange, placeholder }: { label: string; items: string[]; onChange: (v: string[]) => void; placeholder: string }) {
@@ -75,7 +76,6 @@ export function MeetingView({ meeting, canEdit, canDelete, aiEnabled, speakersEn
   }
 
   async function regenerate() {
-    if (dirty && !confirm("Write the minutes again? Your unsaved changes will be replaced.")) return;
     setBusy("redo"); setMsg(undefined);
     const res = await fetch(`/api/meetings/${meeting.id}/minutes`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes }) });
     const data = await res.json().catch(() => ({}));
@@ -94,7 +94,6 @@ export function MeetingView({ meeting, canEdit, canDelete, aiEnabled, speakersEn
   }
 
   async function remove() {
-    if (!confirm(`Delete "${meeting.title}" with its transcript and minutes? This can't be undone.`)) return;
     setBusy("delete");
     const res = await fetch(`/api/meetings/${meeting.id}`, { method: "DELETE" });
     if (res.ok) { router.push("/meetings"); router.refresh(); } else { setBusy(null); setMsg((await res.json().catch(() => ({}))).error ?? "Couldn't delete."); }
@@ -219,12 +218,24 @@ export function MeetingView({ meeting, canEdit, canDelete, aiEnabled, speakersEn
               <div className="card p-4">
                 <h3 className="mb-2 text-sm font-extrabold">{has ? "Write the minutes again" : "Write the minutes"}</h3>
                 <textarea className="input text-sm" rows={3} value={notes} maxLength={2000} placeholder="Optional: anything the AI should know, e.g. who chaired, names it may mishear" onChange={(e) => setNotes(e.target.value)} />
-                <button type="button" className="btn-ghost mt-2 w-full" onClick={regenerate} disabled={!aiEnabled || !meeting.transcript.length || !!busy}>
-                  {busy === "redo" ? <><Loader2 className="h-4 w-4 animate-spin" /> Writing…</> : <><RefreshCw className="h-4 w-4" /> {has ? "Write again" : "Write the minutes"}</>}
-                </button>
+                {dirty ? (
+                  <ConfirmButton className="btn-ghost mt-2 w-full" onConfirm={regenerate} disabled={!aiEnabled || !meeting.transcript.length || !!busy}
+                    title="Write the minutes again?" message="Your unsaved changes will be replaced." confirmLabel="Write again">
+                    <RefreshCw className="h-4 w-4" /> {has ? "Write again" : "Write the minutes"}
+                  </ConfirmButton>
+                ) : (
+                  <button type="button" className="btn-ghost mt-2 w-full" onClick={regenerate} disabled={!aiEnabled || !meeting.transcript.length || !!busy}>
+                    {busy === "redo" ? <><Loader2 className="h-4 w-4 animate-spin" /> Writing…</> : <><RefreshCw className="h-4 w-4" /> {has ? "Write again" : "Write the minutes"}</>}
+                  </button>
+                )}
                 <p className="mt-2 text-xs text-muted">The AI only uses what was said. Always read the minutes through before sharing them.</p>
               </div>
-              {canDelete && <button type="button" className="btn-ghost w-full text-accent" onClick={remove} disabled={!!busy}><Trash2 className="h-4 w-4" /> Delete this meeting</button>}
+              {canDelete && (
+                <ConfirmButton className="btn-ghost w-full text-accent" onConfirm={remove} disabled={!!busy} danger
+                  title={`Delete "${meeting.title}"?`} message="Its transcript and minutes go too. This can't be undone." confirmLabel="Delete meeting">
+                  {busy === "delete" ? <><Loader2 className="h-4 w-4 animate-spin" /> Deleting…</> : <><Trash2 className="h-4 w-4" /> Delete this meeting</>}
+                </ConfirmButton>
+              )}
             </div>
           )}
         </div>

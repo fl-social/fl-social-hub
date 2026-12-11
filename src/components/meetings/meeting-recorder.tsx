@@ -23,8 +23,13 @@ async function patch(id: string, body: object) {
 }
 
 /** Records (or reads) a meeting, writes it out as it goes, then writes the minutes. */
-export function MeetingRecorderPanel({ aiEnabled, speakersEnabled }: { aiEnabled: boolean; speakersEnabled: boolean }) {
+export function MeetingRecorderPanel({ aiEnabled, speakersEnabled, groups = [], defaultGroup }: {
+  aiEnabled: boolean; speakersEnabled: boolean;
+  /** Profile groups the member works in; a picker shows when there's more than one. */
+  groups?: { id: string; name: string }[]; defaultGroup?: string;
+}) {
   const router = useRouter();
+  const [groupId, setGroupId] = useState(defaultGroup ?? groups[0]?.id ?? "");
   const [title, setTitle] = useState(() => `Meeting · ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`);
   const [mode, setMode] = useState<Mode>("room");
   const [phase, setPhase] = useState<Phase>("setup");
@@ -100,7 +105,7 @@ export function MeetingRecorderPanel({ aiEnabled, speakersEnabled }: { aiEnabled
     setError(undefined);
     if (mode === "upload" && !file) { setError("Choose the recording first."); return; }
     try {
-      const res = await fetch("/api/meetings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: title.trim() || "Meeting", kind: mode }) });
+      const res = await fetch("/api/meetings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: title.trim() || "Meeting", kind: mode, groupId: groupId || undefined }) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? "Couldn't start the meeting.");
       id.current = data.id;
@@ -122,7 +127,7 @@ export function MeetingRecorderPanel({ aiEnabled, speakersEnabled }: { aiEnabled
       setPhase("recording");
     } catch (e) {
       setError((e as Error).message);
-      if (id.current && mode !== "upload") await fetch(`/api/meetings/${id.current}`, { method: "DELETE" }).catch(() => {});
+      if (id.current && mode !== "upload") await fetch(`/api/meetings/${id.current}`, { method: "DELETE" }).catch((e) => console.warn("[meetings] cleanup delete failed", e));
       id.current = null;
       setPhase("setup");
     }
@@ -159,7 +164,7 @@ export function MeetingRecorderPanel({ aiEnabled, speakersEnabled }: { aiEnabled
     }
 
     if (!linesRef.current.length) {
-      await patch(meetingId, { status: "ready", duration: durationRef.current }).catch(() => {});
+      await patch(meetingId, { status: "ready", duration: durationRef.current }).catch((e) => console.warn("[meetings] status save failed", e));
       setError("Nothing was heard in the recording, so there are no minutes to write. Check the microphone or that the call's tab audio was shared.");
       setPhase("error");
       return;
@@ -194,7 +199,7 @@ export function MeetingRecorderPanel({ aiEnabled, speakersEnabled }: { aiEnabled
     setStatus("Writing the minutes…");
     const res = await fetch(`/api/meetings/${meetingId}/minutes`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     if (!res.ok) {
-      await patch(meetingId, { status: "ready" }).catch(() => {});
+      await patch(meetingId, { status: "ready" }).catch((e) => console.warn("[meetings] status save failed", e));
       setError((await res.json().catch(() => ({}))).error ?? "The minutes couldn't be written. You can try again from the meeting's page.");
       setPhase("error");
       return;
@@ -229,6 +234,15 @@ export function MeetingRecorderPanel({ aiEnabled, speakersEnabled }: { aiEnabled
           <span className="text-sm font-semibold">Meeting name</span>
           <input className="input mt-1" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
         </label>
+        {groups.length > 1 && (
+          <label className="block">
+            <span className="text-sm font-semibold">Profile group</span>
+            <select className="input mt-1" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+              {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+            </select>
+            <span className="mt-1 block text-xs text-muted">Only people in this group can open the meeting.</span>
+          </label>
+        )}
         <div className="grid gap-3 sm:grid-cols-3">
           {MODES.map((m) => {
             const off = (m.id === "online" && !supports.share) || (m.id !== "upload" && !supports.record);

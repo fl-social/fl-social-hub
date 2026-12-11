@@ -123,7 +123,7 @@ export async function youtubeDailyViews(c: Connection, days: number) {
   const d = (x: Date) => x.toISOString().slice(0, 10);
   const r = await yt<{ rows?: [string, number][] }>(
     `https://youtubeanalytics.googleapis.com/v2/reports?ids=channel==MINE&startDate=${d(start)}&endDate=${d(end)}&metrics=views&dimensions=day&sort=day`, t,
-  ).catch(() => ({ rows: [] as [string, number][] }));
+  ).catch((e) => { console.warn("[youtube] daily views failed", e); return { rows: [] as [string, number][] }; });
   return new Map((r.rows ?? []).map(([day, views]) => [day, Number(views)]));
 }
 

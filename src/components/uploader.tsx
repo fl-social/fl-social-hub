@@ -20,6 +20,22 @@ function putChunk(url: string, blob: Blob, start: number, total: number, onProgr
   });
 }
 
+/** A video's length in ms, read in the browser (Drive often hasn't worked it out when the upload ends). */
+function videoDurationMs(file: File): Promise<number | undefined> {
+  if (!file.type.startsWith("video/")) return Promise.resolve(undefined);
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const v = document.createElement("video");
+    const done = (ms?: number) => { URL.revokeObjectURL(url); v.removeAttribute("src"); resolve(ms); };
+    const timer = setTimeout(() => done(undefined), 10_000);
+    v.preload = "metadata";
+    v.muted = true;
+    v.onloadedmetadata = () => { clearTimeout(timer); done(Number.isFinite(v.duration) && v.duration > 0 ? Math.round(v.duration * 1000) : undefined); };
+    v.onerror = () => { clearTimeout(timer); done(undefined); };
+    v.src = url;
+  });
+}
+
 export async function uploadOne(file: File, onProgress: (p: number) => void = () => {}): Promise<MediaItem> {
   const start = await fetch("/api/media/start", {
     method: "POST",
@@ -28,10 +44,12 @@ export async function uploadOne(file: File, onProgress: (p: number) => void = ()
   });
   const s = await start.json();
   if (!start.ok) throw new Error(s.error ?? "Could not start upload");
+  const durationMs = await videoDurationMs(file);
 
   if (s.mode === "local") {
     const fd = new FormData();
     fd.append("file", file);
+    if (durationMs) fd.append("durationMs", String(durationMs));
     const r = await fetch("/api/media/local", { method: "POST", body: fd });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error ?? "Upload failed");
@@ -64,7 +82,7 @@ export async function uploadOne(file: File, onProgress: (p: number) => void = ()
   const done = await fetch("/api/media/complete", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ driveFileId }),
+    body: JSON.stringify({ driveFileId, durationMs }),
   });
   const item = await done.json();
   if (!done.ok) throw new Error(item.error ?? "Could not register upload");

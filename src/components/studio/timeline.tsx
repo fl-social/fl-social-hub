@@ -41,8 +41,10 @@ function Poster({ asset }: { asset: Asset }) {
 /**
  * Tracks left to right in finished-video time: clips, text, captions and music. Drag a selected clip's
  * edges to trim it, drag text blocks to move or stretch them, click anywhere to move the playhead.
+ * Keyboard: Tab to a clip or text block; arrow keys move a clip earlier/later on the track, or nudge
+ * text by a tenth of a second (Shift: a whole second).
  */
-export function Timeline({ project, assets, time, onSeek, selection, onSelect, onTrim, onText, onDragStart, pps }: {
+export function Timeline({ project, assets, time, onSeek, selection, onSelect, onTrim, onText, onDragStart, onMoveClip, pps }: {
   project: Project;
   assets: Map<string, Asset>;
   time: number;
@@ -53,6 +55,8 @@ export function Timeline({ project, assets, time, onSeek, selection, onSelect, o
   onText: (id: string, start: number, end: number) => void;
   /** Called once when a drag that changes the project begins (for undo). */
   onDragStart: () => void;
+  /** Swap a clip with its neighbour (keyboard nudge). */
+  onMoveClip?: (id: string, dir: -1 | 1) => void;
   /** Pixels per second. */
   pps: number;
 }) {
@@ -91,6 +95,8 @@ export function Timeline({ project, assets, time, onSeek, selection, onSelect, o
     }
   }
 
+  const arrow = (e: React.KeyboardEvent) => (e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0);
+
   const begin = (e: React.PointerEvent, d: Drag) => {
     e.stopPropagation();
     try { box.current!.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
@@ -124,9 +130,21 @@ export function Timeline({ project, assets, time, onSeek, selection, onSelect, o
             const w = clipLength(c) * pps;
             return (
               <div key={c.id}
-                className={`absolute inset-y-0 overflow-hidden rounded-lg border-2 bg-[#2a2833] ${on ? "z-10 border-lime" : "border-white/10 hover:border-white/40"}`}
+                role="button"
+                tabIndex={0}
+                aria-pressed={on}
+                aria-label={`Clip ${i + 1}: ${a?.name ?? "missing file"}, ${clockTime(clipLength(c), true)}. Arrow keys move it earlier or later.`}
+                className={`absolute inset-y-0 overflow-hidden rounded-lg border-2 bg-[#2a2833] outline-none focus-visible:ring-2 focus-visible:ring-white ${on ? "z-10 border-lime" : "border-white/10 hover:border-white/40"}`}
                 style={{ left: starts[i] * pps, width: Math.max(4, w - 2) }}
                 onPointerDown={(e) => { e.stopPropagation(); onSelect({ kind: "clip", id: c.id }); onSeek(timeAt(e.clientX)); }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect({ kind: "clip", id: c.id }); onSeek(starts[i]); return; }
+                  const dir = arrow(e);
+                  if (!dir) return;
+                  e.preventDefault();
+                  onSelect({ kind: "clip", id: c.id });
+                  onMoveClip?.(c.id, dir);
+                }}
                 title={a?.name}
               >
                 {a && <Poster asset={a} />}
@@ -135,7 +153,7 @@ export function Timeline({ project, assets, time, onSeek, selection, onSelect, o
                 </span>
                 {on && (["in", "out"] as const).map((edge) => (
                   <span key={edge} title={edge === "in" ? "Drag to trim the start" : "Drag to trim the end"}
-                    className={`absolute inset-y-0 w-3 cursor-ew-resize bg-lime ${edge === "in" ? "left-0" : "right-0"}`}
+                    className={`absolute inset-y-0 w-3 cursor-ew-resize bg-lime pointer-coarse:w-6 ${edge === "in" ? "left-0" : "right-0"}`}
                     onPointerDown={(e) => begin(e, { kind: "trim", id: c.id, edge, x0: e.clientX, v0: edge === "in" ? c.in : c.out })} />
                 ))}
               </div>
@@ -150,14 +168,29 @@ export function Timeline({ project, assets, time, onSeek, selection, onSelect, o
             const on = selection?.kind === "text" && selection.id === o.id;
             return (
               <div key={o.id}
-                className={`absolute inset-y-0 flex cursor-grab items-center gap-1 overflow-hidden rounded-md px-1.5 text-[10px] font-semibold ${on ? "z-10 bg-lime text-lime-ink" : "bg-lavender text-lavender-ink"}`}
+                role="button"
+                tabIndex={0}
+                aria-pressed={on}
+                aria-label={`Text "${o.text}", ${clockTime(o.start, true)} to ${clockTime(o.end, true)}. Arrow keys move it.`}
+                className={`absolute inset-y-0 flex cursor-grab items-center gap-1 overflow-hidden rounded-md px-1.5 text-[10px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-white ${on ? "z-10 bg-lime text-lime-ink" : "bg-lavender text-lavender-ink"}`}
                 style={{ left: o.start * pps, width: Math.max(8, (o.end - o.start) * pps) }}
                 onPointerDown={(e) => { onSelect({ kind: "text", id: o.id }); begin(e, { kind: "text", id: o.id, mode: "move", x0: e.clientX, s0: o.start, e0: o.end }); }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect({ kind: "text", id: o.id }); return; }
+                  const dir = arrow(e);
+                  if (!dir) return;
+                  e.preventDefault();
+                  onSelect({ kind: "text", id: o.id });
+                  onDragStart();
+                  const len = o.end - o.start;
+                  const s = Math.min(Math.max(0, o.start + dir * (e.shiftKey ? 1 : 0.1)), Math.max(0, total - len));
+                  onText(o.id, s, s + len);
+                }}
               >
                 <Type className="h-3 w-3 shrink-0" /><span className="truncate">{o.text}</span>
                 {on && <>
-                  <span className="absolute inset-y-0 left-0 w-2 cursor-ew-resize bg-black/20" onPointerDown={(e) => begin(e, { kind: "text", id: o.id, mode: "start", x0: e.clientX, s0: o.start, e0: o.end })} />
-                  <span className="absolute inset-y-0 right-0 w-2 cursor-ew-resize bg-black/20" onPointerDown={(e) => begin(e, { kind: "text", id: o.id, mode: "end", x0: e.clientX, s0: o.start, e0: o.end })} />
+                  <span className="absolute inset-y-0 left-0 w-2 cursor-ew-resize bg-black/20 pointer-coarse:w-5" onPointerDown={(e) => begin(e, { kind: "text", id: o.id, mode: "start", x0: e.clientX, s0: o.start, e0: o.end })} />
+                  <span className="absolute inset-y-0 right-0 w-2 cursor-ew-resize bg-black/20 pointer-coarse:w-5" onPointerDown={(e) => begin(e, { kind: "text", id: o.id, mode: "end", x0: e.clientX, s0: o.start, e0: o.end })} />
                 </>}
               </div>
             );

@@ -50,7 +50,7 @@ export const SYNCED = ["facebook", "instagram", "tiktok", "youtube", "pinterest"
 const STATS_VERSION = 5;
 const EVERY_MS = 6 * 3600_000;
 const day = (d: Date) => d.toISOString().slice(0, 10);
-const quiet = <T,>(p: Promise<T>) => p.catch(() => undefined);
+const quiet = <T,>(p: Promise<T>) => p.catch((e) => { console.warn("[channels] insights unavailable", (e as Error)?.message ?? e); return undefined; });
 
 type Series = { data?: { name: string; values?: { value: number | Record<string, number>; end_time: string }[] }[] };
 const num = (v: unknown) => (typeof v === "number" ? v : v && typeof v === "object" ? Object.values(v as Record<string, number>).reduce((a, b) => a + (b || 0), 0) : 0);
@@ -196,14 +196,25 @@ export async function syncChannel(c: Connection) {
   }
 }
 
-/** Refreshes accounts whose numbers are older than 6 hours (or never fetched). */
-export async function syncChannels(force = false) {
-  await (await import("./connections")).repairConnections().catch(() => undefined);
-  for (const c of await listConnections()) {
-    if (!SYNCED.includes(c.platform)) continue;
-    if (!force && c.statsAt && (c.statsDays ?? 0) >= FIRST_DAYS && (c.statsVersion ?? 1) >= STATS_VERSION && Date.now() - Date.parse(c.statsAt) < EVERY_MS) continue;
+/**
+ * Refreshes accounts whose numbers are older than 6 hours (or never fetched), stalest first.
+ * `max` caps how many accounts one call does and `until` (ms since epoch) stops starting new ones,
+ * so a busy run fits in its time limit; the rest are picked up next time.
+ */
+export async function syncChannels(force = false, opts: { max?: number; until?: number } = {}) {
+  await (await import("./connections")).repairConnections().catch((e) => console.warn("[channels] repairConnections failed", e));
+  const due = (await listConnections())
+    .filter((c) => SYNCED.includes(c.platform))
+    .filter((c) => force || !(c.statsAt && (c.statsDays ?? 0) >= FIRST_DAYS && (c.statsVersion ?? 1) >= STATS_VERSION && Date.now() - Date.parse(c.statsAt) < EVERY_MS))
+    .sort((a, b) => (a.statsAt ?? "").localeCompare(b.statsAt ?? ""));
+  let n = 0;
+  for (const c of due) {
+    if (opts.max !== undefined && n >= opts.max) break;
+    if (opts.until && Date.now() > opts.until) break;
     await syncChannel(c);
+    n++;
   }
+  return n;
 }
 
 let last = 0;

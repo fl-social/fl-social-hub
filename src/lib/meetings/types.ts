@@ -32,6 +32,10 @@ export interface Meeting {
   minutes: Minutes | null;
   /** "recording" while it's still being recorded or transcribed. */
   status: "recording" | "ready";
+  /** Profile group it belongs to. Older meetings have none: only the person who recorded it and publishers+ see those. */
+  groupId?: string;
+  /** The Gladia job telling the speakers apart, while one is running. */
+  speakerJob?: string;
   createdBy: string;
   createdAt: string;
   updatedAt: string;

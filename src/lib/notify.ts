@@ -54,13 +54,15 @@ export async function notify(
   }
 }
 
+/** A member's newest notifications (at most 50 are read; older ones are pruned by the daily cron after 90 days). */
 export async function notificationsFor(memberId: string, limit = 30) {
-  const all = await (await db()).query<AppNotification>("notifications", { where: ["memberId", memberId] });
-  return all.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit);
+  const n = Math.min(Math.max(1, limit), 50);
+  const all = await (await db()).query<AppNotification>("notifications", { where: ["memberId", memberId], newest: { field: "createdAt", limit: n } });
+  return all.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, n);
 }
 
 export async function markNotificationsRead(memberId: string, ids?: string[]) {
   const store = await db();
-  const mine = (await notificationsFor(memberId, 200)).filter((n) => !n.read && (!ids || ids.includes(n.id)));
+  const mine = (await notificationsFor(memberId, 50)).filter((n) => !n.read && (!ids || ids.includes(n.id)));
   await Promise.all(mine.map((n) => store.put("notifications", n.id, { ...n, read: true })));
 }

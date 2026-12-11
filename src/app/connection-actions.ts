@@ -11,6 +11,7 @@ import { getGroup } from "@/lib/groups";
 import { getConnection, listConnections, removeConnection, saveConnection, syncGroupAccounts, type Connection } from "@/lib/connections";
 import { checkMetaConnections, type MetaAccount } from "@/lib/meta";
 import { redirect } from "next/navigation";
+import { openToken } from "@/lib/crypto-tokens";
 
 type Pending = { group: string; accounts: MetaAccount[]; expires: number };
 
@@ -18,8 +19,15 @@ type Pending = { group: string; accounts: MetaAccount[]; expires: number };
 export async function saveMetaPickAction(input: { facebook?: string; instagram?: string }): Promise<{ error?: string }> {
   const me = await requireMember();
   if (!can.manageSettings(me)) return { error: "Admins only." };
-  const pending = await getSetting<Pending>(`meta-pending-${me.id}`);
-  if (!pending || pending.expires < Date.now()) return { error: "That sign-in has expired. Connect again." };
+  const stored = await getSetting<Pending>(`meta-pending-${me.id}`);
+  if (!stored || stored.expires < Date.now() || !Array.isArray(stored.accounts)) return { error: "That sign-in has expired. Connect again." };
+  // Page tokens are kept encrypted while the admin picks (older plain ones read as they are).
+  let pending: Pending;
+  try {
+    pending = { ...stored, accounts: stored.accounts.map((a) => ({ ...a, token: openToken(a.token) })) };
+  } catch {
+    return { error: "That sign-in couldn't be read. Connect again." };
+  }
   const groupId = pending.group;
   for (const platform of ["facebook", "instagram"] as const) {
     const chosen = input[platform];

@@ -3,6 +3,7 @@ import { newId, nowIso } from "@/lib/db";
 import { classifyMessages, getInboxSettings, saveInboxMessage } from "@/lib/inbox";
 import { canPost, messageLink, saveTelegramSettings, telegramSettings, tg, webhookSecret, type TelegramChat } from "@/lib/telegram";
 import type { InboxMessage } from "@/lib/types";
+import { safeEqual } from "@/lib/secret-compare";
 
 export const maxDuration = 30;
 
@@ -35,7 +36,7 @@ function textOf(m: TgMessage) {
 
 /** Telegram calls this for every message to the bot and every change to its admin rights. */
 export async function POST(req: NextRequest) {
-  if (req.headers.get("x-telegram-bot-api-secret-token") !== webhookSecret()) {
+  if (!safeEqual(req.headers.get("x-telegram-bot-api-secret-token"), webhookSecret())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const u = (await req.json().catch(() => ({}))) as Update;
@@ -69,7 +70,7 @@ export async function POST(req: NextRequest) {
 
   if (msg.chat.type === "private") {
     if (msg.text?.startsWith("/start")) {
-      await tg("sendMessage", { chat_id: msg.chat.id, text: "Hello! Thanks for reaching out to First Love Church. Send your message here and someone from our team will reply soon. 🙏" }).catch(() => undefined);
+      await tg("sendMessage", { chat_id: msg.chat.id, text: "Hello! Thanks for reaching out to First Love Church. Send your message here and someone from our team will reply soon. 🙏" }).catch((e) => console.warn("[telegram] greeting failed", e));
       return NextResponse.json({ ok: true });
     }
     inbox = { ...base, kind: "message", author: { name: name(msg.from), handle: msg.from?.username ? `@${msg.from.username}` : undefined }, text: textOf(msg) };

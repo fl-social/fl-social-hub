@@ -2,7 +2,7 @@ import { NextResponse, after, type NextRequest } from "next/server";
 import { currentMember } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { pinterestAccountFromCode } from "@/lib/pinterest";
-import { linkToGroup } from "@/lib/connections";
+import { connectFailedMessage, linkToGroup, oauthDeniedMessage } from "@/lib/connections";
 import { appUrl } from "@/lib/drive";
 import { logActivity } from "@/lib/data";
 import { getGroup } from "@/lib/groups";
@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
     res.cookies.delete("pin_oauth");
     return res;
   };
-  if (q.get("error")) return back("pin=" + encodeURIComponent(q.get("error_description") ?? "Pinterest sign-in was cancelled."));
+  if (q.get("error")) return back("pin=" + encodeURIComponent(oauthDeniedMessage("Pinterest", q.get("error"))));
   if (!q.get("code") || !saved.state || q.get("state") !== saved.state || !saved.group) return back("pin=" + encodeURIComponent("The connection request expired. Please try again."));
   try {
     const a = await pinterestAccountFromCode(q.get("code")!);
@@ -34,6 +34,6 @@ export async function GET(req: NextRequest) {
     after(firstSync);
     return back("pin=connected");
   } catch (e) {
-    return back("pin=" + encodeURIComponent((e as Error).message));
+    return back("pin=" + encodeURIComponent(connectFailedMessage("Pinterest", e)));
   }
 }

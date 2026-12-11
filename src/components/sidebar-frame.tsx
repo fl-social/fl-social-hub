@@ -22,8 +22,9 @@ export function SidebarFrame({ initialCollapsed, children }: { initialCollapsed:
       <button
         onClick={toggle}
         aria-label={collapsed ? "Expand menu" : "Collapse menu"}
+        aria-expanded={!collapsed}
         title={collapsed ? "Expand menu" : "Collapse menu"}
-        className="absolute top-7 -right-3.5 z-40 hidden h-7 w-7 place-items-center rounded-full border border-line bg-surface text-muted shadow-soft transition hover:scale-110 hover:text-accent md:grid"
+        className="absolute top-7 -right-3.5 z-40 hidden h-7 w-7 place-items-center rounded-full border border-line bg-surface text-muted shadow-soft transition hover:scale-110 hover:text-accent md:grid pointer-coarse:top-6 pointer-coarse:-right-5 pointer-coarse:h-10 pointer-coarse:w-10"
       >
         {collapsed ? <PanelLeftOpen className="h-3.5 w-3.5" /> : <PanelLeftClose className="h-3.5 w-3.5" />}
       </button>

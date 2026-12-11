@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Modal } from "@/components/modal";
 import {
   ArrowLeft, ArrowRight, Captions, Copy, Loader2, Music, Pause, Play, Plus, Scissors, SkipBack, Trash2, Type, Undo2, X, ZoomIn, ZoomOut,
 } from "lucide-react";
@@ -16,6 +18,7 @@ import {
 import { AddMedia } from "./add-media";
 import { ExportBox } from "./export-box";
 import { Timeline, type Selection } from "./timeline";
+import { clearEdit, loadEdit, saveEdit, type SavedAsset, type SavedEdit } from "./autosave";
 
 const STYLES = [{ id: "outline", label: "Outline" }, { id: "box", label: "Dark box" }, { id: "lime", label: "Lime" }] as const;
 const POSITIONS = [{ id: "top", label: "Top" }, { id: "middle", label: "Middle" }, { id: "bottom", label: "Bottom" }] as const;
@@ -53,6 +56,9 @@ function Slider({ label, value, min, max, step, onChange }: { label: string; val
 /** The from-scratch editor: a main track of videos and photos, text, captions, logo, music and export. */
 export function VideoEditor({ library, picker, aiEnabled, canUpload }: { library: LibraryItem[]; picker: PickerConfig | null; aiEnabled: boolean; canUpload: boolean }) {
   const [supported, setSupported] = useState(true);
+  const router = useRouter();
+  /** An in-app link clicked with an edit open: where to go once they say yes. */
+  const [leaveTo, setLeaveTo] = useState<string>();
   const [assets, setAssets] = useState<Map<string, Asset>>(new Map());
   const [project, setProject] = useState<Project>(emptyProject);
   const [past, setPast] = useState<Project[]>([]);
@@ -66,6 +72,10 @@ export function VideoEditor({ library, picker, aiEnabled, canUpload }: { library
   const [capBusy, setCapBusy] = useState<string | null>(null);
   const [capError, setCapError] = useState<string>();
   const [musicUrl, setMusicUrl] = useState<string | null>(null);
+  /** An edit saved on this device from last time, waiting for "Restore" or "Discard". */
+  const [saved, setSaved] = useState<SavedEdit | null>(null);
+  /** Files a restored edit still needs (added again, they slot back into their clips). */
+  const [missing, setMissing] = useState<SavedAsset[]>([]);
 
   const projectRef = useRef(project);
   projectRef.current = project;
@@ -92,8 +102,55 @@ export function VideoEditor({ library, picker, aiEnabled, canUpload }: { library
       setDraft(h.draft);
       setTranscripts(h.transcripts ?? {});
       setSelection(h.project.clips[0] ? { kind: "clip", id: h.project.clips[0].id } : null);
+    } else {
+      loadEdit().then((e) => { if (e && e.project.clips.length) setSaved(e); });
     }
   }, []);
+
+  // Keep the edit on this device as it changes (not while an older one is waiting to be restored).
+  useEffect(() => {
+    if (saved || !project.clips.length) return;
+    const t = setTimeout(() => {
+      const used = new Set(project.clips.map((c) => c.assetId));
+      const known: SavedAsset[] = [...assets.values()].filter((a) => used.has(a.id)).map((a) => ({ id: a.id, key: a.key, name: a.name, kind: a.kind }));
+      const stillMissing = missing.filter((m) => used.has(m.id) && !assets.has(m.id));
+      saveEdit({ savedAt: new Date().toISOString(), project, assets: [...known, ...stillMissing], draft });
+    }, 800);
+    return () => clearTimeout(t);
+  }, [project, assets, draft, saved, missing]);
+
+  // Warn before leaving with an edit open: the files themselves aren't kept.
+  useEffect(() => {
+    if (!project.clips.length) return;
+    const msg = "Leave the editor? Your edit is kept on this device, but you'll need to add the videos and photos again.";
+    const onUnload = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = msg; };
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as HTMLElement).closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!a || a.target === "_blank" || a.hasAttribute("download")) return;
+      const url = new URL(a.href, location.href);
+      if (url.origin !== location.origin || url.pathname === location.pathname) return;
+      e.preventDefault(); e.stopPropagation();
+      setLeaveTo(url.pathname + url.search + url.hash);
+    };
+    window.addEventListener("beforeunload", onUnload);
+    document.addEventListener("click", onClick, true);
+    return () => { window.removeEventListener("beforeunload", onUnload); document.removeEventListener("click", onClick, true); };
+  }, [project.clips.length]);
+
+  function restoreSaved() {
+    if (!saved) return;
+    setProject(saved.project);
+    setDraft(saved.draft);
+    setPast([]);
+    setMissing(saved.assets.filter((a) => !assets.has(a.id)));
+    setSelection(null);
+    setSaved(null);
+  }
+  function discardSaved() {
+    setSaved(null);
+    clearEdit();
+  }
   // Free the files when leaving the page.
   useEffect(() => () => assetsRef.current.forEach((a) => a.dispose()), []);
 
@@ -106,10 +163,23 @@ export function VideoEditor({ library, picker, aiEnabled, canUpload }: { library
   const selClip = selection?.kind === "clip" ? project.clips.find((c) => c.id === selection.id) ?? null : null;
   const selText = selection?.kind === "text" ? project.texts.find((t) => t.id === selection.id) ?? null : null;
 
-  function addAssets(list: Asset[]) {
-    setAssets((m) => { const n = new Map(m); list.forEach((a) => n.set(a.id, a)); return n; });
-    setTranscripts((t) => { const n = { ...t }; list.forEach((a) => { const c = a.kind === "video" ? cachedTranscript(a) : null; if (c) n[a.id] = c; }); return n; });
-    const clips = list.map((a) => newClip(a.id, 0, a.duration));
+  function addAssets(incoming: Asset[]) {
+    // Files a restored edit is waiting for take over their old id, so their clips come back.
+    const waiting = [...missing];
+    const list = incoming.map((a) => {
+      const byKey = waiting.findIndex((m) => m.key === a.key);
+      const i = byKey >= 0 ? byKey : waiting.findIndex((m) => m.name === a.name && m.kind === a.kind);
+      if (i < 0) return { a, restored: false };
+      const [m] = waiting.splice(i, 1);
+      return { a: { ...a, id: m.id }, restored: true };
+    });
+    if (waiting.length !== missing.length) setMissing(waiting);
+    const fresh = list.filter((x) => !x.restored).map((x) => x.a);
+    const all = list.map((x) => x.a);
+    setAssets((m) => { const n = new Map(m); all.forEach((a) => n.set(a.id, a)); return n; });
+    setTranscripts((t) => { const n = { ...t }; all.forEach((a) => { const c = a.kind === "video" ? cachedTranscript(a) : null; if (c) n[a.id] = c; }); return n; });
+    if (!fresh.length) { setAdding(false); return; }
+    const clips = fresh.map((a) => newClip(a.id, 0, a.duration));
     update((p) => {
       // Insert after the selected clip, or at the end.
       const at = selClip ? p.clips.findIndex((c) => c.id === selClip.id) + 1 : p.clips.length;
@@ -210,12 +280,15 @@ export function VideoEditor({ library, picker, aiEnabled, canUpload }: { library
   // Keep the preview in step after edits that move things around.
   useEffect(() => { if (!playingRef.current) syncVideo(timeRef.current, false); }, [project.clips, syncVideo]);
 
-  // Space = play/pause, Delete = remove the selection (not while typing).
+  // Space = play/pause, Delete = remove the selection (not while typing, and Space still presses a focused button).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       if (el.closest("input, textarea, select, [contenteditable=true]")) return;
-      if (e.code === "Space") { e.preventDefault(); setPlay(!playingRef.current); }
+      if (e.code === "Space") {
+        if (el.closest("button, a, summary, [role=button], [role=radio], [role=tab], [role=checkbox], [role=menuitem]")) return;
+        e.preventDefault(); setPlay(!playingRef.current);
+      }
       if ((e.key === "Delete" || e.key === "Backspace") && selection) { e.preventDefault(); removeSelection(); }
     };
     window.addEventListener("keydown", onKey);
@@ -252,10 +325,10 @@ export function VideoEditor({ library, picker, aiEnabled, canUpload }: { library
     setSelection(null);
   }
 
-  function moveClip(dir: -1 | 1) {
-    if (!selClip) return;
+  function moveClip(dir: -1 | 1, id = selClip?.id) {
+    if (!id) return;
     update((p) => {
-      const i = p.clips.findIndex((c) => c.id === selClip.id), j = i + dir;
+      const i = p.clips.findIndex((c) => c.id === id), j = i + dir;
       if (j < 0 || j >= p.clips.length) return p;
       const clips = [...p.clips];
       [clips[i], clips[j]] = [clips[j], clips[i]];
@@ -308,11 +381,30 @@ export function VideoEditor({ library, picker, aiEnabled, canUpload }: { library
   const videoAssets = [...assets.values()].filter((a) => a.kind === "video");
   const exportName = draft?.title || first?.name || "Tables video";
 
+  const restoreBanner = saved && (
+    <div role="status" className="card flex flex-wrap items-center gap-3 border-accent bg-accent-soft p-4 text-sm">
+      <span className="min-w-0 flex-1">
+        <strong>Pick up where you left off?</strong> An edit from {new Date(saved.savedAt).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} with {saved.project.clips.length} clip{saved.project.clips.length === 1 ? "" : "s"} is saved on this device.
+      </span>
+      <button type="button" className="btn-primary" onClick={restoreSaved}>Restore</button>
+      <button type="button" className="btn-ghost" onClick={discardSaved}>Discard</button>
+    </div>
+  );
+  const missingBanner = missing.length > 0 && (
+    <div role="status" className="card flex flex-wrap items-center gap-3 border-warn/40 bg-warn-soft p-4 text-sm text-warn">
+      <span className="min-w-0 flex-1">
+        <strong>Add these files again to finish restoring:</strong> {missing.map((m) => m.name).join(", ")}. They&apos;ll slot back into their clips.
+      </span>
+      <button type="button" className="btn-ghost" onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add files</button>
+    </div>
+  );
+
   if (!supported) return <p className="card p-6 text-sm">This browser can&apos;t edit video. Please open Tables in a recent Chrome, Edge or Safari, ideally on a laptop.</p>;
 
   if (!project.clips.length && !adding) {
     return (
       <div className="space-y-3">
+        {restoreBanner}
         <p className="text-sm text-muted">Start by adding videos and photos. You can add more at any time.</p>
         <AddMedia library={library} picker={picker} onAdd={addAssets} />
       </div>
@@ -321,12 +413,23 @@ export function VideoEditor({ library, picker, aiEnabled, canUpload }: { library
 
   return (
     <div className="space-y-4">
+      {leaveTo && (
+        <Modal title="Leave the editor?" onClose={() => setLeaveTo(undefined)} size="sm">
+          <p className="text-sm text-muted">Your edit is kept on this device, but you&apos;ll need to add the videos and photos again.</p>
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <button type="button" data-autofocus className="btn-ghost" onClick={() => setLeaveTo(undefined)}>Stay</button>
+            <button type="button" className="btn-primary" onClick={() => { const to = leaveTo; setLeaveTo(undefined); router.push(to); }}>Leave</button>
+          </div>
+        </Modal>
+      )}
       {/* Hidden players that feed the preview */}
       {videoAssets.map((a) => (
         <video key={a.id} src={a.url} preload="auto" playsInline className="hidden"
           ref={(el) => { if (el) videos.current.set(a.id, el); else videos.current.delete(a.id); }} />
       ))}
       {musicUrl && <audio ref={musicEl} src={musicUrl} loop preload="auto" />}
+      {restoreBanner}
+      {missingBanner}
 
       {adding && (
         <div className="card p-4">
@@ -356,12 +459,13 @@ export function VideoEditor({ library, picker, aiEnabled, canUpload }: { library
 
           <div>
             <Timeline project={project} assets={assets} time={time} onSeek={seek} selection={selection} onSelect={setSelection} pps={pps}
-              onTrim={trim} onText={(id, start, end) => setText(id, { start, end })} onDragStart={() => setPast((h) => [...h.slice(-40), projectRef.current])} />
+              onTrim={trim} onText={(id, start, end) => setText(id, { start, end })} onDragStart={() => setPast((h) => [...h.slice(-40), projectRef.current])}
+              onMoveClip={(id, dir) => moveClip(dir, id)} />
             <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted">
-              <span>Click a clip to select it, then drag its lime edges to trim. Drag text blocks to move them. Space plays and pauses.</span>
+              <span>Click a clip to select it, then drag its lime edges to trim. Drag text blocks to move them. Space plays and pauses. With the keyboard: Tab to a clip or text, then use the arrow keys to move it (Shift for bigger steps).</span>
               <span className="flex shrink-0 items-center gap-1">
-                <button type="button" className="rounded-full p-1 hover:bg-surface-2" onClick={() => setPps((v) => Math.max(4, v / 1.5))} title="Zoom out"><ZoomOut className="h-4 w-4" /></button>
-                <button type="button" className="rounded-full p-1 hover:bg-surface-2" onClick={() => setPps((v) => Math.min(240, v * 1.5))} title="Zoom in"><ZoomIn className="h-4 w-4" /></button>
+                <button type="button" aria-label="Zoom out" className="grid h-8 w-8 place-items-center rounded-full hover:bg-surface-2 pointer-coarse:h-10 pointer-coarse:w-10" onClick={() => setPps((v) => Math.max(4, v / 1.5))} title="Zoom out"><ZoomOut className="h-4 w-4" /></button>
+                <button type="button" aria-label="Zoom in" className="grid h-8 w-8 place-items-center rounded-full hover:bg-surface-2 pointer-coarse:h-10 pointer-coarse:w-10" onClick={() => setPps((v) => Math.min(240, v * 1.5))} title="Zoom in"><ZoomIn className="h-4 w-4" /></button>
               </span>
             </div>
           </div>
@@ -475,7 +579,11 @@ export function VideoEditor({ library, picker, aiEnabled, canUpload }: { library
           <Section title="Export">
             <div className="mb-2"><Pills value={project.quality} options={[{ id: "1080", label: "1080p (best)" }, { id: "720", label: "720p (faster)" }] as const} onChange={(quality) => update((p) => ({ ...p, quality }))} /></div>
             <p className="mb-3 text-xs text-muted">{out.width}×{out.height} · {clockTime(total)} long · MP4 that every platform accepts</p>
-            <ExportBox assets={assets} project={project} name={exportName} canUpload={canUpload} draft={draft} />
+            {missing.length ? (
+              <p className="text-xs text-warn">Add the missing files (see the note at the top) before exporting.</p>
+            ) : (
+              <ExportBox assets={assets} project={project} name={exportName} canUpload={canUpload} draft={draft} />
+            )}
           </Section>
         </div>
       </div>

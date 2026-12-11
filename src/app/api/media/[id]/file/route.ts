@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 import { currentMember } from "@/lib/session";
 import { getMedia } from "@/lib/data";
-import { driveFileStream, driveThumbnail } from "@/lib/drive";
+import { driveFileStream, driveThumbnail, protectFileHeaders } from "@/lib/drive";
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const m = await currentMember();
@@ -16,7 +16,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const p = path.join(process.cwd(), ".data", "uploads", item.id);
     if (!fs.existsSync(p)) return NextResponse.json({ error: "Missing file" }, { status: 404 });
     return new NextResponse(fs.readFileSync(p), {
-      headers: { "Content-Type": item.mimeType, "Cache-Control": "private, max-age=3600" },
+      headers: protectFileHeaders(new Headers({ "Content-Type": item.mimeType, "Cache-Control": "private, max-age=3600" }), item.mimeType, item.name),
     });
   }
 
@@ -28,7 +28,14 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       const v = upstream.headers.get(h);
       if (v) headers.set(h, v);
     }
-    headers.set("Cache-Control", "private, max-age=3600");
+    // A thumbnail belongs to one Drive file, and this media id always points at the same file, so it never changes.
+    headers.set("Cache-Control", thumb && upstream.status === 200 ? "private, max-age=31536000, immutable" : "private, max-age=3600");
+    // Thumbnails are always pictures Drive made; the file itself is served as its stored type.
+    if (thumb) protectFileHeaders(headers, headers.get("content-type") ?? "image/jpeg");
+    else {
+      headers.set("Content-Type", item.mimeType);
+      protectFileHeaders(headers, item.mimeType, item.name);
+    }
     return new NextResponse(upstream.body, { status: upstream.status, headers });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 502 });

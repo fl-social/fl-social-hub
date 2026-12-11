@@ -92,7 +92,7 @@ export function Planner({
                   <span className="ml-auto rounded-full bg-surface-2 px-2 text-xs text-muted">{c.count}</span>
                 </button>
                 {camp && canPlan && (
-                  <button onClick={() => setEditingCampaign({ campaign: camp })} aria-label={`Edit ${camp.name}`} className="grid h-7 w-7 place-items-center rounded-full text-muted opacity-0 transition hover:bg-surface-2 group-hover:opacity-100 focus:opacity-100">
+                  <button onClick={() => setEditingCampaign({ campaign: camp })} aria-label={`Edit ${camp.name}`} className="grid h-7 w-7 place-items-center rounded-full text-muted opacity-0 transition hover:bg-surface-2 group-hover:opacity-100 focus:opacity-100 pointer-coarse:h-10 pointer-coarse:w-10 pointer-coarse:opacity-100">
                     <Pencil className="h-3.5 w-3.5" />
                   </button>
                 )}
@@ -169,6 +169,8 @@ export function Planner({
       {editingCampaign && (
         <CampaignDialog
           campaign={editingCampaign.campaign}
+          campaigns={campaigns}
+          itemCount={editingCampaign.campaign ? counts(editingCampaign.campaign.id) : 0}
           canDelete={canDeleteCampaign}
           groups={groups}
           defaultGroupId={defaultGroupId}

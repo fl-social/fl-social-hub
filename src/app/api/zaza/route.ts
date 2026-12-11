@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import mammoth from "mammoth";
 import { currentMember } from "@/lib/session";
-import { geminiConfigured, geminiGenerate, type Turn } from "@/lib/gemini";
+import { checkAiAllowance, geminiConfigured, geminiGenerate, type Turn } from "@/lib/gemini";
 import { teamSnapshot, ZAZA_SYSTEM } from "@/lib/zaza";
 import { assistantName } from "@/lib/assistant";
 import { analyticsBrief, analyticsFor, channelAnalytics } from "@/lib/analytics";
@@ -65,6 +65,8 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) return NextResponse.json({ error: "Invalid message." }, { status: 400 });
   const size = parsed.data.messages.flatMap((m) => m.attachments ?? []).reduce((s, a) => s + a.data.length, 0);
   if (size > MAX_B64) return NextResponse.json({ error: `Those files are too big for ${name}. Keep attachments under 3 MB in total.` }, { status: 413 });
+  const limited = await checkAiAllowance(me.id);
+  if (limited) return NextResponse.json({ error: limited }, { status: 429 });
 
   try {
     const t0 = Date.now();
@@ -78,7 +80,7 @@ export async function POST(req: NextRequest) {
     if (ctx?.kind === "analytics") {
       const aq = { from: ctx.from, to: ctx.to, range: ctx.range, platform: ctx.platform, cmp: ctx.cmp, cfrom: ctx.cfrom, cto: ctx.cto, group: ctx.group };
       const a = await analyticsFor(me, aq);
-      const ch = await channelAnalytics(me, aq).catch(() => null);
+      const ch = await channelAnalytics(me, aq).catch((e) => { console.warn("[zaza] channel analytics failed", e); return null; });
       system += `\n\nThe user is looking at the Analytics page. Answer questions about it from this data (it already matches the date range and platform filter they picked). Give concrete numbers; when comparedWith is present, compare the two periods clearly (what grew, what dropped, by how much), point out patterns and suggest practical next steps. CHANNEL DATA comes from the connected Facebook/Instagram accounts themselves (followers, reach, views, engagement = likes+comments+shares, top posts); a missing number means Meta doesn't share it for that account yet. Platforms with no connected account have no audience numbers.\nANALYTICS DATA:\n${analyticsBrief(a)}${ch ? `\nCHANNEL DATA:\n${JSON.stringify({ accounts: ch.accounts.map((x) => ({ account: x.name, platform: x.platform, now: x.now, was: x.was })), totals: ch.totals, topPosts: ch.topPosts.map((t) => ({ account: t.account, caption: t.caption.slice(0, 100), likes: t.likes, comments: t.comments, shares: t.shares, views: t.views, date: t.date.slice(0, 10) })) })}` : ""}`;
     }
     const t1 = Date.now();

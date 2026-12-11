@@ -35,7 +35,7 @@ export async function noteGladiaFailure(e: unknown) {
   const until = usedUp ? new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))
     : e.status === 401 || e.status === 403 ? new Date(Date.now() + 10 * 60_000)
     : e.status === 429 ? new Date(Date.now() + 60_000) : null;
-  if (until) await putSetting<Rest>("gladiaRest", { until: until.toISOString() }).catch(() => {});
+  if (until) await putSetting<Rest>("gladiaRest", { until: until.toISOString() }).catch((e) => console.warn("[gladia] rest not saved", e));
 }
 
 /** Uploads the recording and starts the job; returns the job id. */
@@ -92,6 +92,6 @@ export async function gladiaResult(id: string): Promise<{ status: "working" } | 
   if (data.status === "error") throw new GladiaError(data.error_code ?? 500, "the job failed");
   if (data.status !== "done") return { status: "working" };
   const lines = toLines(data.result?.transcription?.utterances ?? []);
-  await fetch(`${API}/pre-recorded/${encodeURIComponent(id)}`, { method: "DELETE", headers: headers() }).catch(() => {});
+  await fetch(`${API}/pre-recorded/${encodeURIComponent(id)}`, { method: "DELETE", headers: headers() }).catch((e) => console.warn("[gladia] cleanup failed", id, e));
   return { status: "done", lines };
 }
