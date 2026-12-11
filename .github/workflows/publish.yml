@@ -1,0 +1,30 @@
+# Calls the publish check every 5 minutes so scheduled posts go out on time
+# (Vercel's free plan only runs its own cron once a day). See DEPLOY.md.
+# Needs the repository secret CRON_SECRET (the same value as in Vercel).
+# APP_URL can be set as a repository variable to point at another deployment.
+name: Publish due posts
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Run the publish check
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: ${{ vars.APP_URL || 'https://fl-social-hub.vercel.app' }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::error::Add the CRON_SECRET repository secret (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+          curl -fsS --max-time 320 -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/publish"
