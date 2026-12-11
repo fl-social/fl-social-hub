@@ -72,6 +72,8 @@ export function ZazaChat({
   const [files, setFiles] = useState<OutgoingFile[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  /** The chat just cleared by "New chat", kept for a few seconds so it can be undone. */
+  const [cleared, setCleared] = useState<Msg[] | null>(null);
   const [recording, setRecording] = useState<{ started: number; secs: number } | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const sentInitial = useRef(false);
@@ -90,6 +92,11 @@ export function ZazaChat({
     bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, busy, storageKey]);
   useEffect(() => () => recorder.current?.stream.getTracks().forEach((t) => t.stop()), []);
+  useEffect(() => {
+    if (!cleared) return;
+    const t = setTimeout(() => setCleared(null), 8000);
+    return () => clearTimeout(t);
+  }, [cleared]);
   useEffect(() => {
     if (!recording) return;
     const t = setInterval(() => {
@@ -209,7 +216,7 @@ export function ZazaChat({
 
   return (
     <div className={`flex min-h-0 flex-col ${heightClass ?? (compact ? "h-full" : "h-[calc(100dvh-16rem)] min-h-[28rem]")}`}>
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+      <div role="log" aria-live="polite" aria-label={`Conversation with ${aiName}`} className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         {messages.length === 0 && (
           <div className="flex flex-col items-center py-4 text-center animate-rise">
             <div className="relative">
@@ -261,6 +268,12 @@ export function ZazaChat({
       </div>
 
       <form onSubmit={(e) => { e.preventDefault(); send(input); }} className="border-t border-line p-3">
+        {cleared && (
+          <div role="status" className="mb-2 flex items-center gap-3 rounded-2xl bg-ink px-4 py-2 text-sm text-bg animate-pop">
+            <span className="flex-1">Started a new chat.</span>
+            <button type="button" onClick={() => { setMessages(cleared); setCleared(null); }} className="rounded-full px-2 py-1 font-bold underline underline-offset-2">Undo</button>
+          </div>
+        )}
         {files.length > 0 && (
           <div className="mb-2 flex flex-wrap gap-1.5 rounded-2xl bg-surface-2 p-1.5">
             {files.map((f, i) => <FileChip key={i} f={f} onRemove={() => setFiles((all) => all.filter((_, j) => j !== i))} />)}
@@ -275,7 +288,7 @@ export function ZazaChat({
         ) : (
           <div className="flex items-end gap-1.5">
             {messages.length > 0 && (
-              <button type="button" onClick={() => { setMessages([]); setError(undefined); }} title="Start a new chat" aria-label="Start a new chat" className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-muted transition hover:bg-surface-2 hover:text-ink">
+              <button type="button" onClick={() => { setCleared(messages); setMessages([]); setError(undefined); }} title="Start a new chat" aria-label="Start a new chat" className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-muted transition hover:bg-surface-2 hover:text-ink">
                 <RotateCcw className="h-4 w-4" />
               </button>
             )}

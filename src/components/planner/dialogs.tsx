@@ -2,37 +2,17 @@
 
 import { displayName } from "@/lib/member-name";
 import { useState, useTransition } from "react";
-import { X, Trash2, FilePlus2, ExternalLink } from "lucide-react";
+import { Trash2, FilePlus2, ExternalLink, GitMerge as Merge } from "lucide-react";
+import { Modal } from "../modal";
+import { ConfirmButton } from "../confirm-button";
 import Link from "next/link";
 import { PLATFORMS, PLANNING_ONLY } from "@/lib/platforms";
 import { PLAN_STATUSES, type Campaign, type Member, type PlanItem, type PlanStatus } from "@/lib/types";
 import {
-  createDraftFromItemAction, deleteCampaignAction, deletePlanItemAction, saveCampaignAction, savePlanItemAction,
+  createDraftFromItemAction, deleteCampaignAction, deletePlanItemAction, mergeCampaignAction, saveCampaignAction, savePlanItemAction,
 } from "@/app/planner-actions";
 import { PlatformIcon } from "../ui";
 import { PRESET_COLORS } from "./shared";
-
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
-  return (
-    <div className="fixed inset-0 z-50 grid place-items-end bg-ink/40 backdrop-blur-sm sm:place-items-center" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        onClick={(e) => e.stopPropagation()}
-        className="max-h-[92dvh] w-full overflow-y-auto rounded-t-[2rem] bg-surface p-6 shadow-2xl animate-pop sm:max-w-lg sm:rounded-[2rem]"
-      >
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-2xl font-extrabold">{title}</h2>
-          <button onClick={onClose} aria-label="Close" className="grid h-9 w-9 place-items-center rounded-full bg-surface-2 transition hover:rotate-90">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
 
 type GroupOpt = { id: string; name: string; color: string };
 
@@ -104,7 +84,7 @@ export function ItemDialog({
             </select>
           </div>
           <div>
-            <label className="label" htmlFor="pi-publish">Publish date</label>
+            <label className="label" htmlFor="pi-publish">Publish date {item && <span className="font-normal normal-case tracking-normal">(move to…)</span>}</label>
             <input id="pi-publish" type="date" className="input" value={publishDate} onChange={(e) => setPublishDate(e.target.value)} />
           </div>
           <div>
@@ -157,12 +137,17 @@ export function ItemDialog({
             <Link href={`/posts/${item.postId}`} className="btn-lime"><ExternalLink className="h-4 w-4" /> Open draft post</Link>
           )}
           {item && canDelete && (
-            <button
-              onClick={() => start(async () => { await deletePlanItemAction(item.id); onSaved(); onClose(); })}
+            <ConfirmButton
+              danger
+              disabled={pending}
+              title="Delete this plan item?"
+              message={`"${item.title}" will be removed from the plan. A post already made from it stays.`}
+              confirmLabel="Delete item"
+              onConfirm={() => start(async () => { await deletePlanItemAction(item.id); onSaved(); onClose(); })}
               className="btn ml-auto text-danger hover:bg-danger-soft"
             >
               <Trash2 className="h-4 w-4" /> Delete
-            </button>
+            </ConfirmButton>
           )}
         </div>
       </div>
@@ -171,8 +156,19 @@ export function ItemDialog({
 }
 
 export function CampaignDialog({
-  campaign, canDelete, onClose, onSaved, groups, defaultGroupId,
-}: { campaign?: Campaign; canDelete: boolean; onClose: () => void; onSaved: (id?: string) => void; groups: GroupOpt[]; defaultGroupId: string }) {
+  campaign, campaigns = [], itemCount = 0, canDelete, onClose, onSaved, groups, defaultGroupId,
+}: {
+  campaign?: Campaign;
+  /** All campaigns, for "Merge into…". */
+  campaigns?: Campaign[];
+  /** Plan items in this campaign. */
+  itemCount?: number;
+  canDelete: boolean;
+  onClose: () => void;
+  onSaved: (id?: string) => void;
+  groups: GroupOpt[];
+  defaultGroupId: string;
+}) {
   const [groupId, setGroupId] = useState(campaign?.groupId ?? defaultGroupId);
   const [name, setName] = useState(campaign?.name ?? "");
   const [color, setColor] = useState(campaign?.color ?? PRESET_COLORS[0]);
@@ -236,16 +232,68 @@ export function CampaignDialog({
         <div className="flex items-center gap-2 pt-1">
           <button onClick={save} disabled={pending} className="btn-primary">{pending ? "Saving…" : "Save campaign"}</button>
           {campaign && canDelete && (
-            <button
-              onClick={() => start(async () => { await deleteCampaignAction(campaign.id); onSaved(); onClose(); })}
+            <ConfirmButton
+              danger
+              disabled={pending}
+              title="Delete this campaign?"
+              message={`"${campaign.name}" will be deleted. Its plan items stay, just without a campaign.`}
+              confirmLabel="Delete campaign"
+              onConfirm={() => start(async () => { await deleteCampaignAction(campaign.id); onSaved(); onClose(); })}
               className="btn ml-auto text-danger hover:bg-danger-soft"
             >
               <Trash2 className="h-4 w-4" /> Delete campaign
-            </button>
+            </ConfirmButton>
           )}
         </div>
         {campaign && <p className="text-xs text-muted">Deleting a campaign keeps its plan items; they just won&apos;t belong to a campaign any more.</p>}
+        {campaign && canDelete && (
+          <MergeCampaign
+            campaign={campaign}
+            itemCount={itemCount}
+            // Merging only works within one profile group.
+            targets={campaigns.filter((c) => c.id !== campaign.id && (!c.groupId || !campaign.groupId || c.groupId === campaign.groupId))}
+            disabled={pending}
+            onMerged={(id) => { onSaved(id); onClose(); }}
+          />
+        )}
       </div>
     </Modal>
+  );
+}
+
+/** "Merge into…": moves this campaign's plan items (and their posts) and linked events to another, then deletes this one. */
+function MergeCampaign({ campaign, itemCount, targets, disabled, onMerged }: { campaign: Campaign; itemCount: number; targets: Campaign[]; disabled: boolean; onMerged: (id: string) => void }) {
+  const [into, setInto] = useState("");
+  const [error, setError] = useState<string>();
+  const [pending, start] = useTransition();
+  if (!targets.length) return null;
+  const target = targets.find((c) => c.id === into);
+  const merge = () => start(async () => {
+    const r = await mergeCampaignAction(campaign.id, into);
+    if (r.error) setError(r.error); else onMerged(into);
+  });
+  return (
+    <div className="rounded-2xl border border-line p-3">
+      <label className="label" htmlFor="c-merge">Merge into another campaign</label>
+      {error && <p role="alert" className="mb-2 rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        <select id="c-merge" className="input w-auto min-w-0 flex-1" value={into} onChange={(e) => { setInto(e.target.value); setError(undefined); }}>
+          <option value="">Choose a campaign…</option>
+          {targets.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+        <ConfirmButton
+          danger
+          disabled={disabled || pending || !target}
+          title={target ? `Merge into ${target.name}?` : "Merge campaigns?"}
+          message={target && `${itemCount} plan item${itemCount === 1 ? "" : "s"} (and the posts made from them) and any linked event move to "${target.name}". Then "${campaign.name}" is deleted. This can't be undone.`}
+          confirmLabel="Merge"
+          onConfirm={merge}
+          className="btn-ghost"
+        >
+          <Merge className="h-4 w-4" /> {pending ? "Merging…" : "Merge"}
+        </ConfirmButton>
+      </div>
+      <p className="mt-1.5 text-xs text-muted">Handy when the same event ended up with two campaigns.</p>
+    </div>
   );
 }

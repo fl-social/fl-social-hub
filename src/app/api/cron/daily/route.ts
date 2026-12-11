@@ -1,14 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getSetting, listEvents, listMembers, listPlanItems, putSetting } from "@/lib/data";
+import { listEvents, listMembers, listPlanItems, pruneOldRecords, takeLock } from "@/lib/data";
 import { listGroups } from "@/lib/groups";
 import { notify } from "@/lib/notify";
 import { publishDue } from "@/lib/publisher";
+import { generateRecurring } from "@/lib/recurring";
 import { refreshInstagramTokens } from "@/lib/instagram-login";
 import { syncInbox } from "@/lib/inbox-sync";
 import { syncChannels } from "@/lib/channel-sync";
 import { clock } from "@/lib/clock";
+import { safeEqual } from "@/lib/secret-compare";
 
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 const day = (offset: number) => {
   const d = new Date();
@@ -17,25 +19,24 @@ const day = (offset: number) => {
 };
 const pretty = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
 
-/**
- * Daily reminders (run by Vercel Cron each morning):
- * - plan items due tomorrow -> their assignee
- * - events three days away -> everyone who can see that group
- */
-export async function GET(req: NextRequest) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+/** Runs one step on its own: a failure is logged and the next step still runs. */
+async function step<T>(name: string, run: () => Promise<T>): Promise<T | { error: string }> {
+  const t0 = Date.now();
+  try {
+    const r = await run();
+    console.log(`[cron] ${name} done in ${Date.now() - t0}ms`);
+    return r;
+  } catch (e) {
+    console.error(`[cron] ${name} failed after ${Date.now() - t0}ms`, e);
+    return { error: (e as Error).message?.slice(0, 200) ?? "failed" };
   }
-  const published = await publishDue().catch((e) => { console.error("[cron] publish failed", e); return 0; });
-  const renewed = await refreshInstagramTokens().catch((e) => { console.error("[cron] instagram refresh failed", e); return 0; });
-  await (await import("@/lib/meta-webhooks")).subscribeAccounts().catch((e) => console.error("[cron] webhook subscribe failed", e));
-  await syncInbox().catch((e) => console.error("[cron] inbox sync failed", e));
-  await syncChannels(true).catch((e) => console.error("[cron] channel sync failed", e));
+}
+
+/** Plan items due tomorrow -> their assignee; events three days away -> everyone who can see that group. Once a day. */
+async function reminders() {
   const today = day(0);
-  const last = await getSetting<{ date: string }>("cron-daily");
-  if (last?.date === today) return NextResponse.json({ published, renewed, skipped: "already ran today" });
-  await putSetting("cron-daily", { date: today });
+  // Atomic: two runs on the same day can't both send reminders.
+  if (!(await takeLock(`cron-daily-${today}`))) return { skipped: "already ran today" };
 
   const [items, events, members, groups] = await Promise.all([listPlanItems(), listEvents(), listMembers(), listGroups()]);
   const defaultGroup = groups.find((g) => g.isDefault)?.id;
@@ -64,5 +65,32 @@ export async function GET(req: NextRequest) {
     });
     ev++;
   }
-  return NextResponse.json({ ok: true, published, renewed, dueReminders: due, eventReminders: ev });
+  return { dueReminders: due, eventReminders: ev };
+}
+
+/**
+ * The daily job (Vercel Cron, once each morning). The most important, quick steps run first, so a slow
+ * step later on can't stop reminders or token renewals. Publishing runs last here as a safety net: the
+ * 5-minute outside scheduler (GET /api/publish, see DEPLOY.md) is what sends posts on time.
+ */
+export async function GET(req: NextRequest) {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || !safeEqual(req.headers.get("authorization"), `Bearer ${secret}`)) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const started = Date.now();
+  const until = (ms: number) => started + ms;
+
+  const sent = await step("reminders", reminders);
+  const renewed = await step("instagram token refresh", refreshInstagramTokens);
+  const webhooks = await step("webhook subscribe", async () => { await (await import("@/lib/meta-webhooks")).subscribeAccounts(); return true; });
+  const inbox = await step("inbox sync", async () => { await syncInbox(); return true; });
+  const channels = await step("channel sync", () => syncChannels(false, { max: 8, until: until(170_000) }));
+  const pruned = await step("prune old records", () => pruneOldRecords(90));
+  // Repeating posts: add the next two weeks' repeats before publishing, so one due today can go out.
+  const recurring = await step("repeating posts", () => generateRecurring(14));
+  // Whatever time is left (of 300 s), keeping a margin.
+  const published = await step("publish", () => publishDue({ via: "cron", budgetMs: Math.max(10_000, until(250_000) - Date.now()) }));
+
+  return NextResponse.json({ ok: true, reminders: sent, renewed, webhooks, inbox, channels, pruned, recurring, published, ms: Date.now() - started });
 }

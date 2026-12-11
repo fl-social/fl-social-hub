@@ -13,8 +13,11 @@ const DAY = 86_400_000;
  */
 export async function teamSnapshot(me: Member) {
   const scope = await groupScope(me);
+  // Members limited to some groups only see activity from those groups (entries without a group are left out).
+  const limited = !!me.groups?.length;
   const [posts, items, campaigns, members, activity, events] = await Promise.all([
-    listPosts(), listPlanItems(), listCampaigns(), listMembers(), recentActivity(25), listEvents(),
+    listPosts(), listPlanItems(), listCampaigns(), listMembers(),
+    recentActivity(25, limited ? { groups: scope.groups.map((g) => g.id), includeUngrouped: false } : {}), listEvents(),
   ]);
   const name = (id?: string) => {
     const m = members.find((x) => x.id === id);

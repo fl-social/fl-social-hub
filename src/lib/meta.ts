@@ -142,22 +142,48 @@ async function publishFacebookStory(page: Connection, media: MediaItem[]): Promi
   return { url: r.post_id ? `https://www.facebook.com/${r.post_id}` : undefined };
 }
 
+/**
+ * Instagram is still processing a video it accepted. The publisher saves `container` on the target and
+ * checks it again on the next run, rather than giving up and uploading the video all over again.
+ */
+export class StillProcessing extends Error {
+  constructor(public container: string) { super("Instagram is still processing the video. Tables will check again shortly."); }
+}
+
 /** Waits for Instagram to finish processing a video container. */
-async function ready(container: string, token: string, deadline: number, base = GRAPH) {
+async function ready(container: string, token: string, deadline: number, base = GRAPH, resumable = false) {
   for (;;) {
     const s = await graph<{ status_code: string; status?: string }>(container, { access_token: token, fields: "status_code,status" }, "GET", base);
     if (s.status_code === "FINISHED") return;
     if (s.status_code === "ERROR" || s.status_code === "EXPIRED") throw new Error(`Instagram couldn't process the media: ${s.status ?? s.status_code}`);
-    if (Date.now() > deadline) throw new Error("Instagram is still processing the video. Press Try again in a minute.");
+    if (Date.now() > deadline) {
+      if (resumable) throw new StillProcessing(container);
+      throw new Error("Instagram is still processing the video. Press Try again in a minute.");
+    }
     await new Promise((r) => setTimeout(r, 3000));
   }
 }
 
-/** Instagram: single photo, Reel, carousel (2–10) or Story. Instagram needs media; JPEG photos only. */
-export async function publishInstagram(post: Post, target: PlatformTarget): Promise<{ url?: string }> {
+async function finishInstagram(ig: Connection, container: string, base: string): Promise<{ url?: string }> {
+  const published = await graph<{ id: string }>(`${ig.externalId}/media_publish`, { access_token: ig.token, creation_id: container }, "POST", base);
+  const info = await graph<{ permalink?: string }>(published.id, { access_token: ig.token, fields: "permalink" }, "GET", base).catch(() => ({ permalink: undefined }));
+  return { url: info.permalink };
+}
+
+/**
+ * Instagram: single photo, Reel, carousel (2–10) or Story. Instagram needs media; JPEG photos only.
+ * When a video takes longer than about 45 s to process, this throws StillProcessing with the container
+ * id; called again with `igContainer` set on the target, it carries on from that container.
+ */
+export async function publishInstagram(post: Post, target: PlatformTarget & { igContainer?: string }): Promise<{ url?: string }> {
   const ig = await account("instagram", post);
   const t = ig.token;
   const B = baseFor(ig);
+  if (target.igContainer) {
+    // Resuming: check the container made last time (it stays valid for 24 hours).
+    await ready(target.igContainer, t, Date.now() + 20_000, B, true);
+    return finishInstagram(ig, target.igContainer, B);
+  }
   const text = (target.caption ?? post.caption ?? "").trim();
   const format = String(target.options?.format ?? "post");
   const media = (await loadMedia(post)).filter((m) => kind(m) !== "other");
@@ -176,7 +202,7 @@ export async function publishInstagram(post: Post, target: PlatformTarget): Prom
   if (format === "story" || media.length === 1) {
     const m = media[0];
     container = (await item(m, format === "story" ? {} : { caption: text, ...(kind(m) === "video" ? { share_to_feed: target.options?.shareToFeed === false ? "false" : "true" } : {}) })).id;
-    if (kind(m) === "video") await ready(container, t, deadline, B);
+    if (kind(m) === "video") await ready(container, t, deadline, B, true);
   } else {
     const children: string[] = [];
     for (const m of media.slice(0, 10)) {
@@ -185,11 +211,9 @@ export async function publishInstagram(post: Post, target: PlatformTarget): Prom
       children.push(c);
     }
     container = (await graph<{ id: string }>(`${ig.externalId}/media`, { access_token: t, media_type: "CAROUSEL", children: children.join(","), caption: text }, "POST", B)).id;
-    await ready(container, t, deadline, B);
+    await ready(container, t, deadline, B, true);
   }
-  const published = await graph<{ id: string }>(`${ig.externalId}/media_publish`, { access_token: t, creation_id: container }, "POST", B);
-  const info = await graph<{ permalink?: string }>(published.id, { access_token: t, fields: "permalink" }, "GET", B).catch(() => ({ permalink: undefined }));
-  return { url: info.permalink };
+  return finishInstagram(ig, container, B);
 }
 
 /** Read-only health check of every Meta connection; records (or clears) each account's error. */

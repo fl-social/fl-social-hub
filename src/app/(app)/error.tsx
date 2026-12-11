@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import Link from "next/link";
 import { RefreshCw } from "lucide-react";
 import { Doodle } from "@/components/doodles";
 
@@ -10,12 +11,15 @@ export default function AppError({ error, reset }: { error: Error & { digest?: s
   return (
     <div className="mx-auto max-w-lg py-16 text-center animate-rise">
       <Doodle name="sprout" size={64} className="mx-auto mb-4 animate-float" />
-      <h1 className="text-3xl font-extrabold">This page couldn&apos;t load</h1>
+      <h1 className="text-3xl font-extrabold">Something went wrong</h1>
       <p className="mt-3 text-muted">
-        Something went wrong getting its data. Usually trying again fixes it. If it keeps happening all over the app,
-        Tables may have reached its free daily database allowance; it resets every morning at about 08:00 Ghana time.
+        This page hit a problem and couldn&apos;t finish. Trying again usually fixes it. If it keeps happening,
+        let an admin know what you were doing and the reference below.
       </p>
-      <button onClick={reset} className="btn-primary mt-6"><RefreshCw className="h-4 w-4" /> Try again</button>
+      <div className="mt-6 flex flex-wrap justify-center gap-2">
+        <button onClick={reset} className="btn-primary"><RefreshCw className="h-4 w-4" /> Try again</button>
+        <Link href="/" className="btn-ghost">Go to Home</Link>
+      </div>
       {error.digest && <p className="mt-4 text-xs text-muted">Reference: {error.digest}</p>}
     </div>
   );

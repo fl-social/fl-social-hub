@@ -2,7 +2,7 @@ import "server-only";
 import { Firestore } from "@google-cloud/firestore";
 import { ExternalAccountClient } from "google-auth-library";
 import { getVercelOidcToken } from "@vercel/functions/oidc";
-import type { Collection, Store } from "./index";
+import { applyQuery, type Collection, type Query, type Store } from "./index";
 
 /**
  * Keyless Google credentials on Vercel (Workload Identity Federation): Vercel issues a short-lived
@@ -61,12 +61,31 @@ export class FirestoreStore implements Store {
     const snap = await this.fs.collection(col).get();
     return snap.docs.map((d) => ({ id: d.id, data: d.data() }));
   }
-  async query<T>(col: Collection, q: { where?: [string, string]; newest?: { field: string; limit: number } }) {
+  async query<T>(col: Collection, q: Query) {
     let ref: FirebaseFirestore.Query = this.fs.collection(col);
+    // Single-field queries only (no composite indexes needed); the rest is applied in memory.
     if (q.where) ref = ref.where(q.where[0], "==", q.where[1]);
-    else if (q.newest) ref = ref.orderBy(q.newest.field, "desc").limit(q.newest.limit);
+    else if (q.newest && !q.range) ref = ref.orderBy(q.newest.field, "desc").limit(q.newest.limit);
     const snap = await ref.get();
-    return snap.docs.map((d) => d.data() as T);
+    return applyQuery(snap.docs.map((d) => d.data() as T), { ...q, where: undefined });
+  }
+  async putIf<T extends object>(col: Collection, id: string, data: T, cond: { field: string; expected: string | undefined }) {
+    const doc = this.fs.collection(col).doc(id);
+    return this.fs.runTransaction(async (tx) => {
+      const snap = await tx.get(doc);
+      if (!snap.exists || snap.get(cond.field) !== cond.expected) return false;
+      tx.set(doc, data);
+      return true;
+    });
+  }
+  async prune(col: Collection, field: string, before: string, idPrefix?: string) {
+    const snap = await this.fs.collection(col).where(field, "<", before).limit(500).get();
+    const docs = snap.docs.filter((d) => !idPrefix || d.id.startsWith(idPrefix));
+    if (!docs.length) return 0;
+    const batch = this.fs.batch();
+    for (const d of docs) batch.delete(d.ref);
+    await batch.commit();
+    return docs.length;
   }
   async create<T extends object>(col: Collection, id: string, data: T) {
     try {

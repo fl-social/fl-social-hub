@@ -1,12 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { handleWebhook, signatureOk, verifyToken } from "@/lib/meta-webhooks";
+import { safeEqual } from "@/lib/secret-compare";
 
 export const maxDuration = 30;
 
 /** Meta checks the address once with a challenge. */
 export async function GET(req: NextRequest) {
   const q = req.nextUrl.searchParams;
-  if (q.get("hub.mode") === "subscribe" && q.get("hub.verify_token") === verifyToken()) return new NextResponse(q.get("hub.challenge") ?? "", { status: 200 });
+  if (q.get("hub.mode") === "subscribe" && safeEqual(q.get("hub.verify_token"), verifyToken())) return new NextResponse(q.get("hub.challenge") ?? "", { status: 200 });
   return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 }
 

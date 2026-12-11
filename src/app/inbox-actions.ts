@@ -26,23 +26,31 @@ async function visibleMessage(id: string) {
 
 const done = () => revalidatePath("/inbox");
 
-export async function setReadAction(ids: string[], read: boolean) {
+/** Sorting, flagging, assigning and syncing the inbox is for creators and above; viewers can read it. */
+const NO_TRIAGE = "Viewers can read the inbox but can't change it. Ask an admin for creator access.";
+
+export async function setReadAction(ids: string[], read: boolean): Promise<{ error?: string }> {
   const me = await requireMember();
+  if (!can.createPost(me)) return { error: NO_TRIAGE };
   const scope = await groupScope(me);
   const all = await listInbox();
   const set = new Set(ids.slice(0, 500));
   await Promise.all(all.filter((m) => set.has(m.id) && scope.inScope(m) && m.read !== read).map((m) => saveInboxMessage({ ...m, read, readBy: read ? me.id : undefined })));
   done();
+  return {};
 }
 
-export async function toggleFlagAction(id: string) {
-  const { m } = await visibleMessage(id);
+export async function toggleFlagAction(id: string): Promise<{ error?: string }> {
+  const { me, m } = await visibleMessage(id);
+  if (!can.createPost(me)) return { error: NO_TRIAGE };
   await saveInboxMessage({ ...m, flagged: !m.flagged });
   done();
+  return {};
 }
 
 export async function assignMessageAction(id: string, assignee: string | null) {
   const { me, m } = await visibleMessage(id);
+  if (!can.createPost(me)) return { error: NO_TRIAGE };
   if (assignee) {
     const member = (await listMembers()).find((x) => x.id === assignee);
     if (!member) return { error: "That person isn't on the team." };
@@ -65,11 +73,13 @@ const Labels = z.object({
   sentiment: z.enum(SENTIMENTS.map((s) => s.id) as [string, ...string[]]).optional(),
 });
 
-export async function relabelAction(id: string, labels: z.input<typeof Labels>) {
-  const { m } = await visibleMessage(id);
+export async function relabelAction(id: string, labels: z.input<typeof Labels>): Promise<{ error?: string }> {
+  const { me, m } = await visibleMessage(id);
+  if (!can.createPost(me)) return { error: NO_TRIAGE };
   const p = Labels.parse(labels);
   await saveInboxMessage({ ...m, ...(p as Pick<typeof m, "category" | "sentiment">) });
   done();
+  return {};
 }
 
 /** Turn automatic grouping on/off for the team; turning it on sorts anything not yet sorted. */
@@ -88,6 +98,7 @@ export async function setAutoGroupAction(on: boolean): Promise<{ error?: string;
 
 export async function sortNowAction(): Promise<{ error?: string; sorted?: number }> {
   const me = await requireMember();
+  if (!can.createPost(me)) return { error: NO_TRIAGE };
   const scope = await groupScope(me);
   try {
     const sorted = await classifyMessages((await listInbox()).filter((m) => !m.category && scope.inScope(m)));
@@ -138,7 +149,7 @@ export async function replyInboxAction(id: string, text: string): Promise<{ erro
 
 /** "Check now": fetch new comments and messages from the connected accounts. */
 export async function syncInboxAction(): Promise<{ error?: string; added?: number }> {
-  await requireMember();
+  if (!can.createPost(await requireMember())) return { error: NO_TRIAGE };
   try {
     const r = await syncInbox();
     revalidatePath("/inbox");

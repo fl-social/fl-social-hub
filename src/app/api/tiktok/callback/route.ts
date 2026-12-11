@@ -2,7 +2,7 @@ import { NextResponse, after, type NextRequest } from "next/server";
 import { currentMember } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import { tiktokAccountFromCode } from "@/lib/tiktok";
-import { linkToGroup } from "@/lib/connections";
+import { connectFailedMessage, linkToGroup, oauthDeniedMessage } from "@/lib/connections";
 import { appUrl } from "@/lib/drive";
 import { logActivity } from "@/lib/data";
 import { getGroup } from "@/lib/groups";
@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
     res.cookies.delete("tt_oauth");
     return res;
   };
-  if (q.get("error")) return back("tt=" + encodeURIComponent(q.get("error_description") ?? "TikTok sign-in was cancelled."));
+  if (q.get("error")) return back("tt=" + encodeURIComponent(oauthDeniedMessage("TikTok", q.get("error"))));
   if (!q.get("code") || !saved.state || q.get("state") !== saved.state || !saved.group) return back("tt=" + encodeURIComponent("The connection request expired. Please try again."));
   try {
     const a = await tiktokAccountFromCode(q.get("code")!);
@@ -35,6 +35,6 @@ export async function GET(req: NextRequest) {
     after(firstSync);
     return back("tt=connected");
   } catch (e) {
-    return back("tt=" + encodeURIComponent((e as Error).message));
+    return back("tt=" + encodeURIComponent(connectFailedMessage("TikTok", e)));
   }
 }

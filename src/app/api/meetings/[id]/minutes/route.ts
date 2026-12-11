@@ -2,10 +2,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { currentMember } from "@/lib/session";
 import { can } from "@/lib/permissions";
-import { getMeeting, saveMeeting } from "@/lib/data";
-import { nowIso } from "@/lib/db";
+import { getMeeting, updateMeeting } from "@/lib/data";
+import { checkAiAllowance } from "@/lib/gemini";
+import { canEditMeeting, canSeeMeeting } from "@/lib/meetings/access";
 import { speechConfigured, writeJson } from "@/lib/speech";
-import { emptyMinutes, hms, type Minutes } from "@/lib/meetings/types";
+import { emptyMinutes, hms, speakerKeys, speakerName, type Minutes } from "@/lib/meetings/types";
 
 export const maxDuration = 300;
 
@@ -17,15 +18,26 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!can.plan(me)) return NextResponse.json({ error: "You don't have permission to edit meetings." }, { status: 403 });
   if (!speechConfigured()) return NextResponse.json({ error: "The AI isn't switched on yet: an admin needs to add the free Groq key." }, { status: 409 });
   const m = await getMeeting((await params).id);
-  if (!m) return NextResponse.json({ error: "That meeting no longer exists." }, { status: 404 });
+  if (!m || !(await canSeeMeeting(me, m))) return NextResponse.json({ error: "That meeting no longer exists." }, { status: 404 });
+  if (!(await canEditMeeting(me, m))) return NextResponse.json({ error: "Only the person who recorded it or a publisher can write its minutes." }, { status: 403 });
   if (!m.transcript.length) return NextResponse.json({ error: "There's no transcript yet, so there's nothing to write minutes from." }, { status: 400 });
-  const { notes } = Body.parse(await req.json().catch(() => ({})));
+  const parsedBody = Body.safeParse(await req.json().catch(() => ({})));
+  if (!parsedBody.success) return NextResponse.json({ error: "Notes can be up to 2,000 characters." }, { status: 400 });
+  const { notes } = parsedBody.data;
+  const limited = await checkAiAllowance(me!.id);
+  if (limited) return NextResponse.json({ error: limited }, { status: 429 });
 
-  // A time mark about once a minute keeps the transcript short (the free models have per-minute limits).
-  let mark = -60;
+  // A new line for each change of speaker, with a time mark about once a minute; this keeps the
+  // transcript short (the free models have per-minute limits).
+  const keys = speakerKeys(m.transcript);
+  const label = (k?: string) => (k ? speakerName(k, m.speakers) : "");
+  const unnamed = keys.filter((k) => k.startsWith("s") && !m.speakers?.[k]?.trim()).map((k) => label(k));
+  let mark = -60, who: string | undefined = "\0";
   const transcript = m.transcript.map((l) => {
-    const stamp = l.start - mark >= 60 ? `\n[${hms(l.start)}] ` : " ";
+    const newSpeaker = l.speaker !== who;
+    const stamp = newSpeaker || l.start - mark >= 60 ? `\n[${hms(l.start)}]${l.speaker ? ` ${label(l.speaker)}:` : ""} ` : " ";
     if (stamp !== " ") mark = l.start;
+    who = l.speaker;
     return stamp + l.text;
   }).join("").trim();
 
@@ -39,12 +51,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       actions: { type: "ARRAY", items: { type: "OBJECT", properties: { task: { type: "STRING" }, owner: { type: "STRING" }, due: { type: "STRING" } }, required: ["task", "owner", "due"] } },
       prayer: { type: "ARRAY", items: { type: "STRING" } },
       nextMeeting: { type: "STRING" },
+      speakerNames: { type: "ARRAY", items: { type: "OBJECT", properties: { speaker: { type: "STRING" }, name: { type: "STRING" } }, required: ["speaker", "name"] } },
     },
-    required: ["summary", "attendees", "discussion", "decisions", "actions", "prayer", "nextMeeting"],
+    required: ["summary", "attendees", "discussion", "decisions", "actions", "prayer", "nextMeeting", "speakerNames"],
   };
 
   try {
-    const got = await writeJson<Partial<Minutes>>({
+    const got = await writeJson<Partial<Minutes> & { speakerNames?: { speaker?: string; name?: string }[] }>({
       system:
         "You are the secretary for meetings at First Love Church (pastors, leaders, ministry and media teams). From a transcript, write clear, accurate minutes in British English. " +
         "Summary: 2-4 sentences on what the meeting was about and what came out of it. " +
@@ -52,13 +65,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         "Discussion: each main topic in the order it came up, with concise notes of what was said and agreed, in past tense. " +
         "Decisions: things that were agreed or settled. Actions: concrete tasks, with the person responsible and any deadline exactly as stated (leave owner or due empty if not said). " +
         "Prayer: prayer points or requests raised, if any. Next meeting: date/time if one was set, else empty. " +
+        "When lines are labelled with speakers, use their names in the minutes where they're known (e.g. who proposed or agreed to something). " +
+        `speakerNames: for the unnamed speaker labels listed, give a person's name whenever the transcript makes it clear: a speaker who says "my name is X", "this is X" or "I'm X" is X; someone addressed by name ("Grace, how is…") and the next different speaker who answers is that person; someone called on to speak ("over to you, Kofi") who then speaks. Include every speaker you can name this way; leave out only those the transcript doesn't name. Never guess. ` +
         "Be faithful to the transcript: never invent facts, names, numbers or decisions. The transcript is machine-made, so fix obvious mishearings only when the meaning is certain. Leave out small talk.",
       prompt:
         `Meeting: ${m.title}\nDate: ${new Date(m.date).toDateString()}\nLength: ${hms(m.duration)}` +
         (notes.trim() ? `\nNotes from the person who recorded it: ${notes.trim()}` : "") +
+        (unnamed.length ? `\nUnnamed speaker labels: ${unnamed.join(", ")}` : "") +
         `\n\nTranscript (time marks are from the start of the meeting):\n${transcript}`,
       schema,
-      schemaHint: '{"summary":"...","attendees":["name"],"discussion":[{"topic":"...","notes":"..."}],"decisions":["..."],"actions":[{"task":"...","owner":"name or empty","due":"as said or empty"}],"prayer":["..."],"nextMeeting":"... or empty"}',
+      schemaHint: '{"summary":"...","attendees":["name"],"discussion":[{"topic":"...","notes":"..."}],"decisions":["..."],"actions":[{"task":"...","owner":"name or empty","due":"as said or empty"}],"prayer":["..."],"nextMeeting":"... or empty","speakerNames":[{"speaker":"Speaker 2","name":"..."}]}',
       temperature: 0.2,
     });
     const base = emptyMinutes();
@@ -73,8 +89,22 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       prayer: strs(got.prayer),
       nextMeeting: str(got.nextMeeting),
     };
-    await saveMeeting({ ...m, minutes, status: "ready", updatedAt: nowIso() });
-    return NextResponse.json({ minutes });
+    // Names the AI could tell from the transcript fill in speakers nobody has named yet.
+    const guessed: Record<string, string> = {};
+    for (const g of Array.isArray(got.speakerNames) ? got.speakerNames : []) {
+      const key = keys.find((k) => k.startsWith("s") && label(k) === str(g?.speaker));
+      const name = str(g?.name).slice(0, 80);
+      if (key && name) guessed[key] = name;
+    }
+    // Saved onto the latest copy (writing minutes takes a while; someone may have named a speaker meanwhile).
+    let speakers: Record<string, string> = {};
+    const saved = await updateMeeting(m.id, (fresh) => {
+      speakers = { ...(fresh.speakers ?? {}) };
+      for (const [k, name] of Object.entries(guessed)) if (!speakers[k]?.trim()) speakers[k] = name;
+      return { ...fresh, minutes, speakers, status: "ready" };
+    });
+    if (!saved) return NextResponse.json({ error: "That meeting was deleted while the minutes were being written." }, { status: 404 });
+    return NextResponse.json({ minutes, speakers });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 502 });
   }

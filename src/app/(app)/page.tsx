@@ -7,8 +7,8 @@ import { Doodle } from "@/components/doodles";
 import { readableOn } from "@/components/planner/shared";
 import { can } from "@/lib/permissions";
 import { listEvents, listMembers, listPostsByStatus, recentActivity } from "@/lib/data";
-import { PLATFORMS } from "@/lib/platforms";
-import { Burst, Empty, Flower, PlatformChip, PlatformIcon, Sparkle, StatusPill, fmtDate } from "@/components/ui";
+import { TablesIntro } from "@/components/brand-intro";
+import { Burst, Empty, Flower, PlatformChip, Sparkle, StatusPill, fmtDate } from "@/components/ui";
 import { channelAnalytics } from "@/lib/analytics";
 import { listInbox } from "@/lib/inbox";
 import { WeekSummary, platformWeek } from "@/components/week-summary";
@@ -22,8 +22,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const scope = await groupScope(me);
   const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const weekFrom = iso(new Date(Date.now() - 6 * 86_400_000));
-  const [allPosts, activity, members, allEvents, week, inboxAll] = await Promise.all([
-    listPostsByStatus("approved", "pending_approval", "draft", "changes_requested"), recentActivity(8), listMembers(), listEvents(),
+  const [allPosts, activityAll, members, allEvents, week, inboxAll] = await Promise.all([
+    listPostsByStatus("approved", "pending_approval", "draft", "changes_requested"),
+    // Only this member's profile groups (or the one picked); untagged older entries only under "All groups".
+    recentActivity(30, { groups: scope.active === "all" ? scope.groups.map((g) => g.id) : [scope.active], includeUngrouped: scope.active === "all" }),
+    listMembers(), listEvents(),
     channelAnalytics(me, { from: weekFrom, to: iso(new Date()) }), listInbox(),
   ]);
   const highlights = await buildHighlights(me, platformWeek(week));
@@ -40,6 +43,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const daysTo = nextEvent ? Math.round((Date.parse(nextEvent.date + "T00:00:00Z") - Date.parse(todayKey + "T00:00:00Z")) / 86_400_000) : 0;
   const posts = allPosts.filter(scope.inScope);
   const names = new Map(members.map((m) => [m.id, displayName(m)]));
+  // Keep the feed useful: no meeting-record housekeeping, no test entries; names instead of raw ids.
+  const NOISY = /^(started|deleted) a meeting record$/i;
+  const isTest = (t?: string) => !!t && /^\s*\[TEST\]/i.test(t);
+  const activity = activityAll.filter((a) => !NOISY.test(a.action) && !isTest(a.target) && !isTest(a.action) && !isTest(a.detail)).slice(0, 8);
   const now = new Date().toISOString();
   const first = me.nickname || me.firstName || (me.name && !me.name.includes("@") ? me.name.split(" ")[0] : null);
 
@@ -55,51 +62,46 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     <>
       {denied && <p className="mb-4 rounded-2xl bg-warn-soft px-4 py-2.5 text-sm text-warn">You don&apos;t have access to that page.</p>}
 
+      {/* On phones: a short greeting, then Up next and the week's numbers; the illustration waits for bigger screens. */}
+      <div className="flex flex-col">
       {/* Hero */}
-      <section className="mb-8 grid items-stretch gap-5 lg:grid-cols-[1.3fr_1fr]">
-        <div className="animate-rise py-2">
-          <h1 className="text-4xl leading-[1.05] font-extrabold sm:text-5xl">
+      <section className="order-1 mb-6 grid items-stretch gap-5 sm:mb-8 lg:grid-cols-[1.3fr_1fr]">
+        <div className="animate-rise sm:py-2">
+          <h1 className="text-3xl leading-[1.05] font-extrabold sm:text-5xl">
             Welcome{first ? "," : ""} <span className="inline-flex items-center gap-1 align-middle text-accent">
               {[0, 1, 2, 3].map((i) => <span key={i} className="inline-block h-0 w-0 border-y-[9px] border-l-[13px] border-y-transparent border-l-current animate-pulse" style={{ animationDelay: `${i * 150}ms` }} />)}
             </span>
             <br />{first ?? "to Tables"}
           </h1>
-          <p className="mt-4 max-w-lg text-muted sm:text-lg">
+          <p className="mt-4 hidden max-w-lg text-muted sm:block sm:text-lg">
             Plan, approve and share First Love&apos;s message across every channel, together. Here&apos;s what&apos;s happening today.
           </p>
-          <div className="mt-6 flex flex-wrap gap-3">
+          <div className="mt-4 flex flex-wrap gap-3 sm:mt-6">
             {can.createPost(me) && <Link href="/posts/new" className="btn-primary">Start a post</Link>}
             <Link href="/calendar" className="btn-ghost"><CalendarClock className="h-4 w-4" /> Open calendar</Link>
           </div>
         </div>
 
-        <div className="relative min-h-56 overflow-hidden rounded-[2rem] bg-lavender p-6 text-lavender-ink glass animate-pop">
-          <Flower className="absolute -right-10 -top-10 h-44 w-44 text-surface/60 animate-spin-slow" />
-          <Sparkle className="absolute left-6 top-6 h-6 w-6 text-accent animate-twinkle" />
-          <div className="relative mx-auto mt-4 grid w-fit grid-cols-3 gap-3">
-            {PLATFORMS.map((p, i) => (
-              <span
-                key={p.id}
-                className="grid h-14 w-14 place-items-center rounded-2xl bg-surface text-ink shadow-soft animate-float"
-                style={{ animationDelay: `${i * 0.4}s` }}
-                title={p.name}
-              >
-                <PlatformIcon id={p.id} size={26} />
-              </span>
-            ))}
+        <div className="self-center">
+          <div className="relative hidden overflow-hidden rounded-[2rem] bg-lavender px-6 py-1 sm:block text-lavender-ink glass animate-pop">
+            <Flower className="absolute -right-10 -top-10 h-44 w-44 text-surface/60 animate-spin-slow" />
+            <Sparkle className="absolute left-6 top-6 h-6 w-6 text-accent animate-twinkle" />
+            <TablesIntro className="relative mx-auto block h-auto w-full max-w-xs" />
           </div>
-          <p className="relative mt-5 text-center text-sm font-medium">{PLATFORMS.length} channels, one team, one hub.</p>
+          <p className="px-2 text-xs italic text-muted sm:mt-3 sm:text-center">
+            &ldquo;Write the vision, and make it plain upon tables, that he may run that readeth it.&rdquo; Habakkuk 2:2
+          </p>
         </div>
       </section>
 
       {/* Highlight of the week: changes every day */}
-      <HighlightCard items={highlights.items} start={highlights.start} />
+      <div className="order-4 sm:order-2"><HighlightCard items={highlights.items} start={highlights.start} /></div>
 
       {/* This week across the connected accounts */}
-      <WeekSummary ch={week} groupName={groupName} inbox={inboxWeek} scheduled={upcoming.length} awaiting={posts.filter((p) => p.status === "pending_approval").length} />
+      <div className="order-3"><WeekSummary ch={week} groupName={groupName} inbox={inboxWeek} scheduled={upcoming.length} awaiting={posts.filter((p) => p.status === "pending_approval").length} /></div>
 
       {/* Up next event */}
-      <section className="mb-10">
+      <section className="order-2 mb-8 sm:order-4 sm:mb-10">
         {nextEvent ? (
           <Link
             href={`/calendar?m=${nextEvent.date.slice(0, 7)}&event=${nextEvent.id}`}
@@ -113,9 +115,9 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                 <span className="block text-3xl">{Number(nextEvent.date.slice(8))}</span>
               </span>
             </span>
-            <span className="min-w-0 flex-1">
+            <span className="min-w-0 flex-1 basis-[11rem]">
               <span className="block text-xs font-bold uppercase tracking-wide" style={{ color: nextEvent.color }}>Up next · {daysTo <= 0 ? "Happening now" : daysTo === 1 ? "Tomorrow" : `In ${daysTo} days`}</span>
-              <span className="block truncate font-display text-2xl font-extrabold">{nextEvent.title}</span>
+              <span className="block font-display text-2xl leading-tight font-extrabold text-balance sm:truncate">{nextEvent.title}</span>
               <span className="block truncate text-sm text-muted">
                 {new Date(nextEvent.date + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}
                 {nextEvent.time ? ` · ${clock(nextEvent.time)}` : ""}{nextEvent.location ? ` · ${nextEvent.location}` : ""}
@@ -138,7 +140,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       </section>
 
       {/* Quick actions */}
-      <section className="mb-10">
+      <section className="order-5 mb-10">
         <h2 className="mb-4 text-2xl font-extrabold">Jump in</h2>
         <div className="stagger grid gap-4 sm:grid-cols-3">
           {actions.map((a) => (
@@ -156,7 +158,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </div>
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="order-6 grid gap-6 lg:grid-cols-3">
         <section className="lg:col-span-2">
           <h2 className="mb-3 text-xl font-extrabold">Coming up</h2>
           {upcoming.length === 0 ? (
@@ -206,13 +208,14 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
               {activity.map((a) => (
                 <li key={a.id} className="p-3.5">
                   <span className="font-semibold">{names.get(a.actor) ?? a.actor}</span>{" "}
-                  <span className="text-muted">{a.action}</span> {a.target && <span>{a.target}</span>}
+                  <span className="text-muted">{a.action}</span> {a.target && <span>{names.get(a.target) ?? a.target}</span>}
                   <div className="mt-0.5 text-xs text-muted">{fmtDate(a.at)}</div>
                 </li>
               ))}
             </ul>
           )}
         </section>
+      </div>
       </div>
     </>
   );

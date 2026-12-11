@@ -7,7 +7,7 @@ import { z } from "zod";
 import { requireMember } from "@/lib/session";
 import { can } from "@/lib/permissions";
 import {
-  deleteCampaign, deletePlanItem, getCampaign, getPlanItem, listPlanItems, logActivity, saveCampaign, savePlanItem, savePost,
+  deleteCampaign, deletePlanItem, getCampaign, getPlanItem, listEvents, listPlanItems, logActivity, saveCampaign, saveEvent, savePlanItem, savePost,
 } from "@/lib/data";
 import { newId, nowIso } from "@/lib/db";
 import { assertGroupAccess, groupScope, newItemGroup, type GroupScope } from "@/lib/groups";
@@ -98,6 +98,37 @@ export async function deleteCampaignAction(id: string) {
   refresh();
 }
 
+/**
+ * Moves everything from one campaign into another and deletes the empty one: its plan items (and so the posts
+ * made from them, which belong to a campaign through their plan item) and any event linked to it.
+ */
+export async function mergeCampaignAction(fromId: string, intoId: string): Promise<{ error?: string; moved?: number }> {
+  const me = await requireMember();
+  if (!can.deleteCampaign(me)) return { error: "Only publishers and admins can merge campaigns." };
+  if (fromId === intoId) return { error: "Pick a different campaign to merge into." };
+  const [from, into] = await Promise.all([getCampaign(fromId), getCampaign(intoId)]);
+  if (!from || !into) return { error: "One of those campaigns no longer exists. Refresh and try again." };
+  try { await assertGroupAccess(me, from); await assertGroupAccess(me, into); } catch (e) { return { error: (e as Error).message }; }
+  const scope = await groupScope(me);
+  if (scope.groupOf(from).id !== scope.groupOf(into).id) return { error: "Both campaigns need to be in the same profile group." };
+
+  const items = (await listPlanItems()).filter((i) => i.campaignId === fromId);
+  for (const item of items) await savePlanItem({ ...item, campaignId: into.id, groupId: into.groupId ?? item.groupId, updatedAt: nowIso() });
+  for (const ev of (await listEvents()).filter((e) => e.campaignId === fromId)) await saveEvent({ ...ev, campaignId: into.id });
+
+  // The merged campaign covers both date windows.
+  const min = (a?: string, b?: string) => (a && b ? (a < b ? a : b) : a ?? b);
+  const max = (a?: string, b?: string) => (a && b ? (a > b ? a : b) : a ?? b);
+  const startDate = min(into.startDate, from.startDate), endDate = max(into.endDate, from.endDate);
+  if (startDate !== into.startDate || endDate !== into.endDate) await saveCampaign({ ...into, startDate, endDate });
+
+  await deleteCampaign(fromId);
+  await logActivity(me.id, "merged campaign", from.name, `into ${into.name}`, into.groupId);
+  refresh();
+  revalidatePath("/", "layout");
+  return { moved: items.length };
+}
+
 /* ---------- plan items ---------- */
 
 const ItemInput = z.object({
@@ -147,6 +178,7 @@ export async function savePlanItemAction(input: ItemInputT): Promise<{ error?: s
   const parsed = ItemInput.safeParse(input);
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const existing = parsed.data.id ? await getPlanItem(parsed.data.id) : null;
+  if (existing) { try { await assertGroupAccess(me, existing); } catch (e) { return { error: (e as Error).message }; } }
   let groupId: string;
   try { groupId = await itemGroup(parsed.data, existing, await groupScope(me)); } catch (e) { return { error: (e as Error).message }; }
   const item = buildItem(parsed.data, me.id, existing, "manual", groupId);

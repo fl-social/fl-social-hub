@@ -44,3 +44,37 @@ ADMIN_EMAILS=admin@example.com \
 - Invite the team on the **Team** page.
 - Publish the Google sign-in screen (Google Auth Platform → Audience → Publish app) so sign-ins
   don't expire every 7 days.
+
+## Publishing on time (Vercel Hobby)
+
+Vercel's free plan runs the built-in cron (`/api/cron/daily`) only once a day, so scheduled posts need an
+outside clock. Set up a free scheduler to call the publish check **every 5 minutes**:
+
+- **URL:** `GET https://YOUR_APP_URL/api/publish`
+- **Header:** `Authorization: Bearer $CRON_SECRET` (the same `CRON_SECRET` set in Vercel's environment variables)
+
+Either of these works and costs nothing:
+
+1. **cron-job.org:** create a cron job with the URL above, schedule "every 5 minutes", and under
+   *Advanced → Headers* add `Authorization` with the value `Bearer <your CRON_SECRET>`.
+2. **GitHub Actions:** add `CRON_SECRET` and `APP_URL` as repository secrets and commit
+   `.github/workflows/publish.yml`:
+   ```yaml
+   name: Publish due posts
+   on:
+     schedule: [{ cron: "*/5 * * * *" }]
+     workflow_dispatch:
+   jobs:
+     publish:
+       runs-on: ubuntu-latest
+       steps:
+         - run: curl -fsS -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" "${{ secrets.APP_URL }}/api/publish"
+   ```
+   (GitHub can run scheduled jobs a few minutes late when it's busy.)
+
+Each check publishes at most one post with a video (uploads are slow) and leaves the rest for the next
+check. Tables records when the last check ran (`lastPublishSweep` in settings). A send that gets cut off
+is reported as failed after 10 minutes, so it can be retried with "Try again".
+
+The daily cron still runs reminders, token renewals, inbox and channel sync, and clears notifications
+and activity older than 90 days.

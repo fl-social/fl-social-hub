@@ -1,6 +1,7 @@
 import "server-only";
 import { db, newId, nowIso } from "./db";
 import { geminiConfigured, geminiGenerate } from "./gemini";
+import { safeJson } from "./safe-json";
 import { INBOX_CATEGORIES, SENTIMENTS, type InboxMessage } from "./types";
 
 /** The newest Inbox items (older ones stay stored but aren't loaded, to save daily database reads). */
@@ -22,40 +23,55 @@ export async function getInboxSettings() {
   return (await (await db()).get<{ autoGroup?: boolean }>("settings", "inbox")) ?? {};
 }
 
-/** Sort messages into request types and moods with Zaza (free Gemini tier); batches of up to 40. */
+/**
+ * Sort messages into request types and moods with Zaza (free Gemini tier); batches of up to 40.
+ * A batch that fails or comes back unreadable is skipped (those messages stay unsorted for next time);
+ * the rest carry on.
+ */
 export async function classifyMessages(msgs: InboxMessage[]) {
   if (!geminiConfigured() || !msgs.length) return 0;
   let done = 0;
   for (let i = 0; i < msgs.length; i += 40) {
     const batch = msgs.slice(i, i + 40);
-    const raw = await geminiGenerate({
-      system:
-        "You sort social media comments and direct messages sent to First Love Church. For each message decide its category and sentiment. " +
-        `Categories: ${INBOX_CATEGORIES.map((c) => `${c.id} (${c.label})`).join(", ")}. Sentiments: ${SENTIMENTS.map((s) => s.id).join(", ")} ("negative" = upset, hurting or unhappy, so it needs care). ` +
-        "Someone sharing grief or illness and asking for prayer is 'prayer' with sentiment 'negative'. Return one result per input id.",
-      turns: [{ role: "user", text: JSON.stringify(batch.map((m) => ({ id: m.id, kind: m.kind, on: m.postTitle, text: m.text.slice(0, 1200) }))) }],
-      json: {
-        schema: {
-          type: "ARRAY",
-          items: {
-            type: "OBJECT",
-            properties: {
-              id: { type: "STRING" },
-              category: { type: "STRING", enum: INBOX_CATEGORIES.map((c) => c.id) },
-              sentiment: { type: "STRING", enum: SENTIMENTS.map((s) => s.id) },
+    let raw: string;
+    try {
+      raw = await geminiGenerate({
+        system:
+          "You sort social media comments and direct messages sent to First Love Church. For each message decide its category and sentiment. " +
+          `Categories: ${INBOX_CATEGORIES.map((c) => `${c.id} (${c.label})`).join(", ")}. Sentiments: ${SENTIMENTS.map((s) => s.id).join(", ")} ("negative" = upset, hurting or unhappy, so it needs care). ` +
+          "Someone sharing grief or illness and asking for prayer is 'prayer' with sentiment 'negative'. Return one result per input id.",
+        turns: [{ role: "user", text: JSON.stringify(batch.map((m) => ({ id: m.id, kind: m.kind, on: m.postTitle, text: m.text.slice(0, 1200) }))) }],
+        json: {
+          schema: {
+            type: "ARRAY",
+            items: {
+              type: "OBJECT",
+              properties: {
+                id: { type: "STRING" },
+                category: { type: "STRING", enum: INBOX_CATEGORIES.map((c) => c.id) },
+                sentiment: { type: "STRING", enum: SENTIMENTS.map((s) => s.id) },
+              },
+              required: ["id", "category", "sentiment"],
             },
-            required: ["id", "category", "sentiment"],
           },
         },
-      },
-      temperature: 0.1,
-    });
-    const results = JSON.parse(raw) as { id: string; category: InboxMessage["category"]; sentiment: InboxMessage["sentiment"] }[];
+        temperature: 0.1,
+      });
+    } catch (e) {
+      console.error("[inbox] sorting a batch failed", e);
+      // Out of allowance or overloaded: the next batches would fail the same way.
+      if (/allowance|busy/i.test((e as Error).message)) break;
+      continue;
+    }
+    const results = safeJson<{ id: string; category: InboxMessage["category"]; sentiment: InboxMessage["sentiment"] }[]>(raw);
+    if (!Array.isArray(results)) { console.error("[inbox] unreadable sorting reply, batch skipped"); continue; }
     const byId = new Map(batch.map((m) => [m.id, m]));
     for (const r of results) {
-      const m = byId.get(r.id);
+      const m = r && byId.get(r.id);
       if (!m) continue;
-      await saveInboxMessage({ ...m, category: r.category, sentiment: r.sentiment });
+      // Re-read so a change made meanwhile (read, flagged, replied) isn't overwritten.
+      const fresh = (await getInboxMessage(m.id)) ?? m;
+      await saveInboxMessage({ ...fresh, category: r.category, sentiment: r.sentiment });
       done++;
     }
   }

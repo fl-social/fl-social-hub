@@ -18,8 +18,9 @@ function Switch({ on, onChange, label, disabled }: { on: boolean; onChange: (v: 
 export function NotificationPrefs({ rows, emailReady, email }: { rows: Row[]; emailReady: boolean; email: string }) {
   const [state, setState] = useState(Object.fromEntries(rows.map((r) => [r.id, { app: r.app, email: r.email }])));
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const set = (id: string, k: "app" | "email", v: boolean) => { setSaved(false); setState((s) => ({ ...s, [id]: { ...s[id], [k]: v } })); };
+  const set = (id: string, k: "app" | "email", v: boolean) => { setSaved(false); setError(null); setState((s) => ({ ...s, [id]: { ...s[id], [k]: v } })); };
 
   return (
     <div className="card overflow-hidden">
@@ -42,10 +43,18 @@ export function NotificationPrefs({ rows, emailReady, email }: { rows: Row[]; em
         ))}
       </ul>
       <div className="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3">
-        <button onClick={() => start(async () => { await saveNotificationPrefsAction(state); setSaved(true); })} disabled={pending} className="btn-primary">
+        <button
+          onClick={() => start(async () => {
+            setError(null);
+            try { await saveNotificationPrefsAction(state); setSaved(true); }
+            catch { setError("Couldn't save your preferences. Please try again."); }
+          })}
+          disabled={pending} className="btn-primary"
+        >
           {pending ? "Saving…" : "Save preferences"}
         </button>
-        {saved && <span className="text-sm text-ok">Saved.</span>}
+        {saved && <span role="status" className="text-sm text-ok">Saved.</span>}
+        {error && <span role="alert" className="text-sm text-danger">{error}</span>}
         <span className="ml-auto text-xs text-muted">
           {emailReady ? <>Emails go to <strong>{email}</strong>.</> : "Email isn't switched on yet. An admin connects it in Settings; your choices are kept until then."}
         </span>

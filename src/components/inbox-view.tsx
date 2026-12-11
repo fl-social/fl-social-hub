@@ -56,8 +56,11 @@ export function InboxView({
   defaultGroupId,
   lastChecked,
   hasConnections,
+  canTriage = true,
 }: {
   canReply: boolean;
+  /** Creators and up can mark read, flag, assign, relabel, sort and check for new messages; viewers only read. */
+  canTriage?: boolean;
   messages: InboxMessage[];
   members: { id: string; name: string }[];
   meId: string;
@@ -85,7 +88,12 @@ export function InboxView({
   const [open, setOpen] = useState<string | undefined>(openId);
   const [note, setNote] = useState<{ ok: boolean; text: string }>();
   const name = (id?: string) => members.find((m) => m.id === id)?.name ?? id;
-  const run = (fn: () => Promise<unknown>) => start(async () => { await fn(); router.refresh(); });
+  const run = (fn: () => Promise<unknown>) => start(async () => {
+    const r = await fn();
+    const error = r && typeof r === "object" && "error" in r ? (r as { error?: string }).error : undefined;
+    if (error) setNote({ ok: false, text: error });
+    router.refresh();
+  });
 
   const inbox = PLATFORMS.filter((p) => p.inbox.comments || p.inbox.messages);
   const matchStatus = (m: InboxMessage, s: Status) =>
@@ -124,7 +132,7 @@ export function InboxView({
 
   const openMsg = (m: InboxMessage) => {
     setOpen(open === m.id ? undefined : m.id);
-    if (!m.read) run(() => setReadAction([m.id], true));
+    if (!m.read && canTriage) run(() => setReadAction([m.id], true));
   };
 
   const Row = ({ m }: { m: InboxMessage }) => {
@@ -153,19 +161,20 @@ export function InboxView({
               </span>
             </span>
           </button>
-          <div className="flex shrink-0 flex-col items-center gap-1">
+          {canTriage && <div className="flex shrink-0 flex-col items-center gap-1">
             <button type="button" onClick={() => run(() => toggleFlagAction(m.id))} aria-pressed={m.flagged} title={m.flagged ? "Remove flag" : "Flag for follow-up"} aria-label={m.flagged ? "Remove flag" : "Flag"}
-              className={`grid h-8 w-8 place-items-center rounded-full transition hover:bg-surface-2 ${m.flagged ? "text-danger" : "text-muted"}`}>
+              className={`grid h-8 w-8 place-items-center rounded-full transition hover:bg-surface-2 pointer-coarse:h-10 pointer-coarse:w-10 ${m.flagged ? "text-danger" : "text-muted"}`}>
               <Flag className={`h-4 w-4 ${m.flagged ? "fill-current" : ""}`} />
             </button>
             <button type="button" onClick={() => run(() => setReadAction([m.id], !m.read))} title={m.read ? "Mark as unread" : "Mark as read"} aria-label={m.read ? "Mark as unread" : "Mark as read"}
-              className="grid h-8 w-8 place-items-center rounded-full text-muted transition hover:bg-surface-2">
+              className="grid h-8 w-8 place-items-center rounded-full text-muted transition hover:bg-surface-2 pointer-coarse:h-10 pointer-coarse:w-10">
               {m.read ? <Mail className="h-4 w-4" /> : <MailOpen className="h-4 w-4" />}
             </button>
-          </div>
+          </div>}
         </div>
         {expanded && (
           <div className="flex flex-wrap items-center gap-2 border-t border-line px-3 py-2.5 text-xs animate-rise">
+            {canTriage && <>
             <label className="flex items-center gap-1.5">
               <span className="text-muted">Assign to</span>
               <select value={m.assignee ?? ""} onChange={(e) => run(() => assignMessageAction(m.id, e.target.value || null))} className="input w-auto py-1 text-xs">
@@ -187,6 +196,7 @@ export function InboxView({
                 {SENTIMENTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
               </select>
             </label>
+            </>}
             {m.permalink && <a href={m.permalink} target="_blank" rel="noreferrer" className="pill py-1 text-accent hover:bg-accent-soft"><ExternalLink className="h-3.5 w-3.5" /> Open on {PLATFORMS.find((p) => p.id === m.platform)?.name}</a>}
             {!((m.platform === "telegram" && m.source) || m.ref) && <span className="ml-auto text-muted">{canReply ? "Replying from here arrives with the channel connections." : "Ask an admin for reply access."}</span>}
           </div>
@@ -215,7 +225,7 @@ export function InboxView({
           })}
         </div>
 
-        {hasConnections && (
+        {hasConnections && canTriage && (
           <div className="flex items-center justify-between gap-2 px-1 text-xs text-muted">
             <span>{lastChecked ? `Checked ${clock(new Date(lastChecked))}` : "Not checked yet"}</span>
             <button type="button" onClick={checkNow} disabled={pending} className="pill border border-line bg-surface py-1 font-semibold text-ink transition hover:-translate-y-0.5 disabled:opacity-50">
@@ -280,7 +290,7 @@ export function InboxView({
               <span className={`absolute top-1 h-4 w-4 rounded-full shadow transition-all ${autoGroup ? "left-6 bg-accent-ink" : "left-1 bg-muted"}`} />
             </button>
           </div>
-          {aiEnabled && unsorted > 0 && (
+          {aiEnabled && canTriage && unsorted > 0 && (
             <button type="button" onClick={sortNow} disabled={pending} className="mt-3 pill bg-surface py-1 text-xs text-ink hover:-translate-y-0.5 disabled:opacity-50">
               <Sparkles className="h-3.5 w-3.5" /> Sort {unsorted} now
             </button>
@@ -297,7 +307,7 @@ export function InboxView({
             <Doodle name="chat" size={64} className="mx-auto mb-4 animate-float" />
             <h2 className="text-2xl font-extrabold">All quiet for now</h2>
             <p className="mt-2 text-sm text-muted">Once the church&apos;s accounts are connected, new comments and messages will land here, ready to answer.</p>
-            {sampleAllowed && (
+            {sampleAllowed && canTriage && (
               <button type="button" onClick={() => run(() => loadSampleInboxAction())} disabled={pending} className="btn-ghost mt-4 text-xs">
                 Load sample messages (local testing only)
               </button>
@@ -338,7 +348,7 @@ export function InboxView({
               <option value="">All moods</option>
               {SENTIMENTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
             </select>
-            {shown.some((m) => !m.read) && (
+            {canTriage && shown.some((m) => !m.read) && (
               <button type="button" onClick={() => run(() => setReadAction(shown.filter((m) => !m.read).map((m) => m.id), true))} className="pill ml-auto py-1.5 text-xs text-accent hover:bg-accent-soft">
                 <CheckCheck className="h-3.5 w-3.5" /> Mark these read
               </button>

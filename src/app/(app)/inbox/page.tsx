@@ -25,6 +25,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
       />
       <InboxView
         canReply={me.canReply}
+        canTriage={can.createPost(me)}
         messages={messages.filter(scope.inScope)}
         members={members.map((m) => ({ id: m.id, name: displayName(m) }))}
         meId={me.id}

@@ -1,6 +1,7 @@
 import "server-only";
 import { PLAN_PLATFORMS as PLATFORMS } from "./platforms";
 import { geminiGenerate } from "./gemini";
+import { parseAiJson } from "./safe-json";
 
 /**
  * Turns meeting minutes into suggested plan items using Google's Gemini API (free tier, no card).
@@ -61,12 +62,7 @@ Do not invent content that the minutes do not support. If nothing relevant is fo
     temperature: 0.2,
     smart: true,
   });
-  let parsed: { items?: SuggestedItem[] };
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    throw new Error("The AI reply couldn't be read. Please try again.");
-  }
+  const parsed = parseAiJson<{ items?: SuggestedItem[] }>(raw, "The AI reply couldn't be read. Please try again.");
   const valid = new Set(PLATFORMS.map((p) => p.id));
   const isDate = (d?: string) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : undefined);
   return (parsed.items ?? []).slice(0, 100).map((i) => ({

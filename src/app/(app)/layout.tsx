@@ -9,9 +9,9 @@ import { listPostsByStatus } from "@/lib/data";
 import { ROLES } from "@/lib/types";
 import { signOutAction } from "../actions";
 import { NavLink, type NavIcon } from "@/components/nav-link";
-import { Sparkle } from "@/components/ui";
 import { GroupSwitcher } from "@/components/group-switcher";
 import { SidebarFrame } from "@/components/sidebar-frame";
+import { BottomNav } from "@/components/bottom-nav";
 import { SIDEBAR_COOKIE } from "@/lib/sidebar";
 import { cookies } from "next/headers";
 import { after } from "next/server";
@@ -57,81 +57,95 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/meetings", label: "Meetings", icon: "meetings", show: can.plan(me) },
     { href: "/inbox", label: "Inbox", icon: "inbox", show: true },
     { href: "/approvals", label: "Approvals", icon: "approvals", show: can.approve(me), badge: pending },
-    { href: "/checklist", label: "Ready to post", icon: "publish", show: can.approve(me), badge: ready },
+    { href: "/ready", label: "Ready to post", icon: "publish", show: can.approve(me), badge: ready },
     { href: "/analytics", label: "Analytics", icon: "analytics", show: true },
     { href: "/media", label: "Media", icon: "media", show: true },
     { href: "/studio", label: "Studio", icon: "studio", show: can.createPost(me) },
+    { href: "/templates", label: "Templates", icon: "templates", show: can.createPost(me) },
     { href: "/team", label: "Team", icon: "team", show: true },
     { href: "/settings", label: "Settings", icon: "settings", show: can.manageSettings(me) },
   ];
   const items = nav.filter((n) => n.show);
 
+  const tabHrefs = new Set(["/", "/calendar", "/inbox", ...(can.createPost(me) ? [] : ["/planner"])]);
+  const more = items.filter((n) => !tabHrefs.has(n.href)).map(({ href, label, icon, badge }) => ({ href, label, icon, badge }));
+
   return (
     <AssistantNameProvider name={aiName}>
+    <a href="#main" className="skip-link">Skip to content</a>
     <div className="min-h-dvh md:flex">
       <SidebarFrame initialCollapsed={sidebarCollapsed}>
-        <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-3 md:px-5 md:pt-6 md:pb-5 md:group-data-[collapsed=true]/sb:justify-center md:group-data-[collapsed=true]/sb:px-3">
-          <Link href="/" className="group flex items-center gap-2.5">
-            <TablesMark className="h-10 w-10 shrink-0 transition group-hover:-rotate-6" />
+        <div className="flex shrink-0 items-center justify-between gap-3 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 md:px-5 md:pt-6 md:pb-5 short:pt-4 short:pb-3 md:group-data-[collapsed=true]/sb:justify-center md:group-data-[collapsed=true]/sb:px-3">
+          <Link href="/" aria-label="Tables home" className="group flex items-center gap-2.5">
+            <TablesMark className="h-9 w-9 shrink-0 transition group-hover:-rotate-6 md:h-10 md:w-10" />
             <TablesWord className="text-xl md:group-data-[collapsed=true]/sb:hidden" />
           </Link>
           <span className="flex items-center gap-1 md:group-data-[collapsed=true]/sb:hidden">
             <NotificationBell items={notifications} />
-            <Link href="/me" className="md:hidden" title={`${me.email} · My settings`}><MemberAvatar member={me} size={36} /></Link>
+            <Link href="/me" className="md:hidden" aria-label="My profile & settings" title={`${me.email} · My settings`}><MemberAvatar member={me} size={36} /></Link>
           </span>
         </div>
 
-        <div className="px-4 pb-3 md:group-data-[collapsed=true]/sb:px-3">{switcher}</div>
+        {/* On phones the group switcher lives in the More sheet of the tab bar. */}
+        <div className="hidden shrink-0 px-4 pb-3 md:block md:group-data-[collapsed=true]/sb:px-3">{switcher}</div>
 
         {can.createPost(me) && (
-          <div className="hidden px-4 pb-4 md:block md:group-data-[collapsed=true]/sb:px-3">
-            <Link href="/posts/new" title="New post" className="btn-lime w-full md:group-data-[collapsed=true]/sb:px-0">
+          <div className="hidden shrink-0 px-4 pb-4 md:block short:pb-2 md:group-data-[collapsed=true]/sb:px-3">
+            <Link href="/posts/new" title="New post" aria-label="New post" className="btn-lime w-full md:group-data-[collapsed=true]/sb:px-0">
               <Plus className="h-4 w-4 shrink-0" strokeWidth={3} /> <span className="md:group-data-[collapsed=true]/sb:hidden">New post</span>
             </Link>
           </div>
         )}
 
-        <nav className="flex gap-1 overflow-x-auto px-3 pb-3 [scrollbar-width:none] md:min-h-0 md:flex-1 md:flex-col md:overflow-x-visible md:overflow-y-auto md:pb-2">
+        {/* Desktop: the list scrolls on its own above the fixed profile card, so nothing hides behind it. */}
+        <nav aria-label="Main" className="hidden gap-1 px-3 pb-2 [scrollbar-width:thin] md:flex md:min-h-0 md:flex-1 md:flex-col md:overflow-y-auto short:gap-0.5">
           {items.map((n) => (
             <NavLink key={n.href} href={n.href} icon={n.icon} badge={n.badge}>{n.label}</NavLink>
           ))}
         </nav>
 
-        <div className="relative mx-4 mt-2 mb-4 hidden shrink-0 overflow-hidden rounded-3xl bg-lavender p-4 text-lavender-ink glass md:block md:group-data-[collapsed=true]/sb:mx-3 md:group-data-[collapsed=true]/sb:p-2">
-          <Sparkle className="absolute right-3 top-3 h-4 w-4 animate-twinkle text-accent md:group-data-[collapsed=true]/sb:hidden" />
-          <div className="flex items-center gap-3 md:group-data-[collapsed=true]/sb:justify-center" title={displayName(me)}>
-            <MemberAvatar member={me} size={40} />
-            <div className="min-w-0 md:group-data-[collapsed=true]/sb:hidden">
-              <div className="truncate text-sm font-semibold">{displayName(me)}</div>
-              <div className="truncate text-xs opacity-80">{ROLES.find((r) => r.id === me.role)?.label}{me.team ? ` · ${me.team}` : ""}</div>
-            </div>
+        <div className="relative mx-4 mt-2 mb-4 hidden shrink-0 overflow-hidden rounded-3xl bg-lavender p-3 text-lavender-ink glass md:block short:mb-3 md:group-data-[collapsed=true]/sb:mx-3 md:group-data-[collapsed=true]/sb:p-2">
+          <div className="flex items-center gap-3 md:group-data-[collapsed=true]/sb:flex-col md:group-data-[collapsed=true]/sb:gap-2">
+            <Link href="/me" aria-label={`${displayName(me)}: my profile & settings`} title="My profile & settings" className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl md:group-data-[collapsed=true]/sb:flex-none">
+              <MemberAvatar member={me} size={36} />
+              <span className="min-w-0 md:group-data-[collapsed=true]/sb:hidden">
+                <span className="block truncate text-sm font-semibold">{displayName(me)}</span>
+                <span className="block truncate text-xs opacity-80">{ROLES.find((r) => r.id === me.role)?.label}{me.team ? ` · ${me.team}` : ""}</span>
+              </span>
+            </Link>
+            <form action={signOutAction}>
+              <button title="Sign out" aria-label="Sign out" className="grid h-9 w-9 place-items-center rounded-full opacity-80 transition hover:bg-surface/60 hover:opacity-100 pointer-coarse:h-10 pointer-coarse:w-10">
+                <LogOut className="h-4 w-4" />
+              </button>
+            </form>
           </div>
-          <Link href="/me" className="mt-3 block text-xs font-semibold opacity-80 hover:opacity-100 md:group-data-[collapsed=true]/sb:hidden">My profile &amp; settings</Link>
-          <form action={signOutAction} className="mt-1.5">
-            <button title="Sign out" className="inline-flex items-center gap-1.5 text-xs font-semibold opacity-80 hover:opacity-100 md:group-data-[collapsed=true]/sb:mx-auto md:group-data-[collapsed=true]/sb:flex">
-              <LogOut className="h-3.5 w-3.5" /> <span className="md:group-data-[collapsed=true]/sb:hidden">Sign out</span>
-            </button>
-          </form>
         </div>
       </SidebarFrame>
 
-      <main className="mx-auto w-full max-w-[1600px] min-w-0 flex-1 px-4 pt-6 pb-28 md:px-10 md:pt-10 md:pb-28">
+      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1600px] min-w-0 flex-1 px-4 pt-6 pb-[calc(10.5rem+env(safe-area-inset-bottom))] outline-none md:px-10 md:pt-10 md:pb-28">
         {children}
-        <form action={signOutAction} className="mt-12 text-center md:hidden">
-          <span className="text-xs text-muted">{me.email} · </span>
-          <button className="text-xs font-semibold text-accent">Sign out</button>
-        </form>
       </main>
 
-      {can.createPost(me) && (
-        <Link
-          href="/posts/new"
-          aria-label="New post"
-          className="fixed right-5 bottom-6 z-40 grid h-14 w-14 place-items-center rounded-full bg-lime text-lime-ink shadow-soft transition active:scale-90 animate-pop md:hidden"
-        >
-          <Plus className="h-6 w-6" strokeWidth={3} />
-        </Link>
-      )}
+      <BottomNav
+        more={more}
+        canPost={can.createPost(me)}
+        switcher={switcher}
+        profile={
+          <Link href="/me" className="flex items-center gap-3 rounded-2xl bg-surface-2 p-3">
+            <MemberAvatar member={me} size={40} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold">{displayName(me)}</span>
+              <span className="block truncate text-xs text-muted">My profile &amp; settings</span>
+            </span>
+          </Link>
+        }
+        signOut={
+          <form action={signOutAction} className="flex items-center justify-between gap-3 px-1">
+            <span className="min-w-0 truncate text-xs text-muted">{me.email}</span>
+            <button className="btn-ghost shrink-0 py-2 text-xs"><LogOut className="h-3.5 w-3.5" /> Sign out</button>
+          </form>
+        }
+      />
       <ZazaFloating enabled={geminiConfigured()} />
     </div>
     </AssistantNameProvider>

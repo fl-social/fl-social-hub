@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { currentMember } from "@/lib/session";
 import { can } from "@/lib/permissions";
-import { driveSettings, startResumableUpload } from "@/lib/drive";
+import { driveSettings, mediaUploadProblem, startResumableUpload } from "@/lib/drive";
 
 const Body = z.object({ name: z.string().min(1).max(300), mimeType: z.string().max(200), size: z.number().int().positive() });
 
@@ -13,6 +13,8 @@ export async function POST(req: NextRequest) {
   if (!can.uploadMedia(m)) return NextResponse.json({ error: "You don't have permission to upload." }, { status: 403 });
   const parsed = Body.safeParse(await req.json());
   if (!parsed.success) return NextResponse.json({ error: "Invalid upload request" }, { status: 400 });
+  const problem = mediaUploadProblem(parsed.data.mimeType, parsed.data.size);
+  if (problem) return NextResponse.json({ error: problem }, { status: 400 });
 
   const drive = await driveSettings();
   if (!drive.refreshToken) {

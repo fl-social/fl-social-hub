@@ -1,6 +1,6 @@
 import "server-only";
 import { appUrl } from "./drive";
-import { getMedia } from "./data";
+import { getMedia, refreshUnderLock } from "./data";
 import { connectionFor, getConnection, saveConnection, type Connection } from "./connections";
 import { publicMediaUrl } from "./public-media";
 import type { MediaItem, Post, PlatformTarget } from "./types";
@@ -62,8 +62,20 @@ export async function pinterestAccountFromCode(code: string) {
   };
 }
 
+const pinterestFresh = (c: Pick<Connection, "expiresAt">) => !!c.expiresAt && Date.parse(c.expiresAt) - Date.now() > 24 * 3600_000;
+
 export async function pinterestToken(c: Connection) {
-  if (c.expiresAt && Date.parse(c.expiresAt) - Date.now() > 24 * 3600_000) return c.token;
+  if (pinterestFresh(c)) return c.token;
+  if (!c.refreshToken) throw new Error("This Pinterest account needs reconnecting.");
+  // One refresh at a time across server instances, so a used-up refresh token is never saved over a new one.
+  return refreshUnderLock(c.id, () => refreshPinterest(c), async () => {
+    const now = await getConnection(c.id);
+    return now && pinterestFresh(now) ? now.token : null;
+  });
+}
+
+async function refreshPinterest(stale: Connection) {
+  const c = (await getConnection(stale.id)) ?? stale;
   if (!c.refreshToken) throw new Error("This Pinterest account needs reconnecting.");
   try {
     const t = await token({ grant_type: "refresh_token", refresh_token: c.refreshToken });

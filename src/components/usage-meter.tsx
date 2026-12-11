@@ -1,3 +1,6 @@
+import { aiDailyLimit, aiUsageToday, geminiConfigured } from "@/lib/gemini";
+import { groqConfigured } from "@/lib/speech";
+
 type Usage = { reads?: number; writes?: number; deletes?: number };
 type Kind = "reads" | "writes" | "deletes";
 const KINDS: Kind[] = ["reads", "writes", "deletes"];
@@ -56,6 +59,50 @@ function Tracker({ title, sub, what, usage, limits, compare }: { title: string; 
   );
 }
 
+/** A model id → a short readable name, e.g. gemini_gemini_flash_lite_latest → "Gemini flash lite latest". */
+const modelLabel = (k: string) => {
+  const [provider, ...rest] = k.split("_");
+  const model = rest.join(" ").replace(/^gemini /, "");
+  return `${provider === "groq" ? "Groq" : "Gemini"} ${model}`.trim();
+};
+
+/**
+ * AI calls today (server component: reads the counts itself). Free AI plans have daily limits per model,
+ * which reset at midnight Pacific time (about 08:00 in Ghana).
+ */
+async function AiUsageToday() {
+  if (!geminiConfigured() && !groqConfigured()) return null;
+  const u = await aiUsageToday().catch(() => null);
+  if (!u) return null;
+  const models = Object.entries(u.models).sort((a, b) => b[1] - a[1]);
+  return (
+    <div className="mt-4 rounded-2xl bg-surface-2/60 p-4">
+      <div className="mb-2 flex items-start justify-between gap-2">
+        <div>
+          <h3 className="font-semibold">AI calls today</h3>
+          <p className="text-xs text-muted">
+            Calls to the free AI services (the day runs midnight to midnight Pacific time, when their allowances reset).
+            Each person can make up to {aiDailyLimit()} AI requests a day.
+          </p>
+        </div>
+        <span className="pill shrink-0 py-0.5 text-xs bg-surface text-ink tabular-nums">{fmt(u.total)} calls</span>
+      </div>
+      {models.length ? (
+        <ul className="space-y-1 text-sm">
+          {models.map(([k, n]) => (
+            <li key={k} className="flex items-baseline justify-between gap-2">
+              <span className="truncate">{modelLabel(k)}</span>
+              <span className="tabular-nums font-semibold">{fmt(n)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted">No AI calls yet today.</p>
+      )}
+    </div>
+  );
+}
+
 /**
  * Settings (owner only): how much of the free database allowance Tables has used.
  * On Turso the monthly allowance is split into a daily and a 7-day share, so a heavy day stands out
@@ -87,6 +134,8 @@ export function UsageMeter({ today, yesterday, turso }: { today: Usage; yesterda
           <Tracker title="Today" what="the daily limit" sub="Google's free daily allowance" usage={today} limits={DAILY} compare={{ label: "Yesterday", usage: yesterday }} />
         </div>
       )}
+
+      <AiUsageToday />
 
       <p className="mt-3 text-xs text-muted">
         Counted by Tables itself and saved about once a minute, so it can trail slightly behind the database provider&apos;s own figure.

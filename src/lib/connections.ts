@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "./db";
 import { getGroup, listGroups, saveGroup } from "./groups";
+import { sealToken, tryOpenToken } from "./crypto-tokens";
 
 /**
  * An account Tables can act on (publish, read messages, read stats), e.g. a Facebook Page or
@@ -51,9 +52,22 @@ export interface Connection {
 export type PublicConnection = Omit<Connection, "token" | "refreshToken">;
 export const strip = (c: Connection): PublicConnection => { const out: Partial<Connection> = { ...c }; delete out.token; delete out.refreshToken; return out as PublicConnection; };
 
-export const listConnections = async () => (await db()).list<Connection>("connections");
-export const getConnection = async (id: string) => (await db()).get<Connection>("connections", id);
-export const saveConnection = async (c: Connection) => (await db()).put("connections", c.id, c);
+/** Tokens are stored encrypted (see crypto-tokens.ts) and unlocked here, so the rest of the app sees plain tokens. */
+function opened(c: Connection): Connection {
+  const token = tryOpenToken(c.token);
+  const refreshToken = tryOpenToken(c.refreshToken);
+  // If a token can't be unlocked (the key changed), keep it as stored so nothing is lost; using it fails and asks for a reconnect.
+  const stuck = (c.token && token === undefined) || (c.refreshToken && refreshToken === undefined);
+  return {
+    ...c, token: token ?? c.token, refreshToken: refreshToken ?? c.refreshToken,
+    ...(stuck ? { error: c.error ?? "Reconnect this account: its saved sign-in couldn't be unlocked." } : {}),
+  };
+}
+const sealed = (c: Connection): Connection => ({ ...c, token: sealToken(c.token), refreshToken: sealToken(c.refreshToken) });
+
+export const listConnections = async () => (await (await db()).list<Connection>("connections")).map(opened);
+export const getConnection = async (id: string) => { const c = await (await db()).get<Connection>("connections", id); return c ? opened(c) : c; };
+export const saveConnection = async (c: Connection) => (await db()).put("connections", c.id, sealed(c));
 export const removeConnection = async (id: string) => (await db()).remove("connections", id);
 
 /** The connected account a post in this group should use on this platform. */
@@ -106,4 +120,21 @@ export async function repairConnections() {
       await saveConnection({ ...c, error: `Reconnect this account: ${(e as Error).message}` });
     }
   }
+}
+
+/* ---------- messages shown after an account connection fails ---------- */
+
+/** Our own advice worth showing as it is; anything else from the provider gets a fixed message. */
+const OUR_ADVICE = /myaccount\.google\.com\/permissions|has no YouTube channel|didn't return a (sign-in|long-term) token|didn't share any Pages/i;
+
+/** When the provider sends people back with ?error=…: never echo its error_description. */
+export function oauthDeniedMessage(provider: string, error: string | null) {
+  return /denied|cancel/i.test(error ?? "") ? `${provider} sign-in was cancelled.` : `${provider} sign-in didn't work. Please try again.`;
+}
+
+/** When connecting fails after sign-in. Logs the details for the server log only. */
+export function connectFailedMessage(provider: string, e: unknown) {
+  const msg = e instanceof Error ? e.message : String(e);
+  console.error(`[connect] ${provider}:`, msg);
+  return OUR_ADVICE.test(msg) ? msg : `${provider} couldn't be connected. Please try again, and if it keeps happening ask an admin to check the app settings.`;
 }

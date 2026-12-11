@@ -1,6 +1,7 @@
 import "server-only";
 import { getSetting, putSetting } from "./data";
 import type { DriveSettings } from "./types";
+import { isSealed, sealToken, tryOpenToken } from "./crypto-tokens";
 
 /**
  * Google Drive storage. An admin connects the church's Google account once (scope: drive.file,
@@ -14,7 +15,14 @@ const ROOT_FOLDER_NAME = "FL Social Hub";
 export const appUrl = () => (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
 const redirectUri = () => `${appUrl()}/api/drive/callback`;
 
-export const driveSettings = async () => (await getSetting<DriveSettings>("drive")) ?? {};
+/** Drive settings with the refresh token unlocked (it's stored encrypted; see crypto-tokens.ts). */
+export const driveSettings = async (): Promise<DriveSettings> => {
+  const s = (await getSetting<DriveSettings>("drive")) ?? {};
+  // A token saved before encryption is encrypted now.
+  if (s.refreshToken && !isSealed(s.refreshToken)) await saveDriveSettings(s).catch(() => {});
+  return s.refreshToken ? { ...s, refreshToken: tryOpenToken(s.refreshToken) ?? s.refreshToken } : s;
+};
+export const saveDriveSettings = async (s: DriveSettings) => putSetting("drive", { ...s, refreshToken: sealToken(s.refreshToken) });
 export const driveConfigured = () => !!(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET);
 
 export function driveAuthUrl(state: string) {
@@ -102,22 +110,30 @@ async function findOrCreateFolder(name: string, parentId?: string): Promise<stri
   return (await res.json()).id;
 }
 
+async function rootFolder(): Promise<string> {
+  const s = await driveSettings();
+  if (s.rootFolderId) return s.rootFolderId;
+  const root = await findOrCreateFolder(ROOT_FOLDER_NAME);
+  await saveDriveSettings({ ...s, rootFolderId: root });
+  return root;
+}
+
+/** FL Social Hub / Meeting recordings */
+export async function meetingRecordingsFolder(): Promise<string> {
+  return findOrCreateFolder("Meeting recordings", await rootFolder());
+}
+
 /** FL Social Hub / 2026 / 11-Nov */
 export async function monthFolder(date = new Date()): Promise<string> {
-  const s = await driveSettings();
-  let root = s.rootFolderId;
-  if (!root) {
-    root = await findOrCreateFolder(ROOT_FOLDER_NAME);
-    await putSetting("drive", { ...s, rootFolderId: root });
-  }
+  const root = await rootFolder();
   const year = await findOrCreateFolder(String(date.getFullYear()), root);
   const month = `${String(date.getMonth() + 1).padStart(2, "0")}-${date.toLocaleString("en", { month: "short" })}`;
   return findOrCreateFolder(month, year);
 }
 
 /** Start a resumable upload; returns the session URL the browser PUTs the file to. */
-export async function startResumableUpload(opts: { name: string; mimeType: string; size: number; origin: string }) {
-  const folderId = await monthFolder();
+export async function startResumableUpload(opts: { name: string; mimeType: string; size: number; origin: string; folderId?: string }) {
+  const folderId = opts.folderId ?? (await monthFolder());
   const res = await driveFetch(`/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true`, {
     method: "POST",
     headers: {
@@ -156,4 +172,57 @@ export async function driveFileStream(fileId: string, range?: string | null) {
   return driveFetch(`/drive/v3/files/${fileId}?alt=media&supportsAllDrives=true`, {
     headers: range ? { Range: range } : {},
   });
+}
+
+/** Deletes a file the app made (used for temporary meeting recordings). */
+export async function driveDelete(fileId: string) {
+  const res = await driveFetch(`/drive/v3/files/${fileId}?supportsAllDrives=true`, { method: "DELETE" });
+  if (!res.ok && res.status !== 404) throw new Error(`Drive delete failed: ${await res.text()}`);
+}
+
+/** Moves a file to Drive's bin (recoverable there for 30 days), rather than deleting it for good. */
+export async function driveTrash(fileId: string) {
+  const res = await driveFetch(`/drive/v3/files/${encodeURIComponent(fileId)}?supportsAllDrives=true`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ trashed: true }),
+  });
+  if (!res.ok && res.status !== 404) throw new Error(`Drive said no (${res.status}).`);
+}
+
+/* ---------- what may be uploaded, and how files are served back ---------- */
+
+const MB = 1024 * 1024;
+export const UPLOAD_LIMITS = { image: 50 * MB, video: 2048 * MB, audio: 500 * MB } as const;
+
+/** Images (not SVG, which can carry script) and videos for the media library. */
+export function mediaUploadProblem(mimeType: string, size: number): string | null {
+  const t = mimeType.toLowerCase().split(";")[0].trim();
+  if (t.startsWith("image/") && !t.includes("svg")) return size > UPLOAD_LIMITS.image ? "Pictures can be up to 50 MB." : null;
+  if (t.startsWith("video/")) return size > UPLOAD_LIMITS.video ? "Videos can be up to 2 GB." : null;
+  return "Only pictures and videos can be uploaded here.";
+}
+
+/** Sound (webm/ogg/mp4 audio, mp3…) for meeting recordings. */
+export function recordingUploadProblem(mimeType: string, size: number): string | null {
+  const t = mimeType.toLowerCase().split(";")[0].trim();
+  if (!(t.startsWith("audio/") || t === "video/webm" || t === "video/ogg" || t === "video/mp4")) return "Only sound recordings can be kept for meetings.";
+  return size > UPLOAD_LIMITS.audio ? "Recordings can be up to 500 MB." : null;
+}
+
+/** Types the browser may show inline from our own address; anything else is sent as a download. */
+export const inlineSafeType = (mimeType: string) => {
+  const t = mimeType.toLowerCase().split(";")[0].trim();
+  return (t.startsWith("image/") && !t.includes("svg")) || t.startsWith("video/") || t.startsWith("audio/");
+};
+
+/** Headers that stop an uploaded file from running as a page on the app's address. */
+export function protectFileHeaders(headers: Headers, mimeType: string, name = "file") {
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("Content-Security-Policy", "sandbox");
+  if (!inlineSafeType(mimeType)) {
+    headers.set("Content-Type", "application/octet-stream");
+    if (!headers.has("Content-Disposition")) headers.set("Content-Disposition", `attachment; filename="${name.replace(/[^\w .-]+/g, "").slice(0, 120) || "file"}"`);
+  }
+  return headers;
 }

@@ -8,7 +8,7 @@ import { listPostsByStatus } from "@/lib/data";
 import { platformById } from "@/lib/platforms";
 import { Empty, PageHeader, PlatformIcon, fmtDate } from "@/components/ui";
 
-export default async function ChecklistPage() {
+export default async function ReadyPage() {
   const me = await requireCan((m) => can.approve(m));
   const scope = await groupScope(me);
   const posts = (await listPostsByStatus("approved")).filter((p) => scope.inScope(p));
@@ -43,7 +43,11 @@ export default async function ChecklistPage() {
                     </span>
                     <div className="min-w-0">
                       <div className="truncate font-semibold">{post.title}</div>
-                      <div className="text-xs text-muted">{p.name}</div>
+                      <div className="text-xs text-muted">
+                        {p.name}
+                        {target.state === "failed" && <span className="ml-1.5 font-semibold text-danger">· Couldn&apos;t publish</span>}
+                        {target.state === "sending" && <span className="ml-1.5 font-semibold">· Sending…</span>}
+                      </div>
                     </div>
                   </div>
                   <span className="flex items-center gap-2">

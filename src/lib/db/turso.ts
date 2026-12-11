@@ -1,6 +1,6 @@
 import "server-only";
 import { createClient, type Client } from "@libsql/client";
-import type { Collection, Store } from "./index";
+import type { Collection, Query, Store } from "./index";
 
 /**
  * Turso (cloud SQLite) storage. Every document lives in one table as JSON, keyed by collection + id,
@@ -13,6 +13,11 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS docs_member ON docs (col, json_extract(data, '$.memberId'))`,
   `CREATE INDEX IF NOT EXISTS docs_received ON docs (col, json_extract(data, '$.receivedAt'))`,
   `CREATE INDEX IF NOT EXISTS docs_at ON docs (col, json_extract(data, '$.at'))`,
+  `CREATE INDEX IF NOT EXISTS docs_created ON docs (col, json_extract(data, '$.createdAt'))`,
+  `CREATE INDEX IF NOT EXISTS docs_scheduled ON docs (col, json_extract(data, '$.scheduledAt'))`,
+  `CREATE INDEX IF NOT EXISTS docs_updated ON docs (col, json_extract(data, '$.updatedAt'))`,
+  // A member's notifications, newest first.
+  `CREATE INDEX IF NOT EXISTS docs_member_created ON docs (col, json_extract(data, '$.memberId'), json_extract(data, '$.createdAt'))`,
 ];
 const FIELD = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
@@ -63,20 +68,44 @@ export class TursoStore implements Store {
       args: [col, id, JSON.stringify(Object.fromEntries(keys.map((k) => [k, fields[k]]))), ...keys.map((k) => fields[k])],
     });
   }
-  async query<T>(col: Collection, q: { where?: [string, string]; newest?: { field: string; limit: number } }) {
+  async query<T>(col: Collection, q: Query) {
     await this.ready;
-    if (q.where) {
-      if (!FIELD.test(q.where[0])) throw new Error("Bad field name");
-      return this.rows<T>(await this.client.execute({ sql: `SELECT data FROM docs WHERE col = ? AND json_extract(data, '$.${q.where[0]}') = ?`, args: [col, q.where[1]] }));
-    }
+    const f = (name: string) => {
+      if (!FIELD.test(name)) throw new Error("Bad field name");
+      return `json_extract(data, '$.${name}')`;
+    };
+    const where = ["col = ?"];
+    const args: (string | number)[] = [col];
+    if (q.where) { where.push(`${f(q.where[0])} = ?`); args.push(q.where[1]); }
+    if (q.range?.from) { where.push(`${f(q.range.field)} >= ?`); args.push(q.range.from); }
+    if (q.range?.to) { where.push(`${f(q.range.field)} < ?`); args.push(q.range.to); }
+    const omit = (q.omit ?? []).filter((k) => FIELD.test(k));
+    const select = omit.length ? `json_remove(data, ${omit.map((k) => `'$.${k}'`).join(", ")}) AS data` : "data";
+    let sql = `SELECT ${select} FROM docs WHERE ${where.join(" AND ")}`;
     if (q.newest) {
-      if (!FIELD.test(q.newest.field)) throw new Error("Bad field name");
-      return this.rows<T>(await this.client.execute({
-        sql: `SELECT data FROM docs WHERE col = ? ORDER BY json_extract(data, '$.${q.newest.field}') DESC LIMIT ?`,
-        args: [col, Math.max(1, Math.min(5000, q.newest.limit))],
-      }));
+      sql += ` ORDER BY ${f(q.newest.field)} DESC LIMIT ?`;
+      args.push(Math.max(1, Math.min(5000, q.newest.limit)));
     }
-    return this.list<T>(col);
+    return this.rows<T>(await this.client.execute({ sql, args }));
+  }
+  async putIf<T extends object>(col: Collection, id: string, data: T, cond: { field: string; expected: string | undefined }) {
+    await this.ready;
+    if (!FIELD.test(cond.field)) throw new Error("Bad field name");
+    const rs = await this.client.execute({
+      sql: `UPDATE docs SET data = ? WHERE col = ? AND id = ? AND json_extract(data, '$.${cond.field}') IS ?`,
+      args: [JSON.stringify(data), col, id, cond.expected ?? null],
+    });
+    return rs.rowsAffected > 0;
+  }
+  async prune(col: Collection, field: string, before: string, idPrefix?: string) {
+    await this.ready;
+    if (!FIELD.test(field)) throw new Error("Bad field name");
+    const rs = await this.client.execute({
+      sql: `DELETE FROM docs WHERE col = ? AND json_extract(data, '$.${field}') < ?${idPrefix ? " AND id >= ? AND id < ?" : ""}`,
+      // id prefix as a range: "publish-" <= id < "publish." (the next character), so the primary key is used.
+      args: [col, before, ...(idPrefix ? [idPrefix, idPrefix.slice(0, -1) + String.fromCharCode(idPrefix.charCodeAt(idPrefix.length - 1) + 1)] : [])],
+    });
+    return rs.rowsAffected;
   }
 
   /** Writes many documents at once (used when copying data in). */

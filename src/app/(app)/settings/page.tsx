@@ -6,6 +6,9 @@ import { driveConfigured, driveSettings } from "@/lib/drive";
 import { mailerSettings } from "@/lib/mailer";
 import { PLATFORMS } from "@/lib/platforms";
 import { PageHeader, PlatformIcon, fmtDate } from "@/components/ui";
+import { ConfirmButton } from "@/components/confirm-button";
+import { SubmitButton } from "@/components/action-form";
+import { lastPublishSweep } from "@/lib/publisher";
 import { disconnectDriveAction, setAssistantNameAction } from "../../actions";
 import { assistantName, ASSISTANT_NAME_MAX } from "@/lib/assistant";
 import { ZazaAvatar } from "@/components/zaza-avatar";
@@ -32,7 +35,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const owner = (process.env.OWNER_EMAIL ?? (process.env.ADMIN_EMAILS ?? "").split(",")[0] ?? "").trim().toLowerCase();
   const isOwner = !!owner && me.email.toLowerCase() === owner;
   const { drive: driveMsg, mailer: mailerMsg, telegram: tgMsg, checked, assistant: assistantMsg } = await searchParams;
-  const [drive, mailer, telegram, groups, conns, aiName] = await Promise.all([driveSettings(), mailerSettings(), telegramSettings(), listGroups(), listConnections(), assistantName()]);
+  const [drive, mailer, telegram, groups, conns, aiName, sweep] = await Promise.all([driveSettings(), mailerSettings(), telegramSettings(), listGroups(), listConnections(), assistantName(), lastPublishSweep()]);
   type Usage = { reads?: number; writes?: number; deletes?: number };
   const turso = dataBackend() === "turso";
   const dayKey = turso ? usageDayKey : usageKey;
@@ -86,7 +89,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <label className="label" htmlFor="assistant-name">Name</label>
             <input id="assistant-name" name="name" className="input" defaultValue={aiName} maxLength={ASSISTANT_NAME_MAX} placeholder="Assistant" />
           </div>
-          <button className="btn-primary">Save name</button>
+          <SubmitButton pendingLabel="Saving…">Save name</SubmitButton>
         </form>
       </section>
 
@@ -105,7 +108,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 <a className="text-sm text-accent hover:underline" target="_blank" rel="noreferrer"
                    href={`https://drive.google.com/drive/folders/${drive.rootFolderId}`}>Open folder</a>
               )}
-              <form action={disconnectDriveAction}><button className="btn-ghost">Disconnect</button></form>
+              <form action={disconnectDriveAction}>
+                <ConfirmButton danger className="btn-ghost" title="Disconnect Google Drive?" message="New uploads will stop until Drive is connected again. Files already in Drive stay there." confirmLabel="Disconnect">
+                  Disconnect
+                </ConfirmButton>
+              </form>
             </>
           ) : driveConfigured() ? (
             <a href="/api/drive/connect" className="btn-primary">Connect Google Drive</a>
@@ -217,6 +224,22 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             {checked === "ok" ? "All connected accounts are working." : `${parseInt(checked)} account${parseInt(checked) === 1 ? " needs" : "s need"} attention. See below.`}
           </p>
         )}
+        {(() => {
+          // When the publisher last looked for due posts, and whether the 5-minute scheduler is running.
+          const VIA = { scheduler: "the 5-minute scheduler", cron: "the daily check", page: "someone opening Tables" } as const;
+          const stale = !sweep?.schedulerAt || Date.now() - Date.parse(sweep.schedulerAt) > 30 * 60_000;
+          return (
+            <div className={`mt-3 rounded-2xl px-4 py-2.5 text-sm ${stale ? "bg-warn-soft text-warn" : "bg-surface-2 text-muted"}`}>
+              {sweep ? <>Last publish check: <strong>{fmtDate(sweep.at)}</strong> (via {VIA[sweep.via ?? "scheduler"] ?? sweep.via}).</> : <>No publish check has run yet.</>}
+              {stale && (
+                <span className="mt-1 block text-xs">
+                  {sweep?.schedulerAt ? `The 5-minute scheduler last ran ${fmtDate(sweep.schedulerAt)}.` : "The 5-minute scheduler hasn't run yet."}{" "}
+                  Scheduled posts only go out on time when an outside scheduler calls <code>/api/publish</code> every 5 minutes (see DEPLOY.md). Until then they go out when someone opens Tables.
+                </span>
+              )}
+            </div>
+          );
+        })()}
         <ul className="mt-4 grid gap-3 lg:grid-cols-2">
           {PLATFORMS.map((p) => {
             const accounts = p.id === "telegram"

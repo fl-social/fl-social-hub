@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Copy, Loader2, Plus, Printer, RefreshCw, Save, Search, Trash2, X } from "lucide-react";
-import { emptyMinutes, hms, minutesText, type Meeting, type Minutes } from "@/lib/meetings/types";
+import { Check, Copy, Download, Loader2, Plus, Printer, RefreshCw, Save, Search, Trash2, Users, X } from "lucide-react";
+import { splitSpeakers } from "@/lib/meetings/cloud";
+import { ConfirmButton } from "@/components/confirm-button";
+import { emptyMinutes, hms, minutesText, speakerKeys, speakerName, type Meeting, type Minutes } from "@/lib/meetings/types";
 
 function ListEditor({ label, items, onChange, placeholder }: { label: string; items: string[]; onChange: (v: string[]) => void; placeholder: string }) {
   return (
@@ -24,7 +26,7 @@ function ListEditor({ label, items, onChange, placeholder }: { label: string; it
 }
 
 /** A meeting's minutes (editable), its transcript, and copy / print / redo / delete. */
-export function MeetingView({ meeting, canEdit, canDelete, aiEnabled }: { meeting: Meeting; canEdit: boolean; canDelete: boolean; aiEnabled: boolean }) {
+export function MeetingView({ meeting, canEdit, canDelete, aiEnabled, speakersEnabled }: { meeting: Meeting; canEdit: boolean; canDelete: boolean; aiEnabled: boolean; speakersEnabled: boolean }) {
   const router = useRouter();
   const [title, setTitle] = useState(meeting.title);
   const [minutes, setMinutes] = useState<Minutes>(meeting.minutes ?? emptyMinutes());
@@ -34,6 +36,32 @@ export function MeetingView({ meeting, canEdit, canDelete, aiEnabled }: { meetin
   const [msg, setMsg] = useState<string>();
   const [notes, setNotes] = useState("");
   const [query, setQuery] = useState("");
+  const [names, setNames] = useState<Record<string, string>>(meeting.speakers ?? {});
+  const [namesDirty, setNamesDirty] = useState(false);
+  const keys = speakerKeys(meeting.transcript);
+  const who = (k?: string) => speakerName(k, names);
+  const audio = useRef<HTMLAudioElement>(null);
+  const [now, setNow] = useState(-1);
+  const src = meeting.recording ? `/api/meetings/${meeting.id}/recording` : null;
+
+  function playFrom(t: number) {
+    const a = audio.current;
+    if (!a) return;
+    a.currentTime = t;
+    void a.play().catch(() => {});
+  }
+
+  async function resplit() {
+    setBusy("split"); setMsg("Telling the speakers apart… this can take a few minutes for a long meeting.");
+    try {
+      await splitSpeakers(meeting.id);
+      setMsg(canEdit && aiEnabled ? "Speakers found. Name them below, then write the minutes again." : "Speakers found.");
+      router.refresh();
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+    setBusy(null);
+  }
   const has = !!meeting.minutes || dirty;
 
   const edit = (patch: Partial<Minutes>) => { setMinutes((m) => ({ ...m, ...patch })); setDirty(true); };
@@ -48,17 +76,24 @@ export function MeetingView({ meeting, canEdit, canDelete, aiEnabled }: { meetin
   }
 
   async function regenerate() {
-    if (dirty && !confirm("Write the minutes again? Your unsaved changes will be replaced.")) return;
     setBusy("redo"); setMsg(undefined);
     const res = await fetch(`/api/meetings/${meeting.id}/minutes`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes }) });
     const data = await res.json().catch(() => ({}));
     setBusy(null);
     if (!res.ok) { setMsg(data.error ?? "The minutes couldn't be written."); return; }
-    setMinutes(data.minutes); setDirty(false); setTab("minutes"); setMsg("New minutes written."); router.refresh();
+    setMinutes(data.minutes); setDirty(false); if (data.speakers) setNames(data.speakers); setTab("minutes"); setMsg("New minutes written."); router.refresh();
+  }
+
+  async function saveNames() {
+    setBusy("names"); setMsg(undefined);
+    const clean = Object.fromEntries(Object.entries(names).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
+    const res = await fetch(`/api/meetings/${meeting.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ speakers: clean }) });
+    setBusy(null);
+    if (!res.ok) { setMsg((await res.json().catch(() => ({}))).error ?? "Couldn't save the names."); return; }
+    setNamesDirty(false); setMsg(canEdit && aiEnabled ? "Names saved. Write the minutes again to use them." : "Names saved."); router.refresh();
   }
 
   async function remove() {
-    if (!confirm(`Delete "${meeting.title}" with its transcript and minutes? This can't be undone.`)) return;
     setBusy("delete");
     const res = await fetch(`/api/meetings/${meeting.id}`, { method: "DELETE" });
     if (res.ok) { router.push("/meetings"); router.refresh(); } else { setBusy(null); setMsg((await res.json().catch(() => ({}))).error ?? "Couldn't delete."); }
@@ -96,6 +131,18 @@ export function MeetingView({ meeting, canEdit, canDelete, aiEnabled }: { meetin
         </>}
         {canEdit && dirty && <button type="button" className="btn-lime text-sm" onClick={save} disabled={busy === "save"}>{busy === "save" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save changes</button>}
       </div>
+
+      {src && (
+        <div className="card flex flex-wrap items-center gap-3 p-3">
+          <audio ref={audio} src={src} controls preload="metadata" className="h-10 min-w-0 flex-1" onTimeUpdate={(e) => setNow(e.currentTarget.currentTime)} />
+          <a href={`${src}?download=1`} className="btn-ghost text-sm"><Download className="h-4 w-4" /> Download</a>
+          {canEdit && speakersEnabled && (
+            <button type="button" className="btn-ghost text-sm" onClick={resplit} disabled={!!busy}>
+              {busy === "split" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Users className="h-4 w-4" />} {keys.some((k) => k.startsWith("s")) ? "Find speakers again" : "Find the speakers"}
+            </button>
+          )}
+        </div>
+      )}
 
       {tab === "minutes" ? (
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
@@ -171,12 +218,24 @@ export function MeetingView({ meeting, canEdit, canDelete, aiEnabled }: { meetin
               <div className="card p-4">
                 <h3 className="mb-2 text-sm font-extrabold">{has ? "Write the minutes again" : "Write the minutes"}</h3>
                 <textarea className="input text-sm" rows={3} value={notes} maxLength={2000} placeholder="Optional: anything the AI should know, e.g. who chaired, names it may mishear" onChange={(e) => setNotes(e.target.value)} />
-                <button type="button" className="btn-ghost mt-2 w-full" onClick={regenerate} disabled={!aiEnabled || !meeting.transcript.length || !!busy}>
-                  {busy === "redo" ? <><Loader2 className="h-4 w-4 animate-spin" /> Writing…</> : <><RefreshCw className="h-4 w-4" /> {has ? "Write again" : "Write the minutes"}</>}
-                </button>
+                {dirty ? (
+                  <ConfirmButton className="btn-ghost mt-2 w-full" onConfirm={regenerate} disabled={!aiEnabled || !meeting.transcript.length || !!busy}
+                    title="Write the minutes again?" message="Your unsaved changes will be replaced." confirmLabel="Write again">
+                    <RefreshCw className="h-4 w-4" /> {has ? "Write again" : "Write the minutes"}
+                  </ConfirmButton>
+                ) : (
+                  <button type="button" className="btn-ghost mt-2 w-full" onClick={regenerate} disabled={!aiEnabled || !meeting.transcript.length || !!busy}>
+                    {busy === "redo" ? <><Loader2 className="h-4 w-4 animate-spin" /> Writing…</> : <><RefreshCw className="h-4 w-4" /> {has ? "Write again" : "Write the minutes"}</>}
+                  </button>
+                )}
                 <p className="mt-2 text-xs text-muted">The AI only uses what was said. Always read the minutes through before sharing them.</p>
               </div>
-              {canDelete && <button type="button" className="btn-ghost w-full text-accent" onClick={remove} disabled={!!busy}><Trash2 className="h-4 w-4" /> Delete this meeting</button>}
+              {canDelete && (
+                <ConfirmButton className="btn-ghost w-full text-accent" onConfirm={remove} disabled={!!busy} danger
+                  title={`Delete "${meeting.title}"?`} message="Its transcript and minutes go too. This can't be undone." confirmLabel="Delete meeting">
+                  {busy === "delete" ? <><Loader2 className="h-4 w-4 animate-spin" /> Deleting…</> : <><Trash2 className="h-4 w-4" /> Delete this meeting</>}
+                </ConfirmButton>
+              )}
             </div>
           )}
         </div>
@@ -187,11 +246,35 @@ export function MeetingView({ meeting, canEdit, canDelete, aiEnabled }: { meetin
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted" />
               <input className="input pl-9 text-sm" placeholder="Search what was said" value={query} onChange={(e) => setQuery(e.target.value)} />
             </label>
-            <button type="button" className="btn-ghost text-sm" disabled={!meeting.transcript.length} onClick={() => copy(meeting.transcript.map((l) => `[${hms(l.start)}] ${l.text}`).join("\n"), "Transcript")}><Copy className="h-4 w-4" /> Copy transcript</button>
+            <button type="button" className="btn-ghost text-sm" disabled={!meeting.transcript.length} onClick={() => copy(meeting.transcript.map((l) => `[${hms(l.start)}] ${l.speaker ? `${who(l.speaker)}: ` : ""}${l.text}`).join("\n"), "Transcript")}><Copy className="h-4 w-4" /> Copy transcript</button>
           </div>
+          {keys.length > 0 && (
+            <div className="mb-4 rounded-2xl bg-surface-2 p-3">
+              <p className="mb-2 flex items-center gap-1.5 text-sm font-extrabold"><Users className="h-4 w-4" /> Who&apos;s speaking</p>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {keys.map((k) => (
+                  <label key={k} className="block">
+                    <span className="text-xs text-muted">{speakerName(k, undefined)} · {((n) => `${n} line${n === 1 ? "" : "s"}`)(meeting.transcript.filter((l) => l.speaker === k).length)}</span>
+                    <input className="input mt-0.5 py-1.5 text-sm" value={names[k] ?? ""} placeholder="Name" maxLength={80} disabled={!canEdit}
+                      onChange={(e) => { setNames((n) => ({ ...n, [k]: e.target.value })); setNamesDirty(true); }} />
+                  </label>
+                ))}
+              </div>
+              {canEdit && namesDirty && <button type="button" className="btn-lime mt-2 text-sm" onClick={saveNames} disabled={busy === "names"}>{busy === "names" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save names</button>}
+              <p className="mt-2 text-xs text-muted">Speakers are told apart by their voices, so the split may not be perfect. Names you give here are used when the minutes are written again.</p>
+            </div>
+          )}
           {meeting.transcript.length ? (
             <div className="max-h-[70vh] space-y-2 overflow-y-auto pr-2 text-sm">
-              {shown.map((l, i) => <p key={i}><span className="mr-2 font-mono text-xs text-muted">{hms(l.start)}</span>{l.text}</p>)}
+              {shown.map((l, i) => {
+                const playing = now >= l.start && now < (shown[i + 1]?.start ?? l.end + 1);
+                return (
+                  <p key={i} onClick={src ? () => playFrom(l.start) : undefined} title={src ? "Play from here" : undefined}
+                    className={`rounded-lg px-1.5 py-0.5 ${src ? "cursor-pointer hover:bg-surface-2" : ""} ${playing ? "bg-lavender text-lavender-ink" : ""}`}>
+                    <span className="mr-2 font-mono text-xs text-muted">{hms(l.start)}</span>{l.speaker && l.speaker !== shown[i - 1]?.speaker && <b className="mr-1.5">{who(l.speaker)}:</b>}{l.text}
+                  </p>
+                );
+              })}
               {!shown.length && <p className="text-muted">Nothing matches.</p>}
             </div>
           ) : (

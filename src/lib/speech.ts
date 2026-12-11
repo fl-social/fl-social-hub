@@ -1,5 +1,6 @@
 import "server-only";
-import { geminiConfigured, geminiGenerate } from "./gemini";
+import { countAiCall, geminiConfigured, geminiGenerate } from "./gemini";
+import { parseAiJson } from "./safe-json";
 
 /**
  * Speech-to-text and long writing jobs (meeting minutes) go to Groq first: its free key has its own
@@ -23,6 +24,30 @@ function noteGroqFailure(e: unknown) {
   if (e instanceof GroqError && e.status === 429) groqRestingUntil = Date.now() + (/day/i.test(e.detail) ? 30 * 60_000 : 60_000);
   console.error("[groq]", e instanceof GroqError ? `${e.status} ${e.detail.slice(0, 400)}` : e);
 }
+
+/**
+ * One overall time limit for a whole job, so the fallbacks never run past the route's 300 s.
+ * Each call gets what's left (capped), and stops early when too little is left to be worth trying.
+ */
+const DEFAULT_BUDGET_MS = 270_000;
+const timeLeft = (deadline: number) => deadline - Date.now();
+function callTimeout(deadline: number, cap: number) {
+  const left = timeLeft(deadline);
+  if (left < 10_000) throw new Error("This is taking too long for one go. Please try again, or try a shorter piece.");
+  return Math.min(cap, left);
+}
+
+/** Rough token count (about 4 characters a token), to choose a model that can take the text. */
+const estimateTokens = (...texts: string[]) => Math.ceil(texts.reduce((n, t) => n + t.length, 0) / 4);
+/** Groq free-plan tokens per minute, per chat model (a request bigger than this is refused with 413). */
+const GROQ_TPM: Record<string, number> = {
+  "llama-3.3-70b-versatile": 12_000,
+  "meta-llama/llama-4-scout-17b-16e-instruct": 30_000,
+  "openai/gpt-oss-120b": 8_000,
+};
+/** A refusal because the request is too big: no other free Groq model will take it either way. */
+const tooBig = (e: unknown) =>
+  e instanceof GroqError && (e.status === 413 || /tokens per minute|TPM|too large|context_length|reduce the length|request too large/i.test(e.detail));
 
 /** "1:15.5" or "75.5" → 75.5 */
 function seconds(v: unknown): number {
@@ -61,7 +86,7 @@ function phrases(segments: Segment[], words: Word[], maxWords: number): SpokenLi
   return out;
 }
 
-async function groqTranscribe(audio: Blob, name: string, maxWords: number): Promise<SpokenLine[]> {
+async function groqTranscribe(audio: Blob, name: string, maxWords: number, deadline: number): Promise<SpokenLine[]> {
   const form = new FormData();
   form.append("file", audio, name);
   form.append("model", process.env.GROQ_WHISPER_MODEL ?? "whisper-large-v3-turbo");
@@ -69,18 +94,20 @@ async function groqTranscribe(audio: Blob, name: string, maxWords: number): Prom
   form.append("timestamp_granularities[]", "segment");
   form.append("timestamp_granularities[]", "word");
   form.append("temperature", "0");
+  const model = process.env.GROQ_WHISPER_MODEL ?? "whisper-large-v3-turbo";
+  countAiCall("groq", model);
   const res = await fetch(`${GROQ}/audio/transcriptions`, {
     method: "POST",
     headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
     body: form,
-    signal: AbortSignal.timeout(120_000),
+    signal: AbortSignal.timeout(callTimeout(deadline, 120_000)),
   });
   if (!res.ok) throw new GroqError(res.status, await res.text());
   const data = (await res.json()) as { segments?: Segment[]; words?: Word[] };
   return phrases(data.segments ?? [], data.words ?? [], maxWords);
 }
 
-async function geminiTranscribe(audio: Blob, duration: number, purpose: string): Promise<SpokenLine[]> {
+async function geminiTranscribe(audio: Blob, duration: number, purpose: string, deadline: number): Promise<SpokenLine[]> {
   const schema = {
     type: "OBJECT",
     properties: {
@@ -114,9 +141,10 @@ async function geminiTranscribe(audio: Blob, duration: number, purpose: string):
     temperature: 0,
     fast: true,
     smart: true,
-    timeoutMs: 100_000,
+    timeoutMs: callTimeout(deadline, 100_000),
+    deadline,
   });
-  const data = JSON.parse(raw) as { lines?: { start: unknown; end: unknown; text: string }[] };
+  const data = parseAiJson<{ lines?: { start: unknown; end: unknown; text: string }[] }>(raw, "The transcript came back unreadable. Please try again.");
   return (data.lines ?? []).map((l) => ({ start: seconds(l.start), end: seconds(l.end), text: String(l.text ?? "").trim() }));
 }
 
@@ -124,16 +152,17 @@ async function geminiTranscribe(audio: Blob, duration: number, purpose: string):
  * What's said in one piece of audio, with times from the start of the piece (shifted by `offset`).
  * `purpose` tells the backup model what it's listening to.
  */
-export async function transcribeAudio(audio: Blob, opts: { name: string; duration: number; offset: number; purpose: string; maxWords?: number }): Promise<SpokenLine[]> {
+export async function transcribeAudio(audio: Blob, opts: { name: string; duration: number; offset: number; purpose: string; maxWords?: number; deadline?: number }): Promise<SpokenLine[]> {
+  const deadline = opts.deadline ?? Date.now() + DEFAULT_BUDGET_MS;
   let lines: SpokenLine[] | null = null;
   if (groqUsable()) {
-    try { lines = await groqTranscribe(audio, opts.name, opts.maxWords ?? 10); } catch (e) { noteGroqFailure(e); }
+    try { lines = await groqTranscribe(audio, opts.name, opts.maxWords ?? 10, deadline); } catch (e) { noteGroqFailure(e); }
   }
   if (!lines) {
     if (!geminiConfigured()) throw new Error(groqConfigured() ? "The free speech-to-text allowance is used up for now. Try again in a little while." : "Speech-to-text isn't switched on yet: an admin needs to add the free Groq key.");
     // Gemini reads base64 inside a JSON request, which must stay small.
     if (audio.size > 3_000_000) throw new Error("The free speech-to-text allowance is used up for now. Try again in a little while.");
-    lines = await geminiTranscribe(audio, opts.duration, opts.purpose);
+    lines = await geminiTranscribe(audio, opts.duration, opts.purpose, deadline);
   }
   const d = opts.duration;
   return lines
@@ -146,13 +175,26 @@ export async function transcribeAudio(audio: Blob, opts: { name: string; duratio
     .sort((a, b) => a.start - b.start);
 }
 
-/** A JSON answer from Groq's chat model, or Gemini if Groq can't. `schemaHint` describes the shape in words. */
-export async function writeJson<T>(opts: { system: string; prompt: string; schema: object; schemaHint: string; temperature?: number }): Promise<T> {
+/**
+ * A JSON answer from Groq's chat model, or Gemini if Groq can't. `schemaHint` describes the shape in words.
+ * The whole job keeps to one time limit (`deadline`, default about 270 s from now). Text too big for
+ * Groq's free per-minute allowance goes straight to Gemini rather than failing at each Groq model first.
+ */
+export async function writeJson<T>(opts: { system: string; prompt: string; schema: object; schemaHint: string; temperature?: number; deadline?: number }): Promise<T> {
+  const deadline = opts.deadline ?? Date.now() + DEFAULT_BUDGET_MS;
   if (groqUsable()) {
+    const system = `${opts.system}\n\nAnswer with one JSON object only, shaped like this:\n${opts.schemaHint}`;
+    // Room for the answer as well as the question.
+    const need = estimateTokens(system, opts.prompt) + 3_000;
     // Free per-minute limits differ by model: a long transcript that's too big for one may fit another.
-    const models = [process.env.GROQ_MODEL ?? "llama-3.3-70b-versatile", "meta-llama/llama-4-scout-17b-16e-instruct", "openai/gpt-oss-120b"];
+    const models = [process.env.GROQ_MODEL ?? "llama-3.3-70b-versatile", "meta-llama/llama-4-scout-17b-16e-instruct", "openai/gpt-oss-120b"]
+      .filter((m, i, all) => all.indexOf(m) === i)
+      .filter((m) => need <= (GROQ_TPM[m] ?? 6_000));
+    if (!models.length) console.log(`[groq] about ${need} tokens: too big for the free Groq models, using Gemini`);
     for (const model of models) {
+      if (timeLeft(deadline) < 60_000) break; // leave Gemini time to answer
       try {
+        countAiCall("groq", model);
         const res = await fetch(`${GROQ}/chat/completions`, {
           method: "POST",
           headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}`, "Content-Type": "application/json" },
@@ -161,23 +203,28 @@ export async function writeJson<T>(opts: { system: string; prompt: string; schem
             temperature: opts.temperature ?? 0.3,
             response_format: { type: "json_object" },
             messages: [
-              { role: "system", content: `${opts.system}\n\nAnswer with one JSON object only, shaped like this:\n${opts.schemaHint}` },
+              { role: "system", content: system },
               { role: "user", content: opts.prompt },
             ],
           }),
-          signal: AbortSignal.timeout(120_000),
+          // Keep at least a minute back for Gemini.
+          signal: AbortSignal.timeout(Math.max(10_000, Math.min(120_000, timeLeft(deadline) - 60_000))),
         });
         if (!res.ok) throw new GroqError(res.status, await res.text());
         const data = await res.json();
-        return JSON.parse(data.choices?.[0]?.message?.content ?? "") as T;
+        return parseAiJson<T>(data.choices?.[0]?.message?.content ?? "");
       } catch (e) {
         noteGroqFailure(e);
-        // A bad key won't work on the next model either; anything else (too big, busy, model retired) might.
+        // A bad key won't work on the next model either, and text that's too big won't fit the others.
         if (e instanceof GroqError && [401, 403].includes(e.status)) break;
+        if (tooBig(e)) break;
       }
     }
   }
   if (!geminiConfigured()) throw new Error("The AI isn't switched on yet: an admin needs to add the free Groq or Gemini key.");
-  const raw = await geminiGenerate({ system: opts.system, turns: [{ role: "user", text: opts.prompt }], json: { schema: opts.schema }, temperature: opts.temperature ?? 0.3, smart: true, timeoutMs: 120_000 });
-  return JSON.parse(raw) as T;
+  const raw = await geminiGenerate({
+    system: opts.system, turns: [{ role: "user", text: opts.prompt }], json: { schema: opts.schema },
+    temperature: opts.temperature ?? 0.3, smart: true, timeoutMs: callTimeout(deadline, 120_000), deadline,
+  });
+  return parseAiJson<T>(raw);
 }

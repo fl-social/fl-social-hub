@@ -3,6 +3,7 @@ import { auth, providerIds } from "@/auth";
 import { PLATFORMS } from "@/lib/platforms";
 import { Burst, Flower, PlatformIcon, Sparkle } from "@/components/ui";
 import { TablesIntro } from "@/components/brand-intro";
+import { SubmitButton } from "@/components/action-form";
 import { devSignIn, signInWithGoogle } from "../actions";
 
 const ERRORS: Record<string, string> = {
@@ -56,10 +57,10 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
 
         {hasGoogle && (
           <form action={signInWithGoogle}>
-            <button className="btn-primary w-full py-3 text-base">
+            <SubmitButton className="btn-primary w-full py-3 text-base" pendingLabel="Signing in…">
               <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden><path fill="currentColor" d="M21.35 11.1H12v2.98h5.35c-.23 1.45-1.66 4.25-5.35 4.25-3.22 0-5.85-2.67-5.85-5.95S8.78 6.43 12 6.43c1.83 0 3.06.78 3.76 1.45l2.57-2.47C16.68 3.87 14.55 3 12 3 7.03 3 3 7.03 3 12s4.03 9 9 9c5.2 0 8.64-3.65 8.64-8.8 0-.59-.06-1.04-.14-1.49z" /></svg>
               Sign in with Google
-            </button>
+            </SubmitButton>
           </form>
         )}
         {!hasGoogle && !hasDev && (
@@ -71,7 +72,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             <label className="label" htmlFor="email">Development login</label>
             <div className="flex gap-2">
               <input id="email" name="email" type="email" required placeholder="invited@email.com" className="input" />
-              <button className="btn-ghost shrink-0">Enter</button>
+              <SubmitButton className="btn-ghost shrink-0" pendingLabel="Signing in…">Enter</SubmitButton>
             </div>
             <p className="mt-2 text-xs text-muted">Only available when running locally.</p>
           </form>

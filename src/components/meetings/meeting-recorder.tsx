@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ExternalLink, FileAudio, Link2, Loader2, Mic, MonitorUp, Pause, Play, Square, Upload } from "lucide-react";
 import { canRecord, canShareTab, filePieces, MeetingRecorder, transcribePiece, type Piece } from "@/lib/meetings/recorder";
-import { hms, type MeetingLine } from "@/lib/meetings/types";
+import { hms, speakerName, type MeetingLine } from "@/lib/meetings/types";
+import { saveRecording, splitSpeakers } from "@/lib/meetings/cloud";
 import { openCallWindow, parseCallLink } from "@/lib/meetings/links";
 
 type Mode = "room" | "online" | "upload";
@@ -22,8 +23,13 @@ async function patch(id: string, body: object) {
 }
 
 /** Records (or reads) a meeting, writes it out as it goes, then writes the minutes. */
-export function MeetingRecorderPanel({ aiEnabled }: { aiEnabled: boolean }) {
+export function MeetingRecorderPanel({ aiEnabled, speakersEnabled, groups = [], defaultGroup }: {
+  aiEnabled: boolean; speakersEnabled: boolean;
+  /** Profile groups the member works in; a picker shows when there's more than one. */
+  groups?: { id: string; name: string }[]; defaultGroup?: string;
+}) {
   const router = useRouter();
+  const [groupId, setGroupId] = useState(defaultGroup ?? groups[0]?.id ?? "");
   const [title, setTitle] = useState(() => `Meeting · ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`);
   const [mode, setMode] = useState<Mode>("room");
   const [phase, setPhase] = useState<Phase>("setup");
@@ -48,6 +54,11 @@ export function MeetingRecorderPanel({ aiEnabled }: { aiEnabled: boolean }) {
   const failures = useRef(0);
   const wake = useRef<WakeLockSentinel | null>(null);
   const finishing = useRef(false);
+  /** Kept after stopping, to tell "you" from "others" on a call. */
+  const labeler = useRef<MeetingRecorder | null>(null);
+  const uploadParts = useRef<Blob[]>([]);
+  const myName = useRef("");
+  const [note, setNote] = useState<string>();
 
   useEffect(() => setSupports({ record: canRecord(), share: canShareTab() }), []);
 
@@ -73,7 +84,10 @@ export function MeetingRecorderPanel({ aiEnabled }: { aiEnabled: boolean }) {
     setQueue((n) => n + 1);
     chain.current = chain.current.then(async () => {
       try {
-        const got = await transcribePiece(p);
+        const got = (await transcribePiece(p)).map((l) => {
+          const who = labeler.current?.whoSpoke(l.start, l.end);
+          return who ? { ...l, speaker: who } : l;
+        });
         linesRef.current = [...linesRef.current, ...got].sort((a, b) => a.start - b.start);
         durationRef.current = Math.max(durationRef.current, p.offset + p.duration);
         setLines(linesRef.current);
@@ -91,15 +105,16 @@ export function MeetingRecorderPanel({ aiEnabled }: { aiEnabled: boolean }) {
     setError(undefined);
     if (mode === "upload" && !file) { setError("Choose the recording first."); return; }
     try {
-      const res = await fetch("/api/meetings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: title.trim() || "Meeting", kind: mode }) });
+      const res = await fetch("/api/meetings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: title.trim() || "Meeting", kind: mode, groupId: groupId || undefined }) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? "Couldn't start the meeting.");
       id.current = data.id;
+      myName.current = data.me ?? "";
 
       if (mode === "upload") {
         setPhase("recording");
         setStatus("Reading the recording…");
-        for await (const p of filePieces(file!, (d) => { durationRef.current = d; setElapsed(d); })) enqueue(p);
+        for await (const p of filePieces(file!, (d) => { durationRef.current = d; setElapsed(d); })) { uploadParts.current.push(p.audio); enqueue(p); }
         await finish();
         return;
       }
@@ -107,11 +122,12 @@ export function MeetingRecorderPanel({ aiEnabled }: { aiEnabled: boolean }) {
       const r = new MeetingRecorder(enqueue, () => { void finish(); });
       await r.start(mode);
       rec.current = r;
+      labeler.current = r;
       wake.current = await navigator.wakeLock?.request("screen").catch(() => null) ?? null;
       setPhase("recording");
     } catch (e) {
       setError((e as Error).message);
-      if (id.current && mode !== "upload") await fetch(`/api/meetings/${id.current}`, { method: "DELETE" }).catch(() => {});
+      if (id.current && mode !== "upload") await fetch(`/api/meetings/${id.current}`, { method: "DELETE" }).catch((e) => console.warn("[meetings] cleanup delete failed", e));
       id.current = null;
       setPhase("setup");
     }
@@ -121,11 +137,10 @@ export function MeetingRecorderPanel({ aiEnabled }: { aiEnabled: boolean }) {
     if (finishing.current) return;
     finishing.current = true;
     setPhase("finishing");
-    let kept = false;
+    let whole: Blob | null = uploadParts.current.length ? new Blob(uploadParts.current, { type: "audio/mpeg" }) : null;
     if (rec.current) {
       setStatus("Stopping the recording…");
-      const whole = await rec.current.stop();
-      if (whole.size) { setRecording(URL.createObjectURL(whole)); kept = true; }
+      whole = await rec.current.stop();
       rec.current = null;
       wake.current?.release().catch(() => {});
     }
@@ -133,22 +148,64 @@ export function MeetingRecorderPanel({ aiEnabled }: { aiEnabled: boolean }) {
     await chain.current;
     await chain.current; // pieces handed over while waiting
     const meetingId = id.current!;
+
+    // Keep the sound in the church Drive; if that fails, offer it as a download instead.
+    let saved = false, warned = false;
+    if (whole?.size) {
+      setStatus("Saving the recording…");
+      try {
+        await saveRecording(meetingId, whole, (p) => setStatus(`Saving the recording… ${Math.round(p * 100)}%`));
+        saved = true;
+      } catch (e) {
+        warned = true;
+        setRecording(URL.createObjectURL(whole));
+        setNote(`The recording couldn't be kept in Drive (${(e as Error).message}). Download it below so it isn't lost.`);
+      }
+    }
+
     if (!linesRef.current.length) {
-      await patch(meetingId, { status: "ready", duration: durationRef.current }).catch(() => {});
+      await patch(meetingId, { status: "ready", duration: durationRef.current }).catch((e) => console.warn("[meetings] status save failed", e));
       setError("Nothing was heard in the recording, so there are no minutes to write. Check the microphone or that the call's tab audio was shared.");
       setPhase("error");
       return;
     }
+    if (speakersEnabled && saved) {
+      setStatus("Telling the speakers apart…");
+      try {
+        const lines = await splitSpeakers(meetingId);
+        if (lines.length) {
+          // The speaker who was mostly on this device's microphone is the person recording.
+          const speakers: Record<string, string> = myName.current ? { you: myName.current } : {};
+          const who = labeler.current;
+          if (who && myName.current) {
+            const mine = new Map<string, [number, number]>();
+            for (const l of lines) {
+              const w = who.whoSpoke(l.start, l.end);
+              const [y, n] = mine.get(l.speaker!) ?? [0, 0];
+              mine.set(l.speaker!, w === "you" ? [y + 1, n + 1] : [y, n + 1]);
+            }
+            const best = [...mine].filter(([, [y, n]]) => n >= 2 && y / n >= 0.6).sort((a, b) => b[1][0] - a[1][0])[0];
+            if (best) speakers[best[0]] = myName.current;
+          }
+          linesRef.current = lines;
+          setLines(lines);
+          await patch(meetingId, { speakers });
+        }
+      } catch (e) {
+        warned = true;
+        setNote(`Speakers couldn't be told apart (${(e as Error).message}). You can try again from the meeting's page.`);
+      }
+    }
     setStatus("Writing the minutes…");
     const res = await fetch(`/api/meetings/${meetingId}/minutes`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     if (!res.ok) {
-      await patch(meetingId, { status: "ready" }).catch(() => {});
+      await patch(meetingId, { status: "ready" }).catch((e) => console.warn("[meetings] status save failed", e));
       setError((await res.json().catch(() => ({}))).error ?? "The minutes couldn't be written. You can try again from the meeting's page.");
       setPhase("error");
       return;
     }
-    // Stay here when there's a recording to download or a part went missing; otherwise straight to the minutes.
-    if (kept || failures.current) { setPhase("done"); return; }
+    // Stay here when something needs reading (a part went missing, the recording wasn't kept); otherwise straight to the minutes.
+    if (failures.current || warned) { setPhase("done"); return; }
     router.push(`/meetings/${meetingId}`);
   }
 
@@ -177,6 +234,15 @@ export function MeetingRecorderPanel({ aiEnabled }: { aiEnabled: boolean }) {
           <span className="text-sm font-semibold">Meeting name</span>
           <input className="input mt-1" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
         </label>
+        {groups.length > 1 && (
+          <label className="block">
+            <span className="text-sm font-semibold">Profile group</span>
+            <select className="input mt-1" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+              {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+            </select>
+            <span className="mt-1 block text-xs text-muted">Only people in this group can open the meeting.</span>
+          </label>
+        )}
         <div className="grid gap-3 sm:grid-cols-3">
           {MODES.map((m) => {
             const off = (m.id === "online" && !supports.share) || (m.id !== "upload" && !supports.record);
@@ -224,7 +290,7 @@ export function MeetingRecorderPanel({ aiEnabled }: { aiEnabled: boolean }) {
             <input type="file" accept="audio/*,video/*" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
           </label>
         )}
-        <p className="text-xs text-muted">Please tell everyone at the start that the meeting is being recorded for the minutes. The sound is turned into text and isn&apos;t stored in Tables; you can download the recording at the end.</p>
+        <p className="text-xs text-muted">Please tell everyone at the start that the meeting is being recorded for the minutes. The recording is kept with the meeting in the church Google Drive, with its transcript and minutes.</p>
         {error && <p className="text-sm text-accent">{error}</p>}
         <button type="button" className={mode === "online" && call && !joined ? "btn-ghost" : "btn-lime"} onClick={begin}>
           {mode === "upload" ? <><Upload className="h-4 w-4" /> Write it out</> : <><Mic className="h-4 w-4" /> Start recording</>}
@@ -261,14 +327,15 @@ export function MeetingRecorderPanel({ aiEnabled }: { aiEnabled: boolean }) {
           <p className="flex items-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin" /> {status || "Working…"}</p>
         )}
         {queue > 0 && <p className="flex items-center gap-2 text-xs text-muted"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Writing out {queue} part{queue > 1 ? "s" : ""}…</p>}
-        {recording && <a href={recording} download={`${title}.webm`} className="btn-ghost w-full text-sm">Download the recording</a>}
+        {recording && <a href={recording} download={`${title}.${uploadParts.current.length ? "mp3" : "webm"}`} className="btn-ghost w-full text-sm">Download the recording</a>}
         {error && phase !== "error" && <p className="text-xs text-accent">{error}</p>}
+        {note && <p className="text-xs text-muted">{note}</p>}
       </div>
       <div className="card min-h-64 p-5">
         <h3 className="mb-3 text-sm font-extrabold">Transcript so far</h3>
         {lines.length ? (
           <div className="max-h-[60vh] space-y-2 overflow-y-auto pr-2 text-sm">
-            {lines.map((l, i) => <p key={i}><span className="mr-2 font-mono text-xs text-muted">{hms(l.start)}</span>{l.text}</p>)}
+            {lines.map((l, i) => <p key={i}><span className="mr-2 font-mono text-xs text-muted">{hms(l.start)}</span>{l.speaker && <b className="mr-1.5">{speakerName(l.speaker, l.speaker === "you" && myName.current ? { you: myName.current } : undefined)}:</b>}{l.text}</p>)}
           </div>
         ) : (
           <p className="text-sm text-muted">{live ? "Words appear here every few minutes as the meeting goes on." : "Words appear here as each part is written out."}</p>

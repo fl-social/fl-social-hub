@@ -1,6 +1,6 @@
 import "server-only";
 import { appUrl, driveFileStream } from "./drive";
-import { getMedia } from "./data";
+import { getMedia, refreshUnderLock } from "./data";
 import { connectionFor, getConnection, saveConnection, type Connection } from "./connections";
 import type { MediaItem, Post, PlatformTarget } from "./types";
 
@@ -69,9 +69,22 @@ export async function tiktokAccountFromCode(code: string) {
   };
 }
 
+const tiktokFresh = (c: Pick<Connection, "expiresAt">) => !!c.expiresAt && Date.parse(c.expiresAt) - Date.now() > 10 * 60_000;
+
 /** A working access token for this account, refreshing it (and saving) when it's about to expire. */
 export async function tiktokToken(c: Connection) {
-  if (c.expiresAt && Date.parse(c.expiresAt) - Date.now() > 10 * 60_000) return c.token;
+  if (tiktokFresh(c)) return c.token;
+  if (!c.refreshToken) throw new Error("This TikTok account needs reconnecting.");
+  // One refresh at a time across server instances: TikTok may retire a refresh token once it's used.
+  return refreshUnderLock(c.id, () => refreshTikTok(c), async () => {
+    const now = await getConnection(c.id);
+    return now && tiktokFresh(now) ? now.token : null;
+  });
+}
+
+async function refreshTikTok(stale: Connection) {
+  // Use the newest saved refresh token (another instance may have rotated it).
+  const c = (await getConnection(stale.id)) ?? stale;
   if (!c.refreshToken) throw new Error("This TikTok account needs reconnecting.");
   try {
     const t = await token({ grant_type: "refresh_token", refresh_token: c.refreshToken });
@@ -152,19 +165,25 @@ export async function publishTikTok(post: Post, target: PlatformTarget): Promise
   const res = await driveFileStream(video.driveFileId);
   if (!res.ok || !res.body) throw new Error(`Couldn't read the video from Google Drive (${res.status}).`);
   const reader = res.body.getReader();
-  let buf = new Uint8Array(0);
+  // Pieces read from Drive, joined once per chunk (not copied on every read).
+  let pieces: Uint8Array[] = [];
+  let have = 0;
   let sent = 0;
   for (let i = 0; i < chunks; i++) {
     const want = i === chunks - 1 ? size - sent : CHUNK;
-    while (buf.length < want) {
+    while (have < want) {
       const { value, done } = await reader.read();
       if (done) break;
-      const next = new Uint8Array(buf.length + value.length);
-      next.set(buf); next.set(value, buf.length);
-      buf = next;
+      pieces.push(value);
+      have += value.length;
     }
-    const part = buf.slice(0, want);
-    buf = buf.slice(want);
+    const joined = new Uint8Array(have);
+    let at = 0;
+    for (const p of pieces) { joined.set(p, at); at += p.length; }
+    const part = joined.subarray(0, Math.min(want, have));
+    const rest = joined.subarray(part.length);
+    pieces = rest.length ? [rest] : [];
+    have = rest.length;
     const put = await fetch(init.upload_url, {
       method: "PUT",
       headers: { "Content-Type": video.mimeType || "video/mp4", "Content-Length": String(part.length), "Content-Range": `bytes ${sent}-${sent + part.length - 1}/${size}` },

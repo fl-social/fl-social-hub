@@ -1,10 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import sharp from "sharp";
 import { getMedia } from "@/lib/data";
-import { driveFileStream } from "@/lib/drive";
+import { driveFileStream, protectFileHeaders } from "@/lib/drive";
 import { checkPublicMedia } from "@/lib/public-media";
 
-export const maxDuration = 60;
+// No maxDuration here: the platform default (300s) gives Meta time to fetch large videos.
 
 /** Serves a media file through a signed, expiring link (for Instagram/Facebook to fetch). */
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -25,7 +25,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       .toColourspace("srgb")
       .jpeg({ quality: 92, chromaSubsampling: "4:4:4", mozjpeg: true })
       .toBuffer();
-    return new NextResponse(new Uint8Array(jpeg), { headers: { "Content-Type": "image/jpeg", "Content-Length": String(jpeg.length), "Cache-Control": "private, max-age=600" } });
+    return new NextResponse(new Uint8Array(jpeg), { headers: protectFileHeaders(new Headers({ "Content-Type": "image/jpeg", "Content-Length": String(jpeg.length), "Cache-Control": "private, max-age=600" }), "image/jpeg") });
   }
 
   const upstream = await driveFileStream(item.driveFileId, req.headers.get("range"));
@@ -35,5 +35,6 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const v = upstream.headers.get(h);
     if (v) headers.set(h, v);
   }
+  protectFileHeaders(headers, item.mimeType, item.name);
   return new NextResponse(upstream.body, { status: upstream.status, headers });
 }
